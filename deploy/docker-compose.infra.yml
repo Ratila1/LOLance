@@ -1,6 +1,12 @@
 # Infrastructure for local development (M0 skeleton).
 # Usage: docker compose -f deploy/docker-compose.infra.yml up -d
-#
-# To be filled by infra owner (see docs/LOLance-spec.md, section 5).
 
-services: {}
+services:
+  web-ui:
+    build:
+      context: ../services/web-ui
+      dockerfile: Dockerfile
+    image: meme-exchange-web-ui:latest
+    container_name: exchange-web-ui
+    ports:
+      - "5173:80"

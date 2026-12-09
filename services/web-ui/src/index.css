@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom tokens */
+:root {
+  --color-cream: #FFF2D6;
+  --color-paper: #FFFDF7;
+  --color-plum: #211533;
+  --color-lavender: #BCA6FA;
+  --color-pink: #F8CFE2;
+  --color-lime: #E7FF55;
+  --color-muted: #6D6474;
+  --color-line: #D9D0C5;
+  --color-positive: #397B5A;
+  --color-negative: #A84D62;
+
+  --border-strong: 2px solid var(--color-plum);
+  --shadow-hard: 5px 5px 0 var(--color-plum);
+  --shadow-hard-small: 3px 3px 0 var(--color-plum);
+}
+
+/* Responsive breakpoints */
+@media (min-width: 1200px) { .desktop-only { display: block; } .mobile-only { display: none; } }
+@media (min-width: 768px) and (max-width: 1199px) { .tablet-only { display: block; } .mobile-only { display: none; } }
+@media (max-width: 767px) { .desktop-only { display: none; } .mobile-only { display: block; } }
+
+/* Component styles (classes used directly in JSX: btn, btn-primary, btn-secondary, shadow-hard) */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 500;
+  transition: colors 0.2s;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+}
+.btn-primary {
+  background-color: var(--color-lime);
+  color: var(--color-plum);
+  border: 2px solid var(--color-plum);
+  box-shadow: var(--shadow-hard);
+}
+.btn-primary:hover {
+  background-color: var(--color-lime);
+  opacity: 0.9;
+}
+.btn-secondary {
+  background-color: var(--color-paper);
+  color: var(--color-plum);
+  border: 2px solid var(--color-plum);
+  box-shadow: var(--shadow-hard-small);
+}
+.btn-secondary:hover {
+  background-color: var(--color-paper);
+  opacity: 0.8;
+}
+.shadow-hard {
+  box-shadow: var(--shadow-hard);
+}
+.shadow-hard-small {
+  box-shadow: var(--shadow-hard-small);
+}

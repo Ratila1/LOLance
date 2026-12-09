@@ -4,5 +4,3 @@
 
 include:
   - docker-compose.infra.yml
-
-services: {}
