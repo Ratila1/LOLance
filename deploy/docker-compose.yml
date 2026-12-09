@@ -1,0 +1,8 @@
+# Full stack: infra + services (M0 skeleton).
+# Goal: docker compose up brings everything up from scratch.
+# Usage: docker compose -f deploy/docker-compose.yml up -d
+
+include:
+  - docker-compose.infra.yml
+
+services: {}

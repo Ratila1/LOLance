@@ -1,0 +1,31 @@
+name: Branch Policy
+
+on:
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  check-source-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce branch policy
+        run: |
+          BASE="${{ github.base_ref }}"
+          HEAD="${{ github.head_ref }}"
+          echo "PR: $HEAD -> $BASE"
+
+          if [ "$BASE" = "main" ]; then
+            if [ "$HEAD" != "dev" ]; then
+              echo "ERROR: Only PRs from 'dev' are allowed into 'main'."
+              exit 1
+            fi
+          fi
+
+          if [ "$BASE" = "dev" ]; then
+            if [[ "$HEAD" != feature/* && "$HEAD" != fix/* ]]; then
+              echo "ERROR: Only PRs from 'feature/*' or 'fix/*' branches are allowed into 'dev'."
+              exit 1
+            fi
+          fi
+
+          echo "Branch policy OK."

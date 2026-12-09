@@ -1,0 +1,28 @@
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Build
+.gradle/
+**/build/
+**/out/
+**/target/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env / secrets
+.env
+*.local.env
+
+# Node (web-ui)
+**/node_modules/
+**/dist/
+
+# Logs
+*.log
+
+# Temp
+/tmp/

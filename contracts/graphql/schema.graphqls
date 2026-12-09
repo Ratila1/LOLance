@@ -1,0 +1,14 @@
+# Canonical GraphQL schema for LOLance (graphql-bff).
+# Source of truth: contracts/graphql/schema.graphqls
+
+type Query {
+  ping: String!
+}
+
+type Mutation {
+  _empty: Boolean
+}
+
+type Subscription {
+  _empty: Boolean
+}

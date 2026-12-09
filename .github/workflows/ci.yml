@@ -1,0 +1,17 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skeleton check
+        run: |
+          echo "Repo skeleton OK"
+          test -f README.md
+          test -f docs/LOLance-spec.md
