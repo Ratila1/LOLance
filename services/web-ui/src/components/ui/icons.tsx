@@ -48,3 +48,16 @@ export const WaitIcon = (p: IconProps) => (
 export const BoltIcon = (p: IconProps) => (
   <svg {...base} strokeWidth={1.7} strokeLinejoin="round" strokeLinecap="round" {...p}><path d="M13 3L5 13.500h6L10 21l8-10.500h-6z" /></svg>
 )
+
+export const SearchIcon = (p: IconProps) => (
+  <svg {...base} strokeWidth={2.2} {...p}><circle cx="10.500" cy="10.500" r="6" /><path d="M15 15l5 5" /></svg>
+)
+export const StarIcon = (p: IconProps) => (
+  <svg viewBox="0 0 12 12" aria-hidden focusable="false" {...p}><path d="M6 .5l1.6 3.700 4 .4-3 2.700.9 3.900L6 9.100 2.500 11.200l.9-3.900-3-2.700 4-.4z" fill="currentColor" /></svg>
+)
+export const ArrowUp = (p: IconProps) => (
+  <svg {...base} strokeWidth={2.4} {...p}><path d="M12 20V5M6 11l6-6 6 6" /></svg>
+)
+export const ArrowDown = (p: IconProps) => (
+  <svg {...base} strokeWidth={2.4} {...p}><path d="M12 4v15M6 13l6 6 6-6" /></svg>
+)

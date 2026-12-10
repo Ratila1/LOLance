@@ -62,3 +62,18 @@ export const NAV_LINKS = [
   { to: '/exchange', label: 'Биржа', end: false },
   { to: '/social', label: 'Соцсеть', end: false },
 ] as const
+
+export const getMeme = (id: string): Meme | undefined => MEMES.find((m) => m.id === id)
+
+export const MEME_ABOUT: Record<MemeId, string> = {
+  capy: 'Капибара в очках — символ спокойствия, даже когда рынок лихорадит.',
+  cat: 'Кот с круглыми глазами реагирует на любые новости о курсах за вас.',
+  wait: 'Ждун терпеливо ждёт своего часа: график у него спокойный и немного грустный.',
+  fsc: 'Мем про момент, когда всё пошло не по плану, но смотреть на это всё равно интересно.',
+}
+
+/** Картинки есть не у всех мемов — для остальных показывается плитка-заглушка. */
+export const MEME_IMAGES: Partial<Record<MemeId, { src: string; alt: string }>> = {
+  capy: { src: '/images/hero-capybara.webp', alt: 'Капибара в розовых очках на поп-арт фоне' },
+  cat: { src: '/images/meme-cat.webp', alt: 'Рыжий кот с удивлённым выражением морды' },
+}

@@ -8,21 +8,21 @@ export function HeroSection() {
     <section className="band band--lavender hero" aria-labelledby="hero-title">
       <div className="container hero__grid">
         <div>
-          <span className="tag">Учебная биржа мемов</span>
-          <h1 id="hero-title" className="hero__title">
+          <span className="tag rise" style={{ ['--d' as string]: '0ms' }}>Учебная биржа мемов</span>
+          <h1 id="hero-title" className="hero__title rise" style={{ ['--d' as string]: '80ms' }}>
             <span>Мемы тоже</span>
             <span>растут!</span>
           </h1>
-          <p className="hero__lead">
+          <p className="hero__lead rise" style={{ ['--d' as string]: '180ms' }}>
             Следите за курсами мемов на бирже, а в соцсети делитесь находками и обсуждайте тренды.
           </p>
-          <div className="hero__ctas">
+          <div className="hero__ctas rise" style={{ ['--d' as string]: '260ms' }}>
             <ButtonLink to="/exchange" variant="primary" icon="arrow">Открыть биржу</ButtonLink>
             <ButtonLink to="/social">Смотреть ленту</ButtonLink>
           </div>
         </div>
 
-        <figure className="art-frame">
+        <figure className="art-frame rise rise--pop" style={{ ['--d' as string]: '200ms' }}>
           <div className="art-frame__inner">
             <img
               src="/images/hero-capybara.webp"

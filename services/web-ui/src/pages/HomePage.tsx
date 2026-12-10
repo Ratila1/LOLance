@@ -1,6 +1,7 @@
 import { FeedCard } from '@/components/home/FeedCard'
 import { HeroSection } from '@/components/home/HeroSection'
 import { MarketCard } from '@/components/home/MarketCard'
+import { Reveal } from '@/components/ui/Reveal'
 import { Ticker } from '@/components/layout/Ticker'
 
 export default function HomePage() {
@@ -9,8 +10,8 @@ export default function HomePage() {
       <HeroSection />
       <Ticker />
       <div className="container home-grid">
-        <MarketCard />
-        <FeedCard />
+        <Reveal><MarketCard /></Reveal>
+        <Reveal delay={120}><FeedCard /></Reveal>
       </div>
     </>
   )

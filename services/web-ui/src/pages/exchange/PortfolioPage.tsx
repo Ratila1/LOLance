@@ -1,0 +1,77 @@
+import { useState } from 'react'
+import { CardLabel, ExchangeShell, MemeCell, StatTiles } from '@/components/exchange/parts'
+import { ButtonLink } from '@/components/ui/Button'
+import { Reveal } from '@/components/ui/Reveal'
+import { MEMES } from '@/data/memes'
+import { useExchange } from '@/store/ExchangeContext'
+import { heldMemes, portfolioValue } from '@/store/exchangeLogic'
+import { changeDirection, formatChange, formatInt, formatPrice, plural } from '@/utils/format'
+import { Diamond } from '@/components/ui/icons'
+
+export default function PortfolioPage() {
+  const { state } = useExchange()
+  const [asset, setAsset] = useState('all')
+  const held = heldMemes(state)
+  const rows = held.filter((m) => asset === 'all' || m.id === asset)
+  const value = formatPrice(portfolioValue(state))
+  const count = `${held.length} ${plural(held.length, ['мем', 'мема', 'мемов'])}`
+
+  return (
+    <ExchangeShell label="04 / Биржа" title="Мой портфель" lead="Смотрите, какие мемы у вас есть и как меняется их стоимость." tone="pink">
+      <div className="portfolio-top">
+        <Reveal>
+          <section className="card card--pink">
+            <span className="tag tag--paper tag--mono"><Diamond width={9} height={9} />Сводка</span>
+            <h2 className="info-title">Стоимость активов</h2>
+            <p className="aside-big">{value}</p>
+            <p className="aside-text">{count} · по текущим котировкам</p>
+            <div className="aside-action"><ButtonLink to="/wallet" variant="primary" icon="arrow-up-right">К кошельку</ButtonLink></div>
+          </section>
+        </Reveal>
+        <div className="stack">
+          <Reveal delay={60}><StatTiles tiles={[
+            { label: 'Оценка мемов', value: value, lime: true },
+            { label: 'Активов', value: count },
+            { label: 'Свободно', value: formatPrice(state.cash) },
+          ]} /></Reveal>
+          <Reveal delay={120}>
+            <section className="card card--lavender">
+              <span className="tag tag--paper tag--mono"><Diamond width={9} height={9} />Подсказка</span>
+              <h2 className="info-title">Как считается стоимость</h2>
+              <p className="aside-text aside-text--on-lavender">Количество каждого мема умножается на его текущую учебную цену.</p>
+            </section>
+          </Reveal>
+        </div>
+      </div>
+
+      <Reveal delay={80}>
+        <section className="card" aria-labelledby="assets-title">
+          <CardLabel>01 / Активы</CardLabel>
+          <h2 id="assets-title" className="section-title card-heading">Мои мемы</h2>
+          <div className="filters">
+            <label className="filter"><span className="sr-only">Фильтр по активу</span>
+              <select value={asset} onChange={(e) => setAsset(e.target.value)}>
+                <option value="all">Все активы</option>
+                {MEMES.filter((m) => state.holdings[m.id] > 0).map((m) => <option key={m.id} value={m.id}>{m.ticker}</option>)}
+              </select>
+            </label>
+          </div>
+          <table className="data-table">
+            <thead><tr><th scope="col">Мем</th><th scope="col" className="col-right">Кол-во</th><th scope="col" className="col-right">Стоимость</th><th scope="col" className="col-right">За 24 ч</th></tr></thead>
+            <tbody>
+              {rows.map((m) => (
+                <tr key={m.id}>
+                  <td><MemeCell meme={m} /></td>
+                  <td className="col-num col-right">{formatInt(state.holdings[m.id])}</td>
+                  <td className="price col-right">{formatPrice(state.holdings[m.id] * m.price)}</td>
+                  <td className={`change col-right change--${changeDirection(m.change24h)}`}>{formatChange(m.change24h)}</td>
+                </tr>
+              ))}
+              {rows.length === 0 && <tr><td colSpan={4} className="empty">Пока нет мемов. Купите первый на странице «Торговля».</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      </Reveal>
+    </ExchangeShell>
+  )
+}

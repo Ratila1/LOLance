@@ -17,3 +17,15 @@ export function formatChange(value: number): string {
 export function changeDirection(value: number): 'up' | 'down' | 'flat' {
   return value > 0 ? 'up' : value < 0 ? 'down' : 'flat'
 }
+
+/** plural(3, ['заявка','заявки','заявок']) -> "заявки" */
+export function plural(n: number, forms: [string, string, string]): string {
+  const a = Math.abs(n) % 100
+  const b = a % 10
+  if (a > 10 && a < 20) return forms[2]
+  if (b > 1 && b < 5) return forms[1]
+  if (b === 1) return forms[0]
+  return forms[2]
+}
+
+export const formatInt = (n: number) => n.toLocaleString('ru-RU').replace(/\u202f/g, '\u00a0')
