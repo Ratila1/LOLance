@@ -1,0 +1,74 @@
+/* ==========================================================================
+   МемИндекс — дизайн-токены.
+   Единственное место, где живут цвета, шрифты, отступы, рамки и тени.
+   Значения сняты с макета Figma (страница 1 PDF).
+   ========================================================================== */
+
+:root {
+  /* Цвета: холст и поверхности */
+  --color-cream: #fff4d9;       /* фон страницы */
+  --color-paper: #fffdf5;       /* карточки */
+  --color-plum: #201637;        /* текст, рамки, тени, подвал */
+
+  /* Цвета: большие цветовые поля */
+  --color-lavender: #bca9ff;
+  --color-pink: #ffd8ea;
+  --color-pink-soft: #fedef0;   /* вложенные карточки на розовом */
+  --color-pink-hot: #ff95c2;    /* рамка hero-арта */
+  --color-lime: #eaff61;        /* акцент: CTA, ярлыки, бегущая строка */
+  --color-lavender-soft: #f3e9ff; /* шапка таблиц, плитки статистики */
+
+  /* Цвета: текст и линии */
+  --color-muted: #5a4f6b;       /* вторичный текст на светлом */
+  --color-muted-on-lavender: #4a3d6b;
+  --color-line: #d9d0c5;        /* разделители внутри карточек */
+  --color-line-strong: #bdb3c9;
+
+  /* Функциональные цвета (только для данных) */
+  --color-positive: #1f6b47;
+  --color-negative: #a8365b;
+
+  /* Цвета плиток-иконок мемов */
+  --tile-capy-bg: #e8d8fc;  --tile-capy-fg: #6a45b8;
+  --tile-cat-bg: #ffdec5;   --tile-cat-fg: #d9642a;
+  --tile-wait-bg: #dbe9f2;  --tile-wait-fg: #3a6f9a;
+  --tile-fsc-bg: #d8edc5;   --tile-fsc-fg: #3a7d3a;
+
+  /* Шрифты */
+  --font-display: 'Unbounded', 'Arial Black', system-ui, sans-serif;
+  --font-body: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Space Mono не имеет кириллицы, поэтому для метаданных используется IBM Plex Mono */
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* Рамки и тени (жёсткие, без размытия) */
+  --border-w: 2px;
+  --border-strong: 2px solid var(--color-plum);
+  --border-thin: 1px solid var(--color-plum);
+  --shadow-hard: 5px 5px 0 var(--color-plum);
+  --shadow-hard-small: 3px 3px 0 var(--color-plum);
+  --shadow-hard-large: 8px 8px 0 var(--color-plum);
+  --radius: 0px;
+  --radius-sm: 3px;
+
+  /* Отступы */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
+
+  /* Сетка */
+  --page-max: 1440px;
+  --gutter: clamp(16px, 3.9vw, 56px);
+  --header-h: 82px;
+
+  /* Типографика */
+  --fs-hero: clamp(2.1rem, 5.5vw, 5.4rem);
+  --fs-page-title: clamp(2.2rem, 5.4vw, 4.6rem);
+  --fs-section: clamp(1.35rem, 1.9vw, 1.7rem);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --shadow-hard: 4px 4px 0 var(--color-plum);
+    --shadow-hard-large: 6px 6px 0 var(--color-plum);
+    --header-h: 68px;
+  }
+}

@@ -1,31 +1,18 @@
-import React from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
-import { Header } from './components/Header'
-import { HeroSection } from './components/HeroSection'
-import { TickerStrip } from './components/TickerStrip'
-import { PrimaryProductBlock } from './components/ModuleA'
-import { CommunityContentBlock } from './components/ModuleB'
-import { FeatureGrid } from './components/ModuleC'
-import { Footer } from './components/Footer'
+import { Route, Routes } from 'react-router-dom'
+import { Layout } from './components/layout/Layout'
+import HomePage from './pages/HomePage'
+import PlaceholderPage from './pages/PlaceholderPage'
 
-function App() {
+export default function App() {
   return (
-    <Router>
-      <div className="min-h-screen bg-[var(--color-cream)] text-[var(--color-plum)]">
-        <Header />
-
-        <main className="py-8">
-          <Routes>
-            <Route path="/" element={<HeroSection />} />
-            <Route path="/features" element={<FeatureGrid />} />
-            <Route path="/community" element={<CommunityContentBlock />} />
-          </Routes>
-        </main>
-
-        <Footer />
-      </div>
-    </Router>
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<HomePage />} />
+        <Route path="exchange" element={<PlaceholderPage label="01 / Биржа" title="Рынок мемов" lead="Следите за котировками и находите мемы, которые обсуждают сейчас." />} />
+        <Route path="social" element={<PlaceholderPage label="Соцсеть / Мемы" title="Лента мемов" lead="Мемы, которые сообщество обсуждает прямо сейчас." tone="pink" />} />
+        <Route path="profile" element={<PlaceholderPage label="11 / Аккаунт" title="Личный профиль" lead="Твои публикации, активность и коллекция." />} />
+        <Route path="*" element={<PlaceholderPage label="404" title="Не найдено" lead="Такой страницы нет." />} />
+      </Route>
+    </Routes>
   )
 }
-
-export default App
