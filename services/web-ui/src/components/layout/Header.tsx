@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { NAV_LINKS } from '@/data/memes'
+import { useAuth } from '@/store/AuthContext'
 import { CloseIcon, MenuIcon, TrendIcon, UserIcon } from '../ui/icons'
 
 export function Header() {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
+  const { user, isAuthenticated, logout } = useAuth()
 
-  // закрываем меню при переходе и по Escape
+  // Close mobile menu on route change and on Escape.
   useEffect(() => setOpen(false), [pathname])
   useEffect(() => {
     if (!open) return
@@ -21,9 +23,9 @@ export function Header() {
   return (
     <header className="site-header">
       <div className="container site-header__inner">
-        <Link to="/" className="logo" aria-label="МемИндекс — на главную">
+        <Link to="/" className="logo" aria-label="LOLance — на главную">
           <span className="logo__mark"><TrendIcon /></span>
-          <span className="logo__word">МемИндекс</span>
+          <span className="logo__word">LOLance</span>
         </Link>
 
         <nav className="main-nav" aria-label="Основная навигация">
@@ -35,7 +37,27 @@ export function Header() {
         </nav>
 
         <div className="site-header__actions">
-          <Link to="/profile" className="btn profile-btn"><UserIcon className="btn__icon" />Профиль</Link>
+          {isAuthenticated ? (
+            <>
+              <Link to="/profile" className="btn profile-btn">
+                <UserIcon className="btn__icon" />
+                {user?.displayName ?? 'Профиль'}
+              </Link>
+              <button type="button" className="btn btn--sm" onClick={logout}>
+                Выйти
+              </button>
+            </>
+          ) : (
+            <>
+              <Link to="/login" className="btn profile-btn">
+                <UserIcon className="btn__icon" />
+                Войти
+              </Link>
+              <Link to="/register" className="btn btn--primary btn--sm">
+                Регистрация
+              </Link>
+            </>
+          )}
         </div>
 
         <button
@@ -56,7 +78,17 @@ export function Header() {
             <li key={l.to}><NavLink to={l.to} end={l.end}>{l.label}</NavLink></li>
           ))}
         </ul>
-        <Link to="/profile" className="btn"><UserIcon className="btn__icon" />Профиль</Link>
+        {isAuthenticated ? (
+          <>
+            <Link to="/profile" className="btn"><UserIcon className="btn__icon" />{user?.displayName ?? 'Профиль'}</Link>
+            <button type="button" className="btn" onClick={logout}>Выйти</button>
+          </>
+        ) : (
+          <>
+            <Link to="/login" className="btn"><UserIcon className="btn__icon" />Войти</Link>
+            <Link to="/register" className="btn btn--primary">Регистрация</Link>
+          </>
+        )}
       </nav>
     </header>
   )

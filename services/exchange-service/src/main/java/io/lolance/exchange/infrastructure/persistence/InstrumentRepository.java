@@ -6,6 +6,7 @@ import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,5 +49,43 @@ public class InstrumentRepository {
                 .set(INSTRUMENTS.LAST_PRICE_MINOR, lastPriceMinor)
                 .where(INSTRUMENTS.TICKER.eq(ticker))
                 .execute();
+    }
+
+    public void updateStatus(String ticker, InstrumentStatus status) {
+        dsl.update(INSTRUMENTS)
+                .set(INSTRUMENTS.STATUS, status.name())
+                .where(INSTRUMENTS.TICKER.eq(ticker))
+                .execute();
+    }
+
+    public List<Instrument> findAll() {
+        return dsl.selectFrom(INSTRUMENTS)
+                .orderBy(INSTRUMENTS.TICKER.asc())
+                .fetch(this::map);
+    }
+
+    public List<Instrument> findByStatus(InstrumentStatus status) {
+        return dsl.selectFrom(INSTRUMENTS)
+                .where(INSTRUMENTS.STATUS.eq(status.name()))
+                .orderBy(INSTRUMENTS.TICKER.asc())
+                .fetch(this::map);
+    }
+
+    public Optional<Instrument> findByTickerForUpdate(String ticker) {
+        return dsl.selectFrom(INSTRUMENTS)
+                .where(INSTRUMENTS.TICKER.eq(ticker))
+                .forUpdate()
+                .fetchOptional(this::map);
+    }
+
+    private Instrument map(org.jooq.Record r) {
+        return new Instrument(
+                r.get(INSTRUMENTS.TICKER),
+                r.get(INSTRUMENTS.MEME_ID),
+                InstrumentStatus.valueOf(r.get(INSTRUMENTS.STATUS)),
+                r.get(INSTRUMENTS.LAST_PRICE_MINOR),
+                r.get(INSTRUMENTS.TOTAL_SHARES),
+                r.get(INSTRUMENTS.LISTED_AT).toInstant()
+        );
     }
 }

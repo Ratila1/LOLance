@@ -35,7 +35,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UUID playerId = UUID.fromString(claims.getSubject());
                 String email = claims.get("email", String.class);
                 String kind = claims.get("kind", String.class);
-                PlayerPrincipal principal = new PlayerPrincipal(playerId, email, kind);
+                PlayerPrincipal principal = new PlayerPrincipal(playerId, email, kind, null);
                 var auth = new UsernamePasswordAuthenticationToken(
                         principal,
                         null,

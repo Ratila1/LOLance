@@ -160,7 +160,7 @@
 }
 .main-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .main-nav a[aria-current='page'] { background: var(--color-plum); color: var(--color-cream); font-weight: 700; text-decoration: none; }
-.site-header__actions { justify-self: end; }
+.site-header__actions { justify-self: end; display: flex; align-items: center; gap: 10px; }
 .profile-btn { min-height: 44px; padding: 0 20px; font-size: 0.84rem; }
 .menu-toggle { display: none; }
 .mobile-menu { display: none; }
@@ -291,3 +291,33 @@
   .market-table .col-spark { display: none; }
   .section-head { flex-direction: column; }
 }
+
+/* ---------- 10. Формы (auth / профайл) ---------- */
+.form { display: grid; gap: 14px; }
+.field { display: grid; gap: 6px; }
+.field__label {
+  font-family: var(--font-mono); font-size: 0.62rem; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--color-plum);
+}
+.field__input {
+  width: 100%; min-height: 46px; padding: 10px 14px;
+  font: inherit; font-size: 0.92rem; color: var(--color-plum);
+  background: var(--color-cream); border: var(--border-strong); border-radius: var(--radius-sm);
+}
+.field__input::placeholder { color: #7a6a73; }
+.field__input:focus { outline: 3px solid var(--color-lime); outline-offset: 1px; }
+.field__hint { font-size: 0.72rem; color: var(--color-muted); line-height: 1.4; }
+.form__error {
+  padding: 10px 12px; border: 2px solid #b42318; background: #fef3f2;
+  color: #7a271a; font-size: 0.82rem; line-height: 1.4;
+}
+.form__success {
+  padding: 10px 12px; border: 2px solid #1f7a45; background: #ecfdf3;
+  color: #1f5f3a; font-size: 0.82rem; line-height: 1.4;
+}
+.form__actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 4px; }
+.form__footer { margin-top: 10px; font-size: 0.82rem; color: var(--color-muted); }
+.form__footer a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.auth-card { max-width: 560px; }
+.auth-card__title { margin-top: 8px; }
+.auth-card__lead { margin-top: 10px; color: var(--color-muted); font-size: 0.92rem; line-height: 1.5; }

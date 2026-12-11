@@ -106,6 +106,22 @@ public class AuthService {
                 new AuthDtos.PlayerResponse(player.id().toString(), creds.email(), player.displayName(), true));
     }
 
+    @Transactional
+    public void resendVerification(String email) {
+        String normalized = normalizeEmail(email);
+        CredentialsRepository.CredentialsRecord creds = credentialsRepository.findByEmail(normalized)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PLAYER_NOT_FOUND", "Player not found"));
+        if (creds.emailVerified()) {
+            return; // уже подтверждён — не раскрываем состояние повторно
+        }
+        Instant now = Instant.now();
+        String token = generateToken();
+        tokenRepository.insert(token, creds.playerId(), now.plus(24, ChronoUnit.HOURS), now);
+        Player player = playerRepository.findById(creds.playerId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PLAYER_NOT_FOUND", "Player not found"));
+        mailService.sendEmailConfirmation(normalized, token);
+    }
+
     @Transactional(noRollbackFor = ApiException.class)
     public AuthDtos.AuthResponse login(AuthDtos.LoginRequest request) {
         String email = normalizeEmail(request.email());

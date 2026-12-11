@@ -10,6 +10,17 @@ spring:
   kafka:
     bootstrap-servers: localhost:9092
 
+exchange:
+  outbox:
+    publisher:
+      enabled: true
+      batch-size: 50
+      lease-seconds: 30
+      max-attempts: 5
+      send-timeout-seconds: 10
+      poll-interval-ms: 1000
+
 logging:
   level:
     io.lolance.exchange: DEBUG
+    io.lolance.exchange.infrastructure.messaging: DEBUG

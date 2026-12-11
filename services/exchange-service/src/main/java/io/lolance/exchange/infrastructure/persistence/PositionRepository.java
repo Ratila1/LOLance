@@ -4,6 +4,7 @@ import io.lolance.exchange.domain.model.Position;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,5 +48,14 @@ public class PositionRepository {
                 .set(POSITIONS.RESERVED_QUANTITY, position.reservedQuantity())
                 .set(POSITIONS.AVG_PRICE_MINOR, position.avgPriceMinor())
                 .execute();
+    }
+
+    public List<Position> findByPlayerId(UUID playerId) {
+        return dsl.selectFrom(POSITIONS)
+                .where(POSITIONS.PLAYER_ID.eq(playerId))
+                .orderBy(POSITIONS.TICKER.asc())
+                .fetch(r -> new Position(
+                        r.getPlayerId(), r.getTicker(), r.getQuantity(), r.getReservedQuantity(), r.getAvgPriceMinor()
+                ));
     }
 }

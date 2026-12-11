@@ -1,0 +1,9 @@
+﻿ALTER TABLE outbox
+    ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ADD COLUMN IF NOT EXISTS dead_at TIMESTAMPTZ NULL,
+    ADD COLUMN IF NOT EXISTS last_error TEXT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_outbox_pending
+    ON outbox (available_at, id)
+    WHERE published_at IS NULL AND dead_at IS NULL;

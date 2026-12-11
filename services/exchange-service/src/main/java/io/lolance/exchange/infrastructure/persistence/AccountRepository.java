@@ -4,6 +4,7 @@ import io.lolance.exchange.domain.model.Account;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -44,5 +45,10 @@ public class AccountRepository {
                 .set(ACCOUNTS.RESERVED_MINOR, reservedMinor)
                 .where(ACCOUNTS.PLAYER_ID.eq(playerId))
                 .execute();
+    }
+
+    public List<Account> findAll() {
+        return dsl.selectFrom(ACCOUNTS)
+                .fetch(r -> new Account(r.getPlayerId(), r.getBalanceMinor(), r.getReservedMinor()));
     }
 }

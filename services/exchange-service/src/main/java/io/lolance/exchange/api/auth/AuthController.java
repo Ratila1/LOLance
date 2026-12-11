@@ -42,4 +42,10 @@ public class AuthController {
     public AuthDtos.AuthResponse confirmByLink(@RequestParam("token") String token) {
         return authService.confirmEmail(token);
     }
+
+    @PostMapping("/resend-verification")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendVerification(@RequestParam String email) {
+        authService.resendVerification(email);
+    }
 }

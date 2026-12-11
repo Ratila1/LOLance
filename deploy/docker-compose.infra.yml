@@ -10,3 +10,5 @@ services:
     container_name: exchange-web-ui
     ports:
       - "5173:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
