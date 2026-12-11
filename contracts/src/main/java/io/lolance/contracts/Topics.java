@@ -1,8 +1,6 @@
 package io.lolance.contracts;
 
 public final class Topics {
-    private Topics() {}
-
     public static final String MEMES = "memes";
     public static final String HYPE = "hype";
     public static final String TRADES = "trades";
@@ -13,4 +11,6 @@ public final class Topics {
     public static String dlt(String topic) {
         return topic + ".DLT";
     }
+
+    private Topics() {}
 }
