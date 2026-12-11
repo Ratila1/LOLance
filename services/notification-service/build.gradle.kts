@@ -44,6 +44,7 @@ dependencies {
 
     // Project dependencies
     implementation(project(":contracts"))
+    implementation(project(":libs:security-starter"))
 
     // Test
     testImplementation("org.springframework.boot:spring-boot-starter-test")
