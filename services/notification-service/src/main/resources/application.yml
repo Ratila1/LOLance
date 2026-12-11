@@ -1,0 +1,104 @@
+spring:
+  application:
+    name: notification-service
+  threads:
+    virtual:
+      enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: notification-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: io.lolance.contracts.events
+        spring.json.use.type.headers: false
+      isolation-level: read_committed
+    listener:
+      ack-mode: record
+      concurrency: 10
+      observation-enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:lolance}
+    password: ${RABBITMQ_PASSWORD:lolance}
+    virtual-host: /
+    listener:
+      simple:
+        concurrency: 10
+        max-concurrency: 30
+        prefetch: 50
+        default-requeue-rejected: false
+        acknowledgment-mode: manual
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/notification}
+    username: ${SPRING_DATASOURCE_USERNAME:lolance}
+    password: ${SPRING_DATASOURCE_PASSWORD:lolance}
+    driver-class-name: org.postgresql.Driver
+  jooq:
+    sql-dialect: POSTGRES
+
+server:
+  port: 8084
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    env:
+      show-values: never
+    health:
+      show-details: when-authorized
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: INFO
+    org.springframework.kafka: DEBUG
+    org.springframework.amqp: DEBUG
+
+notification:
+  sender: log
+  kafka:
+    topics:
+      trades: trades
+      news: news
+  telegram:
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    bot-username: ${TELEGRAM_BOT_USERNAME:}
+    polling:
+      enabled: false
+  rate-limit:
+    enabled: true
+    per-chat-per-second: 1
+    global-per-second: 30
+    chat-bucket-ttl: 1h
+  digest:
+    zone: ${NOTIFICATION_DIGEST_ZONE:Europe/Minsk}
+    enqueue-cron: "0 55 18 * * *"
+    delivery-time: "19:00"
+  retry:
+    intervals-ms: [5000, 15000, 45000, 120000, 300000]
+  bus:
+    exchange: notify.exchange
+    send-queue: notify.send
+    retry-exchange: notify.retry.exchange
+    dlq: notify.dlq
+    digest-delay: notify.digest.delay

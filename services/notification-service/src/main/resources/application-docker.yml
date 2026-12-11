@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/notification
+    username: lolance
+    password: lolance
+  kafka:
+    bootstrap-servers: kafka:19092
+  rabbitmq:
+    host: rabbitmq
+    port: 5672
+    username: lolance
+    password: lolance
+
+notification:
+  sender: telegram
+  telegram:
+    bot-token: ${TELEGRAM_BOT_TOKEN}
+    bot-username: ${TELEGRAM_BOT_USERNAME}
+    polling:
+      enabled: true
