@@ -1,0 +1,62 @@
+package io.lolance.notification.config;
+
+import java.time.Duration;
+import java.time.ZoneId;
+import java.util.List;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+@ConfigurationProperties("notification")
+public record NotificationProperties(
+        String sender,
+        Kafka kafka,
+        Telegram telegram,
+        RateLimit rateLimit,
+        Digest digest,
+        Retry retry,
+        Bus bus
+) {
+    public record Kafka(
+            Topics topics
+    ) {
+        public record Topics(
+                String trades,
+                String news
+        ) {}
+    }
+
+    public record Telegram(
+            String botToken,
+            String botUsername,
+            Polling polling
+    ) {
+        public record Polling(
+                boolean enabled
+        ) {}
+    }
+
+    public record RateLimit(
+            boolean enabled,
+            int perChatPerSecond,
+            int globalPerSecond,
+            Duration chatBucketTtl
+    ) {}
+
+    public record Digest(
+            ZoneId zone,
+            String enqueueCron,
+            java.time.LocalTime deliveryTime
+    ) {}
+
+    public record Retry(
+            List<Integer> intervalsMs
+    ) {}
+
+    public record Bus(
+            String exchange,
+            String sendQueue,
+            String retryExchange,
+            String dlq,
+            String digestDelay
+    ) {}
+}

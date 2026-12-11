@@ -5,4 +5,41 @@
 include:
   - docker-compose.infra.yml
 
-services: {}
+services:
+  notification:
+    build:
+      context: ..
+      dockerfile: services/notification-service/Dockerfile
+    ports:
+      - "8084:8084"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:19092
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USERNAME=lolance
+      - RABBITMQ_PASSWORD=lolance
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/notification
+      - SPRING_DATASOURCE_USERNAME=lolance
+      - SPRING_DATASOURCE_PASSWORD=lolance
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_BOT_USERNAME=${TELEGRAM_BOT_USERNAME}
+      - EXCHANGE_URL=http://exchange:8081
+      - MARKET_DATA_URL=http://market-data:8083
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+      - ADMIN_TOKEN=${ADMIN_TOKEN}
+      - NOTIFICATION_DIGEST_ZONE=Europe/Minsk
+      - NOTIFICATION_SENDER=telegram
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8084/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
