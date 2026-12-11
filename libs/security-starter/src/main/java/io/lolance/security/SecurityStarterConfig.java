@@ -5,9 +5,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 @Configuration
@@ -36,11 +38,10 @@ public class SecurityStarterConfig {
 
     @Bean
     public RestClient.Builder restClientBuilder() {
-        return RestClient.builder()
-                .requestFactory(factory -> {
-                    factory.setConnectTimeout(Duration.ofSeconds(2));
-                    factory.setReadTimeout(Duration.ofSeconds(5));
-                });
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout((int) Duration.ofSeconds(2).toMillis());
+        factory.setReadTimeout((int) Duration.ofSeconds(5).toMillis());
+        return RestClient.builder().requestFactory(factory);
     }
 
     // Local verifier - only for exchange service

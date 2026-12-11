@@ -12,7 +12,7 @@ public class DlqSizeGauge {
 
     public DlqSizeGauge(MeterRegistry registry, DSLContext dsl) {
         Gauge.builder("notification_dlq_size", dsl, ctx -> 
-                ctx.fetchCount("SELECT COUNT(*) FROM sent_notifications WHERE status = 'FAILED_PERMANENT'))
+                ctx.fetchCount("SELECT COUNT(*) FROM sent_notifications WHERE status = 'FAILED_PERMANENT'"))
         .description("Current number of notifications in DLQ")
         .register(registry);
     }

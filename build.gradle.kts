@@ -5,15 +5,16 @@ buildscript {
     }
     dependencies {
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.0")
+        classpath("nu.studer.jooq:nu.studer.jooq.gradle.plugin:10.2.1")
     }
 }
 
 plugins {
-    id("java") apply false
+    id("java")
     id("org.springframework.boot") version "4.0.0-M3" apply false
     id("io.spring.dependency-management") version "1.1.6" apply false
     id("org.flywaydb.flyway") version "11.3.0" apply false
-    id("org.jooq") version "3.19.8" apply false
+    id("nu.studer.jooq") version "10.2.1" apply false
     id("com.diffplug.eclipse.apt") version "3.44.0" apply false
 }
 
@@ -23,6 +24,7 @@ allprojects {
 
     repositories {
         mavenCentral()
+        gradlePluginPortal()
         maven { url = uri("https://repo.spring.io/milestone") }
     }
 }
@@ -45,12 +47,15 @@ subprojects {
         useJUnitPlatform()
         testLogging {
             events("passed", "skipped", "failed", "standardOut", "standardError")
-            exceptionFormat = "full"
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
     }
 }
 
-configure<JavaPluginConvention> {
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
 }

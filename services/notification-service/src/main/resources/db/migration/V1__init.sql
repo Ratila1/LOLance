@@ -71,7 +71,7 @@ CREATE TABLE last_prices (
 -- daily_stats: Aggregated trading stats per ticker per day (in digest zone)
 CREATE TABLE daily_stats (
     ticker VARCHAR(8) NOT NULL,
-    day DATE NOT NULL,
+    "day" DATE NOT NULL,
     volume_minor BIGINT NOT NULL DEFAULT 0,
     trades_count BIGINT NOT NULL DEFAULT 0,
     open_minor BIGINT,
@@ -79,7 +79,7 @@ CREATE TABLE daily_stats (
     low_minor BIGINT,
     close_minor BIGINT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (ticker, day)
+    PRIMARY KEY (ticker, "day")
 );
 
 -- processed_trade_stats: Idempotency for daily_stats updates

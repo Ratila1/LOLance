@@ -1,6 +1,6 @@
 plugins {
-    java
-    kotlin
+    id("java")
+    id("kotlin")
 }
 
 dependencies {

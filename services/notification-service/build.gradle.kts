@@ -4,7 +4,7 @@ plugins {
     id("org.springframework.boot")
     id("io.spring.dependency-management")
     id("org.flywaydb.flyway")
-    id("org.jooq")
+    id("nu.studer.jooq")
 }
 
 dependencies {
@@ -28,7 +28,7 @@ dependencies {
     implementation("org.postgresql:postgresql:42.7.4")
 
     // Rate limiting
-    implementation("com.bucket4j:bucket4j-jdk17-core:8.12.0")
+    implementation("com.bucket4j:bucket4j_jdk17-core:8.12.0")
 
     // Resilience
     implementation("io.github.resilience4j:resilience4j-circuitbreaker:2.2.0")
@@ -60,6 +60,10 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.0")
     testImplementation("org.mockito:mockito-junit-jupiter:5.14.2")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
+
+    // jOOQ generation dependencies
+    jooqGenerator("org.postgresql:postgresql:42.7.4")
+    jooqGenerator("org.jooq:jooq-meta-extensions:3.19.26")
 }
 
 java {
@@ -72,17 +76,17 @@ tasks.withType<Test> {
     useJUnitPlatform()
     testLogging {
         events("passed", "skipped", "failed", "standardOut", "standardError")
-        exceptionFormat = "full"
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
     systemProperty("spring.profiles.active", "test")
 }
 
 flyway {
-    locations = listOf("db/migration")
+    locations = arrayOf("db/migration")
 }
 
 jooq {
-    version.set("3.19.8")
+    version.set("3.19.26")
     edition.set(nu.studer.gradle.jooq.JooqEdition.OSS)
     configurations {
         create("main") {
@@ -90,20 +94,23 @@ jooq {
             jooqConfiguration.apply {
                 generator.apply {
                     database.apply {
-                        name.set("org.jooq.meta.extensions.ddl.DDLDatabase")
-                        properties.add(org.jooq.meta.jaxb.Property.withKey("scripts").withValue("src/main/resources/db/migration/V1__init.sql"))
-                        properties.add(org.jooq.meta.jaxb.Property.withKey("sort").withValue("true"))
+                        // Use DDLDatabase which reads schema from SQL files
+                        name = "org.jooq.meta.extensions.ddl.DDLDatabase"
+                        properties.addAll(listOf(
+                            org.jooq.meta.jaxb.Property().apply { key = "scripts"; value = "src/main/resources/db/migration/V1__init.sql" },
+                            org.jooq.meta.jaxb.Property().apply { key = "sort"; value = "true" }
+                        ))
                     }
                     generate.apply {
-                        records.set(true)
-                        pojos.set(false)
-                        interfaces.set(false)
-                        daos.set(false)
-                        deprecated.set(false)
+                        isRecords = true
+                        isPojos = false
+                        isInterfaces = false
+                        isDaos = false
+                        isDeprecated = false
                     }
                     target.apply {
-                        packageName.set("io.lolance.notification.db")
-                        directory.set("build/generated/src/jooq/main")
+                        packageName = "io.lolance.notification.db"
+                        directory = "build/generated/src/jooq/main"
                     }
                 }
             }
