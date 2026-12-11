@@ -87,18 +87,11 @@ jooq {
         create("main") {
             generateSchemaSourceOnCompilation.set(true)
             jooqConfiguration.apply {
-                jdbc.apply {
-                    driverClassName.set("org.postgresql.Driver")
-                    url.set("jdbc:postgresql://localhost:5432/notification")
-                    username.set("lolance")
-                    password.set("lolance")
-                }
                 generator.apply {
                     database.apply {
-                        name.set("org.jooq.meta.postgres.PostgresDatabase")
-                        inputSchema.set("public")
-                        includes.set(".*")
-                        excludes.set("")
+                        name.set("org.jooq.meta.extensions.ddl.DDLDatabase")
+                        properties.add(org.jooq.meta.jaxb.Property.withKey("scripts").withValue("src/main/resources/db/migration/V1__init.sql"))
+                        properties.add(org.jooq.meta.jaxb.Property.withKey("sort").withValue("true"))
                     }
                     generate.apply {
                         records.set(true)
