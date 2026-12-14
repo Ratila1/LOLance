@@ -147,9 +147,10 @@
 .logo { display: inline-flex; align-items: center; gap: 10px; justify-self: start; }
 .logo__mark {
   display: grid; place-items: center; width: 34px; height: 34px;
-  background: var(--color-pink-hot); border: var(--border-strong);
+  background: var(--color-paper); border: var(--border-strong); overflow: hidden;
 }
 .logo__mark svg { width: 20px; height: 20px; }
+.logo__img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .logo__word {
   font-family: var(--font-display); font-weight: 800; font-size: 1.45rem;
   letter-spacing: -0.04em; line-height: 1;

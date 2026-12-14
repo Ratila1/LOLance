@@ -15,6 +15,10 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      '/api/v1/memes': {
+        target: process.env.MEME_SERVICE_URL || 'http://localhost:8080',
+        changeOrigin: true,
+      },
       '/api': {
         target: 'http://localhost:8081',
         changeOrigin: true,

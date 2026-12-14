@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { NAV_LINKS } from '@/data/memes'
 import { useAuth } from '@/store/AuthContext'
-import { CloseIcon, MenuIcon, TrendIcon, UserIcon } from '../ui/icons'
+import { CloseIcon, MenuIcon, UserIcon } from '../ui/icons'
 
 export function Header() {
   const [open, setOpen] = useState(false)
@@ -24,7 +24,9 @@ export function Header() {
     <header className="site-header">
       <div className="container site-header__inner">
         <Link to="/" className="logo" aria-label="LOLance — на главную">
-          <span className="logo__mark"><TrendIcon /></span>
+          <span className="logo__mark">
+            <img className="logo__img" src="/icon.png" alt="" width={34} height={34} />
+          </span>
           <span className="logo__word">LOLance</span>
         </Link>
 
