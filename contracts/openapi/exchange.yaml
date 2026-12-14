@@ -376,7 +376,7 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
 
-  /api/internal/reconcile/portfolios:
+  /internal/reconcile/portfolios:
     get:
       tags: [internal]
       summary: Internal reconcile portfolios

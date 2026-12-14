@@ -93,8 +93,13 @@ class ExchangeApiEdgeCasesIT {
         assertThat(qs).isNotEmpty();
         assertThat(((Map<?, ?>) qs.get(0)).get("ticker")).isEqualTo("ABC");
 
-        Resp rec = get("/api/internal/reconcile/portfolios", Map.of("X-Internal-Token", "test-internal-token-test-token-123456789"));
+        Resp rec = get("/internal/reconcile/portfolios", Map.of("X-Internal-Token", "test-internal-token-test-token-123456789"));
         assertThat(rec.status).isEqualTo(200);
+        // Old path is not in the contract: must not be routed (404/401).
+        Resp oldPath = get("/api/internal/reconcile/portfolios", Map.of("X-Internal-Token", "test-internal-token-test-token-123456789"));
+        assertThat(oldPath.status).isIn(401, 404);
+        Resp oldPathNoToken = get("/api/internal/reconcile/portfolios", Map.of());
+        assertThat(oldPathNoToken.status).isIn(401, 403);
     }
 
     private Map<String, String> apiHeaders(String apiKey) {

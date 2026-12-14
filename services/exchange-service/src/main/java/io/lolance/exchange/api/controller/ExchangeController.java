@@ -121,8 +121,4 @@ public class ExchangeController {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PLAYER_NOT_FOUND", "Player not found"));
     }
 
-    @GetMapping("/internal/reconcile/portfolios")
-    public List<ExchangeDtos.PortfolioReconcileEntry> reconcilePortfolios() {
-        return tradingService.reconcilePortfolios();
-    }
 }
