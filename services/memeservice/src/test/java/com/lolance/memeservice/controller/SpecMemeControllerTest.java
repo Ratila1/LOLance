@@ -38,6 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -105,7 +106,10 @@ class SpecMemeControllerTest {
                 .content("""
                     {"type":"VIEW","count":10,"source":"crowd-simulator"}
                     """))
-            .andExpect(status().isConflict());
+            .andExpect(status().isConflict())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.code").value("MEME_DELISTED"))
+            .andExpect(jsonPath("$.status").value(409));
     }
 
     @Test
@@ -118,7 +122,10 @@ class SpecMemeControllerTest {
                 .content("""
                     {"type":"VIEW","count":10}
                     """))
-            .andExpect(status().isNotFound());
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.code").value("MEME_NOT_FOUND"))
+            .andExpect(jsonPath("$.status").value(404));
     }
 
     @Test

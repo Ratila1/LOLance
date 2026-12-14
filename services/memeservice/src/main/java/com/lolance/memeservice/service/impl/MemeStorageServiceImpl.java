@@ -5,6 +5,7 @@ import com.lolance.memeservice.service.MemeStorageService;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
@@ -13,11 +14,11 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Base64;
 import java.util.UUID;
 
 @Slf4j
 @Service
+@ConditionalOnProperty(name = "meme.storage.type", havingValue = "local", matchIfMissing = true)
 public class MemeStorageServiceImpl implements MemeStorageService {
 
     private final Path rootPath;
@@ -37,18 +38,12 @@ public class MemeStorageServiceImpl implements MemeStorageService {
 
     @Override
     public StoredImage saveBase64(String base64Content, String contentType) {
-        byte[] bytes;
-        try {
-            bytes = Base64.getDecoder().decode(base64Content);
-        } catch (IllegalArgumentException ex) {
-            throw new MemeStorageException("Invalid base64 image payload", ex);
-        }
-        return saveBytes(bytes, contentType);
+        return saveBytes(MemeStorageSupport.decodeBase64(base64Content), contentType);
     }
 
     @Override
     public StoredImage saveBytes(byte[] bytes, String contentType) {
-        String extension = resolveExtension(contentType);
+        String extension = MemeStorageSupport.resolveExtension(contentType);
         String filename = UUID.randomUUID() + extension;
         Path target = resolveSafePath(filename);
 
@@ -80,17 +75,5 @@ public class MemeStorageServiceImpl implements MemeStorageService {
             throw new MemeStorageException("Illegal storage path outside root directory");
         }
         return resolved;
-    }
-
-    private String resolveExtension(String contentType) {
-        if (contentType == null) {
-            return ".webp";
-        }
-        return switch (contentType.toLowerCase()) {
-            case "image/png" -> ".png";
-            case "image/jpeg", "image/jpg" -> ".jpg";
-            case "image/gif" -> ".gif";
-            default -> ".webp";
-        };
     }
 }

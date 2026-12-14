@@ -9,7 +9,15 @@ spring:
 meme:
   public-base-url: http://localhost:8080
   storage:
+    type: ${MEME_STORAGE_TYPE:s3}
     base-path: ./data/memes
+    s3:
+      endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+      region: ${MINIO_REGION:us-east-1}
+      bucket: ${MINIO_BUCKET:memes}
+      access-key: ${MINIO_ROOT_USER:minioadmin}
+      secret-key: ${MINIO_ROOT_PASSWORD:minioadmin}
+      path-style-access: true
   source:
     base-url: http://localhost:8000
   starter-db:

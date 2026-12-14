@@ -55,6 +55,7 @@ public abstract class BaseIntegrationTest {
 
     @DynamicPropertySource
     static void registerDynamicProperties(DynamicPropertyRegistry registry) {
+        registry.add("meme.storage.type", () -> "local");
         registry.add("meme.storage.base-path", () -> tempStorageDir.toAbsolutePath().toString());
         registry.add("meme.hype-news.enabled", () -> "false");
         registry.add("meme.hype-news.base-url", WIREMOCK::baseUrl);

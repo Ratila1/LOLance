@@ -118,6 +118,7 @@ class MemeIngestionControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.validationErrors.externalId").exists());
+            .andExpect(jsonPath("$.code").value("VALIDATION"))
+            .andExpect(jsonPath("$.detail").isNotEmpty());
     }
 }
