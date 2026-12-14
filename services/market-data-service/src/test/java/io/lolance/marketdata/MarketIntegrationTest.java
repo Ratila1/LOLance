@@ -1,0 +1,274 @@
+package io.lolance.marketdata;
+
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.junit.jupiter.Container;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.http.codec.ServerSentEvent;
+import org.reactivestreams.Subscription;
+import reactor.core.publisher.BaseSubscriber;
+import reactor.core.publisher.Flux;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+@Testcontainers
+class MarketIntegrationTest {
+    @Container
+    static KafkaContainer kafka = new KafkaContainer("apache/kafka:4.0.0");
+    @Container
+    static GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
+    @Container
+    static GenericContainer<?> ch = new GenericContainer<>("clickhouse/clickhouse-server:24.8")
+            .withExposedPorts(8123).withEnv("CLICKHOUSE_USER", "market")
+            .withEnv("CLICKHOUSE_PASSWORD", "test").withEnv("CLICKHOUSE_DB", "marketdata")
+            .waitingFor(Wait.forHttp("/ping").forPort(8123));
+
+    private final JsonMapper json = new JsonMapper();
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final UUID player = UUID.randomUUID();
+    private final UUID seller = UUID.randomUUID();
+    private String address;
+
+    @Test
+    void endToEndAndRecovery() throws Exception {
+        createTopics("trades", "memes", "players", "hype");
+        var exchange = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        exchange.createContext("/api/internal/reconcile/portfolios", request -> {
+            byte[] body = """
+                    [{"playerId":"%s","kind":"BOT","balanceMinor":96800,"reservedMinor":200}]
+                    """.formatted(player).getBytes(UTF_8);
+            request.getResponseHeaders().set("Content-Type","application/json");
+            request.sendResponseHeaders("internal".equals(request.getRequestHeaders()
+                    .getFirst("X-Internal-Token")) ? 200 : 401, body.length);
+            request.getResponseBody().write(body);
+            request.close();
+        });
+        exchange.start();
+        try (http) {
+            var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+            String first = trade(1, 1000, now, "occurredAt");
+            String second = trade(2, 1200, now.plusSeconds(1), "executedAt");
+            String hype = """
+                    {"eventId":"%s","ticker":"ABC","reactionType":"LIKE","count":20,
+                     "source":"web-ui","occurredAt":"%s"}
+                    """.formatted(UUID.randomUUID(), now);
+            send("trades", "ABC", "TradeExecuted", "not-json");
+            send("memes", "ABC", "MemeListed", """
+                    {"ticker":"ABC","initialPriceMinor":900,"occurredAt":"%s"}
+                    """.formatted(now));
+            send("players", player.toString(), "PlayerRegistered", """
+                    {"playerId":"%s","displayName":"Bot","kind":"BOT","initialBalanceMinor":101200}
+                    """.formatted(player));
+            send("trades", "ABC", "TradeExecuted", first);
+            send("trades", "ABC", "TradeExecuted", second);
+            send("hype", "ABC", "HypeEvent", hype);
+            try (var app = start(exchange.getAddress().getPort())) {
+                awaitMarket();
+                assertThat(get("/v3/api-docs").statusCode()).isEqualTo(200);
+                assertThat(get("/actuator/health/readiness").statusCode()).isEqualTo(200);
+                assertThat(app.getBean(MeterRegistry.class).get("market.data.dlt")
+                        .tag("topic", "trades").counter().count()).isEqualTo(1);
+                verifySlowClient(app);
+                assertThat(read("/api/hype/ABC").get("totals").get("likes").asLong()).isEqualTo(20);
+                assertThat(read("/api/hype?tickers=ABC,XYZ").get("items").size()).isEqualTo(2);
+                assertThat(read("/api/hype/ABC/series").get("points").size()).isEqualTo(60);
+                assertThat(read("/api/analytics/top-movers?by=hype").get("items").get(0)
+                        .get("lastPriceMinor").asLong()).isEqualTo(1200);
+                assertThat(read("/api/quotes").get(0).get("volume15m").asLong()).isEqualTo(4);
+                checkCandles();
+                assertThat(get("/api/candles/ABC?interval=bad").statusCode()).isEqualTo(400);
+                assertThat(get("/api/hype/bad!").statusCode()).isEqualTo(400);
+                assertThat(get("/api/hype/ABC?window=2s").statusCode()).isEqualTo(400);
+                var admin = HttpRequest.newBuilder(URI.create(address + "/admin/leaderboard/reconcile"))
+                        .POST(HttpRequest.BodyPublishers.noBody()).timeout(Duration.ofSeconds(10));
+                assertThat(http.send(admin.build(), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+                var result = http.send(admin.header("X-Admin-Token","admin").build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertThat(result.body()).contains("\"positionsCompared\":false", "\"differences\":[]");
+                var db = app.getBean(ClickHouse.class);
+                assertThat(db.query("SELECT count() AS n FROM trades_raw FINAL").block().get(0).get("n").asInt())
+                        .isEqualTo(2);
+            }
+            // The second delivery is outside the lifetime of the in-process dedup cache.
+            send("trades", "ABC", "TradeExecuted", first);
+            send("hype", "ABC", "HypeEvent", hype);
+            try (var app = start(exchange.getAddress().getPort())) {
+                await().atMost(Duration.ofSeconds(35)).until(() -> app.getBean(MarketIngestion.class).revision().trades() > 0);
+                awaitMarket();
+                checkCandles();
+                assertThat(read("/api/hype/ABC").get("totals").get("likes").asLong()).isEqualTo(20);
+                send("trades", "ABC", "TradeExecuted", trade(3, 1200, now.plusSeconds(2), "occurredAt")
+                        .replace("MATCH", "DELISTING_SETTLEMENT").replace(player.toString(), "SYS")
+                        .replace(seller.toString(), player.toString()).replace("SYS", seller.toString()));
+                await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(
+                        read("/api/leaderboard").get("entries").get(0).get("cashMinor").asLong()).isEqualTo(99200));
+                checkCandles();
+                verifyLoadAndOutage(app);
+            }
+        } finally {
+            exchange.stop(0);
+        }
+    }
+
+    private void verifySlowClient(ConfigurableApplicationContext app) {
+        var client = new BaseSubscriber<ServerSentEvent<String>>() {
+            @Override
+            protected void hookOnSubscribe(Subscription subscription) {
+                // Simulate a connected browser that consumes nothing.
+            }
+        };
+        var metrics = app.getBean(MeterRegistry.class);
+        var redisClient = app.getBean(ReactiveStringRedisTemplate.class);
+        var update = json.writeValueAsString(new MarketStream.Update("remote", "ABC", "price", "{}"));
+        app.getBean(MarketStream.class).stream(java.util.Set.of("ABC")).subscribe(client);
+        try {
+            Flux.range(0, 400).flatMap(i -> redisClient.convertAndSend("quotes:ABC", update), 20)
+                    .then().block(Duration.ofSeconds(10));
+            await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(
+                    metrics.get("market.data.sse.dropped").counter().count()).isGreaterThan(0));
+        } finally {
+            client.cancel();
+        }
+        assertThat(metrics.get("market.data.sse.open").gauge().value()).isZero();
+    }
+
+    private void verifyLoadAndOutage(ConfigurableApplicationContext app) throws Exception {
+        var metrics = app.getBean(MeterRegistry.class);
+        var cache = app.getBean(ReactiveStringRedisTemplate.class);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(cache.opsForZSet()
+                .score("lb:portfolio", player.toString()).block(Duration.ofSeconds(2))).isEqualTo(101600));
+        var inserts = metrics.counter("clickhouse.insert.batches", "table", "trades_raw");
+        double before = inserts.count();
+        var request = HttpRequest.newBuilder(URI.create(address + "/api/quotes/stream?tickers=ABC"))
+                .timeout(Duration.ofSeconds(30)).GET().build();
+        var stream = http.sendAsync(request, HttpResponse.BodyHandlers.ofLines());
+        await().until(() -> metrics.get("market.data.sse.open").gauge().value() > 0);
+        redis.stop();
+        var time = Instant.now();
+        try (var producer = new KafkaProducer<String, String>(
+                Map.of("bootstrap.servers", kafka.getBootstrapServers(), "linger.ms", 20),
+                new StringSerializer(), new StringSerializer())) {
+            for (int i = 0; i < 10_000; i++) {
+                var record = new ProducerRecord<String, String>("trades", "ABC",
+                        trade(4 + i, 1300, time, "occurredAt"));
+                record.headers().add("event-type", "TradeExecuted".getBytes(UTF_8));
+                producer.send(record);
+            }
+            producer.flush();
+        }
+        try (var lines = stream.get(25, TimeUnit.SECONDS).body()) {
+            assertThat(lines.filter(line -> line.startsWith("data:")).findFirst().orElseThrow())
+                    .contains("ABC", "1300");
+        }
+        await().atMost(Duration.ofSeconds(40)).untilAsserted(() -> assertThat(
+                read("/api/quotes").get(0).get("volume15m").asLong()).isEqualTo(20004));
+        assertThat(read("/api/leaderboard").get("entries").get(0).get("portfolioValueMinor").asLong())
+                .isEqualTo(101800);
+        System.out.println("ClickHouse trade batches for 10000 Kafka records = " + (inserts.count() - before));
+        assertThat(inserts.count() - before).isBetween(10.0, 20.0);
+    }
+
+    private void awaitMarket() {
+        await().atMost(Duration.ofSeconds(40)).ignoreExceptions().untilAsserted(() -> {
+            var entry = read("/api/leaderboard").get("entries").get(0);
+            assertThat(entry.get("cashMinor").asLong()).isEqualTo(96800);
+            assertThat(entry.get("portfolioValueMinor").asLong()).isEqualTo(101600);
+            assertThat(read("/api/hype/ABC").get("totals").get("likes").asLong()).isEqualTo(20);
+        });
+    }
+
+    private void checkCandles() throws Exception {
+        for (String interval : new String[]{"1m","5m","1h"}) {
+            var candle = read("/api/candles/ABC?interval=" + interval).get(0);
+            assertThat(candle.get("trades").asInt()).isEqualTo(2);
+            assertThat(candle.get("volume").asInt()).isEqualTo(4);
+            assertThat(candle.get("open").asInt()).isEqualTo(1000);
+            assertThat(candle.get("close").asInt()).isEqualTo(1200);
+            Instant.parse(candle.get("openTime").asString());
+        }
+    }
+
+    private String trade(long sequence, long price, Instant now, String timestampField) {
+        return """
+                {"tradeId":"%s","ticker":"ABC","sequence":%d,"priceMinor":%d,"quantity":2,
+                 "buyerId":"%s","sellerId":"%s","kind":"MATCH","%s":"%s"}
+                """.formatted(UUID.randomUUID(), sequence, price, player, seller, timestampField, now);
+    }
+
+    private ConfigurableApplicationContext start(int port) {
+        var app = new SpringApplicationBuilder(MarketDataApplication.class).run(
+                "--spring.kafka.bootstrap-servers=" + kafka.getBootstrapServers(),
+                "--market.clickhouse.url=http://" + ch.getHost() + ":" + ch.getMappedPort(8123),
+                "--market.clickhouse.username=market", "--market.clickhouse.password=test",
+                "--spring.data.redis.host=" + redis.getHost(), "--spring.data.redis.port=" + redis.getMappedPort(6379),
+                "--market.exchange-url=http://127.0.0.1:" + port, "--server.port=0",
+                "--ADMIN_TOKEN=admin", "--INTERNAL_TOKEN=internal", "--logging.level.root=WARN",
+                "--management.tracing.enabled=false", "--logging.structured.format.console=");
+        address = "http://localhost:" + app.getEnvironment().getProperty("local.server.port");
+        return app;
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(address + path)).timeout(Duration.ofSeconds(6)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JsonNode read(String path) throws Exception {
+        var response = get(path);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+    private void createTopics(String... names) throws Exception {
+        try (var admin = Admin.create(Map.of("bootstrap.servers", kafka.getBootstrapServers()))) {
+            var topics = new ArrayList<NewTopic>();
+            for (String name : names) {
+                var topic = new NewTopic(name, 3, (short) 1);
+                if (name.equals("memes")) {
+                    topic.configs(Map.of("cleanup.policy", "compact"));
+                }
+                topics.add(topic);
+                topics.add(new NewTopic(name + ".DLT", 3, (short) 1));
+            }
+            admin.createTopics(topics).all().get(30, TimeUnit.SECONDS);
+        }
+    }
+
+    private void send(String topic, String key, String type, String body) throws Exception {
+        try (var producer = new KafkaProducer<String, String>(
+                Map.of("bootstrap.servers", kafka.getBootstrapServers()),
+                new StringSerializer(), new StringSerializer())) {
+            var record = new ProducerRecord<String, String>(topic, key, body);
+            record.headers().add("event-type", type.getBytes(UTF_8));
+            producer.send(record).get(10, TimeUnit.SECONDS);
+        }
+    }
+}
