@@ -53,7 +53,7 @@ class MarketIntegrationTest {
 
     private final JsonMapper json = new JsonMapper();
     private final HttpClient http = HttpClient.newHttpClient();
-    private final UUID player = UUID.randomUUID();
+    private final UUID player = UUID.fromString("66666666-6666-6666-6666-666666666666");
     private final UUID seller = UUID.randomUUID();
     private String address;
 
@@ -63,7 +63,7 @@ class MarketIntegrationTest {
         var exchange = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         exchange.createContext("/api/internal/reconcile/portfolios", request -> {
             byte[] body = """
-                    [{"playerId":"%s","kind":"BOT","balanceMinor":96800,"reservedMinor":200}]
+                    [{"playerId":"%s","kind":"HUMAN","balanceMinor":995600,"reservedMinor":200}]
                     """.formatted(player).getBytes(UTF_8);
             request.getResponseHeaders().set("Content-Type","application/json");
             request.sendResponseHeaders("internal".equals(request.getRequestHeaders()
@@ -84,9 +84,12 @@ class MarketIntegrationTest {
             send("memes", "ABC", "MemeListed", """
                     {"ticker":"ABC","initialPriceMinor":900,"occurredAt":"%s"}
                     """.formatted(now));
-            send("players", player.toString(), "PlayerRegistered", """
-                    {"playerId":"%s","displayName":"Bot","kind":"BOT","initialBalanceMinor":101200}
-                    """.formatted(player));
+            send("players", player.toString(), null, """
+                    {"eventId":"cccccccc-cccc-cccc-cccc-cccccccccccc","eventType":"PlayerRegistered",
+                     "schemaVersion":1,"occurredAt":"2026-12-09T10:01:00Z",
+                     "playerId":"66666666-6666-6666-6666-666666666666","displayName":"Alice",
+                     "kind":"HUMAN","initialBalanceMinor":1000000}
+                    """);
             send("trades", "ABC", "TradeExecuted", first);
             send("trades", "ABC", "TradeExecuted", second);
             send("hype", "ABC", "HypeEvent", hype);
@@ -129,7 +132,7 @@ class MarketIntegrationTest {
                         .replace("MATCH", "DELISTING_SETTLEMENT").replace(player.toString(), "SYS")
                         .replace(seller.toString(), player.toString()).replace("SYS", seller.toString()));
                 await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(
-                        read("/api/leaderboard").get("entries").get(0).get("cashMinor").asLong()).isEqualTo(99200));
+                        read("/api/leaderboard").get("entries").get(0).get("cashMinor").asLong()).isEqualTo(998000));
                 checkCandles();
                 verifyLoadAndOutage(app);
             }
@@ -164,7 +167,7 @@ class MarketIntegrationTest {
         var metrics = app.getBean(MeterRegistry.class);
         var cache = app.getBean(ReactiveStringRedisTemplate.class);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(cache.opsForZSet()
-                .score("lb:portfolio", player.toString()).block(Duration.ofSeconds(2))).isEqualTo(101600));
+                .score("lb:portfolio", player.toString()).block(Duration.ofSeconds(2))).isEqualTo(1000400));
         var inserts = metrics.counter("clickhouse.insert.batches", "table", "trades_raw");
         double before = inserts.count();
         var request = HttpRequest.newBuilder(URI.create(address + "/api/quotes/stream?tickers=ABC"))
@@ -191,7 +194,7 @@ class MarketIntegrationTest {
         await().atMost(Duration.ofSeconds(40)).untilAsserted(() -> assertThat(
                 read("/api/quotes").get(0).get("volume15m").asLong()).isEqualTo(20004));
         assertThat(read("/api/leaderboard").get("entries").get(0).get("portfolioValueMinor").asLong())
-                .isEqualTo(101800);
+                .isEqualTo(1000600);
         System.out.println("ClickHouse trade batches for 10000 Kafka records = " + (inserts.count() - before));
         assertThat(inserts.count() - before).isBetween(10.0, 20.0);
     }
@@ -199,8 +202,9 @@ class MarketIntegrationTest {
     private void awaitMarket() {
         await().atMost(Duration.ofSeconds(40)).ignoreExceptions().untilAsserted(() -> {
             var entry = read("/api/leaderboard").get("entries").get(0);
-            assertThat(entry.get("cashMinor").asLong()).isEqualTo(96800);
-            assertThat(entry.get("portfolioValueMinor").asLong()).isEqualTo(101600);
+            assertThat(entry.get("displayName").asString()).isEqualTo("Alice");
+            assertThat(entry.get("cashMinor").asLong()).isEqualTo(995600);
+            assertThat(entry.get("portfolioValueMinor").asLong()).isEqualTo(1000400);
             assertThat(read("/api/hype/ABC").get("totals").get("likes").asLong()).isEqualTo(20);
         });
     }
@@ -267,7 +271,9 @@ class MarketIntegrationTest {
                 Map.of("bootstrap.servers", kafka.getBootstrapServers()),
                 new StringSerializer(), new StringSerializer())) {
             var record = new ProducerRecord<String, String>(topic, key, body);
-            record.headers().add("event-type", type.getBytes(UTF_8));
+            if (type != null) {
+                record.headers().add("event-type", type.getBytes(UTF_8));
+            }
             producer.send(record).get(10, TimeUnit.SECONDS);
         }
     }
