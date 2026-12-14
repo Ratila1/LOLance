@@ -77,7 +77,8 @@ public class AdminPlayerService {
     private void publishPlayerRegistered(Player player, long initialBalanceMinor, Instant now) {
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("eventId", UUID.randomUUID().toString());
+            UUID eventId = UUID.randomUUID();
+            payload.put("eventId", eventId.toString());
             payload.put("occurredAt", now.toString());
             payload.put("schemaVersion", 1);
             payload.put("playerId", player.id().toString());
@@ -85,7 +86,7 @@ public class AdminPlayerService {
             payload.put("kind", player.kind().name());
             payload.put("initialBalanceMinor", initialBalanceMinor);
             String json = objectMapper.writeValueAsString(payload);
-            outboxRepository.insert(OutboxMessage.pending(UUID.randomUUID(), TOPIC_PLAYERS,
+            outboxRepository.insert(OutboxMessage.pending(eventId, TOPIC_PLAYERS,
                     player.id().toString(), "PlayerRegistered", json, MDC.get("traceId"), now));
         } catch (JacksonException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to serialize PlayerRegistered event");

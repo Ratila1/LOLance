@@ -24,7 +24,9 @@ public class MailService {
     }
 
     public void sendEmailConfirmation(String to, String token) {
-        String link = baseUrl + "/api/auth/confirm?token=" + token;
+        // Frontend page at /confirm-email reads the token and POSTs it to /api/auth/confirm.
+        // Fragment (#token=) keeps the raw token out of server/proxy request logs.
+        String link = baseUrl + "/confirm-email#token=" + token;
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(to);

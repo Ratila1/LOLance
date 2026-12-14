@@ -2,7 +2,7 @@ package io.lolance.exchange.infrastructure.websocket;
 
 import io.lolance.exchange.api.dto.ExchangeDtos;
 import io.lolance.exchange.application.core.TradingService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -11,13 +11,14 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * WebSocket-хендлер стакана по тикеру. Тикер берётся из пути сессии.
  * Регистрируется в {@link TradeBroadcastPublisher} для рассылки обновлений.
+ * Все отправки идут через {@link SessionMessageDispatcher} (bounded queue,
+ * serialized per session) — медленный клиент не блокирует торговый поток.
  */
 @Component
 public class OrderBookWebSocketHandler extends TextWebSocketHandler {
@@ -27,16 +28,20 @@ public class OrderBookWebSocketHandler extends TextWebSocketHandler {
 
     private final TradingService tradingService;
     private final TradeBroadcastPublisher publisher;
+    private final SessionMessageDispatcher dispatcher;
     private final Set<WebSocketSession> sessions = ConcurrentHashMap.newKeySet();
 
-    public OrderBookWebSocketHandler(TradingService tradingService, TradeBroadcastPublisher publisher) {
+    public OrderBookWebSocketHandler(TradingService tradingService, TradeBroadcastPublisher publisher,
+                                     SessionMessageDispatcher dispatcher) {
         this.tradingService = tradingService;
         this.publisher = publisher;
+        this.dispatcher = dispatcher;
     }
 
     @jakarta.annotation.PostConstruct
     void register() {
         publisher.registerOrderBook(this);
+        dispatcher.addFailureListener(sessions::remove);
     }
 
     @Override
@@ -48,15 +53,24 @@ public class OrderBookWebSocketHandler extends TextWebSocketHandler {
         }
         sessions.add(session);
         log.debug("OrderBook WebSocket connected for ticker {}: {}", ticker, session.getId());
-        
-        // Send initial snapshot
+
+        // Send initial snapshot (enqueued before any later broadcast reaches
+        // this session, preserving per-session ordering).
         sendOrderBookSnapshot(session, ticker);
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         sessions.remove(session);
+        dispatcher.remove(session);
         log.debug("OrderBook WebSocket disconnected: {}", session.getId());
+    }
+
+    @Override
+    public void handleTransportError(WebSocketSession session, Throwable exception) {
+        sessions.remove(session);
+        dispatcher.remove(session);
+        log.debug("OrderBook WebSocket transport error for {}: {}", session.getId(), exception.getMessage());
     }
 
     @Override
@@ -64,11 +78,12 @@ public class OrderBookWebSocketHandler extends TextWebSocketHandler {
         // Client can send {"type": "subscribe", "depth": 20} to change depth
         try {
             var node = MAPPER.readTree(message.getPayload());
-            if ("subscribe".equals(node.get("type").asText())) {
+            var typeNode = node == null ? null : node.get("type");
+            if (typeNode != null && "subscribe".equals(typeNode.asText())) {
                 int depth = node.has("depth") ? node.get("depth").asInt(20) : 20;
                 session.getAttributes().put("depth", Math.min(Math.max(depth, 1), 100));
             }
-        } catch (IOException e) {
+        } catch (RuntimeException e) { // Jackson 3 throws unchecked JacksonException
             log.debug("Invalid WebSocket message: {}", e.getMessage());
         }
     }
@@ -82,7 +97,6 @@ public class OrderBookWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        TextMessage textMessage = new TextMessage(json);
         for (WebSocketSession session : sessions) {
             String st = getTickerFromSession(session);
             if (session.isOpen() && st != null && st.equals(targetTicker)) {
@@ -97,16 +111,12 @@ public class OrderBookWebSocketHandler extends TextWebSocketHandler {
                             orderBook.asOf()
                     );
                     try {
-                        session.sendMessage(new TextMessage(MAPPER.writeValueAsString(filtered)));
-                    } catch (IOException e) {
-                        log.debug("Failed to send order book update to {}: {}", session.getId(), e.getMessage());
+                        dispatcher.offer(session, MAPPER.writeValueAsString(filtered));
+                    } catch (Exception e) {
+                        log.debug("Failed to serialize/send order book update to {}: {}", session.getId(), e.getMessage());
                     }
                 } else {
-                    try {
-                        session.sendMessage(textMessage);
-                    } catch (IOException e) {
-                        log.debug("Failed to send order book update to {}: {}", session.getId(), e.getMessage());
-                    }
+                    dispatcher.offer(session, json);
                 }
             }
         }
@@ -118,7 +128,7 @@ public class OrderBookWebSocketHandler extends TextWebSocketHandler {
             int depth = (Integer) session.getAttributes().getOrDefault("depth", 20);
             ExchangeDtos.OrderBookResponse orderBook = tradingService.getOrderBook(ticker, depth);
             String json = MAPPER.writeValueAsString(orderBook);
-            session.sendMessage(new TextMessage(json));
+            dispatcher.offer(session, json);
         } catch (Exception e) {
             log.error("Failed to send order book snapshot", e);
         }

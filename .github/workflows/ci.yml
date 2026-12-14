@@ -63,7 +63,8 @@ jobs:
             postgres:16-alpine \
             sh -c 'for f in /migrations/V*.sql; do echo "Applying $f"; psql -h localhost -U exchange -d exchange -v ON_ERROR_STOP=1 -f "$f"; done'
       - name: Build and test exchange-service
-        run: ./gradlew test
+        # `check` includes `test` + jacocoTestCoverageVerification (Phase 7 gate).
+        run: ./gradlew check
 
   web-ui:
     runs-on: ubuntu-latest

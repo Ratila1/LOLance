@@ -3,6 +3,7 @@ package io.lolance.exchange.api.admin;
 import io.lolance.exchange.api.error.ApiException;
 import io.lolance.exchange.application.core.ExchangeCoreService;
 import io.lolance.exchange.domain.model.Instrument;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -27,7 +28,7 @@ public class AdminInstrumentController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Instrument create(@RequestBody CreateInstrumentRequest request) {
+    public Instrument create(@Valid @RequestBody CreateInstrumentRequest request) {
         if (request == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "Request body is required");
         }

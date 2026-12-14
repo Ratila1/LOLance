@@ -1,9 +1,11 @@
 package io.lolance.exchange.infrastructure.persistence;
 
 import org.jooq.DSLContext;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
@@ -64,6 +66,24 @@ public class CredentialsRepository {
                 .set(PLAYER_CREDENTIALS.FAILED_LOGIN_COUNT, 0)
                 .where(PLAYER_CREDENTIALS.PLAYER_ID.eq(playerId))
                 .execute();
+        // locked_until is added by V4 migration and not present in generated jOOQ classes.
+        dsl.execute("update player_credentials set locked_until = null where player_id = ?", playerId);
+    }
+
+    public Instant lockedUntil(UUID playerId) {
+        // locked_until is added by V4 migration and not present in generated jOOQ classes.
+        var lockedField = DSL.field("locked_until", OffsetDateTime.class);
+        OffsetDateTime value = dsl.select(lockedField)
+                .from(PLAYER_CREDENTIALS)
+                .where(PLAYER_CREDENTIALS.PLAYER_ID.eq(playerId))
+                .fetchOne(lockedField);
+        return value == null ? null : value.toInstant();
+    }
+
+    public void setLockedUntil(UUID playerId, Instant lockedUntil) {
+        // locked_until is added by V4 migration and not present in generated jOOQ classes.
+        dsl.execute("update player_credentials set locked_until = ?::timestamptz where player_id = ?",
+                lockedUntil.atOffset(ZoneOffset.UTC), playerId);
     }
 
     public void incrementFailedLogin(UUID playerId) {

@@ -23,13 +23,12 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RegisterRequest' }
       responses:
-        '201':
-          description: Registered (email confirmation required)
+        '200':
+          description: Registered or email already registered (uniform anti-enumeration response; email confirmation required for new registrations)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RegisterResponse' }
         '400': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
   /api/auth/login:
     post:
       tags: [auth]
@@ -48,7 +47,6 @@ paths:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
   /api/auth/confirm:
     post:
       tags: [auth]
@@ -59,22 +57,6 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ConfirmEmailRequest' }
-      responses:
-        '200':
-          description: Confirmed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AuthResponse' }
-        '400': { $ref: '#/components/responses/Problem' }
-    get:
-      tags: [auth]
-      summary: Confirm email by link (dev convenience)
-      security: []
-      parameters:
-        - in: query
-          name: token
-          required: true
-          schema: { type: string }
       responses:
         '200':
           description: Confirmed
@@ -93,8 +75,7 @@ paths:
           required: true
           schema: { type: string, format: email }
       responses:
-        '204': { description: Sent or no-op }
-        '404': { $ref: '#/components/responses/Problem' }
+        '204': { description: Sent or no-op (uniform for unknown, verified, or unverified emails) }
 
   /api/instruments:
     get:

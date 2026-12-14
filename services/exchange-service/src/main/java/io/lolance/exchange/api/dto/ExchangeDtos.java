@@ -29,6 +29,7 @@ public final class ExchangeDtos {
             @Min(value = 1, message = "quantity must be >= 1")
             @Max(value = 10_000, message = "quantity must be <= 10000")
             long quantity,
+            @Max(value = 1_000_000_000_000L, message = "priceMinor must be <= 1000000000000")
             Long priceMinor
     ) {
         @AssertTrue(message = "priceMinor is required and must be >= 1 for LIMIT orders")

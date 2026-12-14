@@ -10,6 +10,7 @@ public record ApiKey(
         String name,
         Instant createdAt,
         Instant lastUsedAt,
+        Instant expiresAt,
         boolean revoked
 ) {
 }

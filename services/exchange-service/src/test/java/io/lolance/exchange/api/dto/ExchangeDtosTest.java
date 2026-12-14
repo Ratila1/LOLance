@@ -36,4 +36,14 @@ class ExchangeDtosTest {
         assertThat(validator.validate(new ExchangeDtos.PlaceOrderRequest("PEPE", OrderSide.BUY, OrderType.LIMIT, 0, 100L))).isNotEmpty();
         assertThat(validator.validate(new ExchangeDtos.PlaceOrderRequest("PEPE", OrderSide.BUY, OrderType.LIMIT, 10001, 100L))).isNotEmpty();
     }
+
+    @Test
+    void rejectsPriceMinorAboveMax() {
+        assertThat(validator.validate(new ExchangeDtos.PlaceOrderRequest(
+                "PEPE", OrderSide.BUY, OrderType.LIMIT, 1, Long.MAX_VALUE / 2))).isNotEmpty();
+        assertThat(validator.validate(new ExchangeDtos.PlaceOrderRequest(
+                "PEPE", OrderSide.BUY, OrderType.LIMIT, 1, 1_000_000_000_001L))).isNotEmpty();
+        assertThat(validator.validate(new ExchangeDtos.PlaceOrderRequest(
+                "PEPE", OrderSide.BUY, OrderType.LIMIT, 1, 1_000_000_000_000L))).isEmpty();
+    }
 }

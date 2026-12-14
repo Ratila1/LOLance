@@ -2,9 +2,11 @@ package io.lolance.exchange.infrastructure.persistence;
 
 import io.lolance.exchange.domain.model.ApiKey;
 import org.jooq.DSLContext;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,19 +31,31 @@ public class ApiKeyRepository {
                 .set(API_KEYS.LAST_USED_AT, apiKey.lastUsedAt() == null ? null : apiKey.lastUsedAt().atOffset(ZoneOffset.UTC))
                 .set(API_KEYS.REVOKED, apiKey.revoked())
                 .execute();
+        if (apiKey.expiresAt() != null) {
+            // expires_at is added by V4 migration and not present in generated jOOQ classes.
+            dsl.execute("update api_keys set expires_at = ?::timestamptz where key_hash = ?",
+                    apiKey.expiresAt().atOffset(ZoneOffset.UTC), apiKey.keyHash());
+        }
     }
 
     public Optional<ApiKey> findActiveByHash(String keyHash) {
-        return dsl.selectFrom(API_KEYS)
-                .where(API_KEYS.KEY_HASH.eq(keyHash).and(API_KEYS.REVOKED.isFalse()))
+        // expires_at is added by V4 migration and not present in generated jOOQ classes.
+        var expiresField = DSL.field("expires_at", OffsetDateTime.class);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        return dsl.select(API_KEYS.KEY_HASH, API_KEYS.KEY_PREFIX, API_KEYS.PLAYER_ID, API_KEYS.NAME,
+                        API_KEYS.CREATED_AT, API_KEYS.LAST_USED_AT, API_KEYS.REVOKED, expiresField)
+                .from(API_KEYS)
+                .where(API_KEYS.KEY_HASH.eq(keyHash).and(API_KEYS.REVOKED.isFalse())
+                        .and(expiresField.isNull().or(expiresField.gt(now))))
                 .fetchOptional(r -> new ApiKey(
-                        r.getKeyHash(),
-                        r.getKeyPrefix(),
-                        r.getPlayerId(),
-                        r.getName(),
-                        r.getCreatedAt().toInstant(),
-                        r.getLastUsedAt() == null ? null : r.getLastUsedAt().toInstant(),
-                        r.getRevoked()
+                        r.get(API_KEYS.KEY_HASH),
+                        r.get(API_KEYS.KEY_PREFIX),
+                        r.get(API_KEYS.PLAYER_ID),
+                        r.get(API_KEYS.NAME),
+                        r.get(API_KEYS.CREATED_AT).toInstant(),
+                        r.get(API_KEYS.LAST_USED_AT) == null ? null : r.get(API_KEYS.LAST_USED_AT).toInstant(),
+                        r.get(expiresField) == null ? null : r.get(expiresField).toInstant(),
+                        r.get(API_KEYS.REVOKED)
                 ));
     }
 

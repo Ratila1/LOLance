@@ -1,17 +1,15 @@
 package io.lolance.exchange.infrastructure.websocket;
 
 import io.lolance.exchange.api.dto.ExchangeDtos;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
-import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -22,15 +20,18 @@ public class TradesWebSocketHandler extends TextWebSocketHandler {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final TradeBroadcastPublisher publisher;
+    private final SessionMessageDispatcher dispatcher;
     private final Set<WebSocketSession> sessions = ConcurrentHashMap.newKeySet();
 
-    public TradesWebSocketHandler(TradeBroadcastPublisher publisher) {
+    public TradesWebSocketHandler(TradeBroadcastPublisher publisher, SessionMessageDispatcher dispatcher) {
         this.publisher = publisher;
+        this.dispatcher = dispatcher;
     }
 
     @PostConstruct
     void register() {
         publisher.registerTrades(this);
+        dispatcher.addFailureListener(sessions::remove);
     }
 
     @Override
@@ -47,7 +48,15 @@ public class TradesWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         sessions.remove(session);
+        dispatcher.remove(session);
         log.debug("Trades WebSocket disconnected: {}", session.getId());
+    }
+
+    @Override
+    public void handleTransportError(WebSocketSession session, Throwable exception) {
+        sessions.remove(session);
+        dispatcher.remove(session);
+        log.debug("Trades WebSocket transport error for {}: {}", session.getId(), exception.getMessage());
     }
 
     public void broadcastTrade(String targetTicker, ExchangeDtos.TradeResponse trade) {
@@ -59,15 +68,10 @@ public class TradesWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        TextMessage textMessage = new TextMessage(json);
         for (WebSocketSession session : sessions) {
             String st = getTickerFromSession(session);
             if (session.isOpen() && st != null && st.equals(targetTicker)) {
-                try {
-                    session.sendMessage(textMessage);
-                } catch (IOException e) {
-                    log.debug("Failed to send trade to {}: {}", session.getId(), e.getMessage());
-                }
+                dispatcher.offer(session, json);
             }
         }
     }

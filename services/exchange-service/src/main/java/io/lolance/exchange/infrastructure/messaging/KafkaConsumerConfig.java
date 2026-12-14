@@ -11,6 +11,7 @@ import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.ExponentialBackOff;
+import tools.jackson.core.JacksonException;
 
 @Configuration
 public class KafkaConsumerConfig {
@@ -28,6 +29,7 @@ public class KafkaConsumerConfig {
         backoff.setMaxElapsedTime(7000L); // ~1s + 2s + 4s
         DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, backoff);
         handler.addNotRetryableExceptions(IllegalArgumentException.class);
+        handler.addNotRetryableExceptions(PermanentMemeEventException.class, JacksonException.class);
         return handler;
     }
 }

@@ -1,6 +1,7 @@
 package io.lolance.exchange.infrastructure.websocket;
 
 import io.lolance.exchange.api.dto.ExchangeDtos;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.stereotype.Component;
@@ -13,12 +14,24 @@ import java.util.UUID;
  * Централизованный издатель обновлений стакана, сделок и личных ордеров для WebSocket-сессий.
  * Хендлеры регистрируются через set-методы; публикация рассылается всем хендлерам,
  * фильтрация по тикеру/игроку выполняется внутри хендлера по данным сессии.
+ * Сами отправки асинхронны и ограничены очередями в {@link SessionMessageDispatcher}.
  */
 @Component
 public class TradeBroadcastPublisher implements ApplicationListener<ContextRefreshedEvent> {
 
     private final List<OrderBookWebSocketHandler> orderBookHandlers = new ArrayList<>();
     private final List<TradesWebSocketHandler> tradeHandlers = new ArrayList<>();
+    private final UserOrdersWebSocketHandler userOrdersHandler;
+
+    /** Test/plain constructor (no user-orders routing). */
+    public TradeBroadcastPublisher() {
+        this(null);
+    }
+
+    @Autowired
+    public TradeBroadcastPublisher(UserOrdersWebSocketHandler userOrdersHandler) {
+        this.userOrdersHandler = userOrdersHandler;
+    }
 
     public void registerOrderBook(OrderBookWebSocketHandler handler) {
         orderBookHandlers.add(handler);
@@ -41,7 +54,9 @@ public class TradeBroadcastPublisher implements ApplicationListener<ContextRefre
     }
 
     public void publishOrderUpdate(UUID playerId, ExchangeDtos.OrderResponse order) {
-        UserOrdersWebSocketHandler.broadcastOrderUpdate(playerId, order);
+        if (userOrdersHandler != null) {
+            userOrdersHandler.broadcastOrderUpdate(playerId, order);
+        }
     }
 
     @Override

@@ -31,6 +31,25 @@ public class InstrumentRepository {
                 .execute();
     }
 
+    /**
+     * Race-safe insert on the ticker PK: returns true iff this call inserted the row.
+     * A concurrent duplicate listing loses with {@code false} instead of a unique
+     * violation that would abort the caller's transaction (Phase 6).
+     */
+    public boolean insertIfAbsent(Instrument instrument) {
+        int inserted = dsl.insertInto(INSTRUMENTS)
+                .set(INSTRUMENTS.TICKER, instrument.ticker())
+                .set(INSTRUMENTS.MEME_ID, instrument.memeId())
+                .set(INSTRUMENTS.STATUS, instrument.status().name())
+                .set(INSTRUMENTS.LAST_PRICE_MINOR, instrument.lastPriceMinor())
+                .set(INSTRUMENTS.TOTAL_SHARES, instrument.totalShares())
+                .set(INSTRUMENTS.LISTED_AT, instrument.listedAt().atOffset(ZoneOffset.UTC))
+                .onConflict(INSTRUMENTS.TICKER)
+                .doNothing()
+                .execute();
+        return inserted > 0;
+    }
+
     public Optional<Instrument> findByTicker(String ticker) {
         return dsl.selectFrom(INSTRUMENTS)
                 .where(INSTRUMENTS.TICKER.eq(ticker))

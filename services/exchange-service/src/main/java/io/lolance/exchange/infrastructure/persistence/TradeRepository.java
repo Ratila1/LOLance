@@ -46,7 +46,7 @@ public class TradeRepository {
         return (max == null ? 0L : max) + 1L;
     }
 
-    public List<Trade> findByTicker(String ticker, int limit, int offset) {
+    public List<Trade> findByTicker(String ticker, int limit, long offset) {
         if (ticker == null || ticker.isBlank()) {
             return findAllRecent(limit, offset);
         }
@@ -58,7 +58,7 @@ public class TradeRepository {
                 .fetch(this::map);
     }
 
-    public List<Trade> findAllRecent(int limit, int offset) {
+    public List<Trade> findAllRecent(int limit, long offset) {
         return dsl.selectFrom(TRADES)
                 .orderBy(TRADES.EXECUTED_AT.desc(), TRADES.SEQUENCE.desc())
                 .limit(limit)
@@ -66,7 +66,7 @@ public class TradeRepository {
                 .fetch(this::map);
     }
 
-    public List<Trade> findByPlayerId(UUID playerId, int limit, int offset) {
+    public List<Trade> findByPlayerId(UUID playerId, int limit, long offset) {
         return dsl.selectFrom(TRADES)
                 .where(TRADES.BUYER_ID.eq(playerId).or(TRADES.SELLER_ID.eq(playerId)))
                 .orderBy(TRADES.EXECUTED_AT.desc(), TRADES.SEQUENCE.desc())
@@ -75,7 +75,7 @@ public class TradeRepository {
                 .fetch(this::map);
     }
 
-    public List<Trade> findByTickerAndPlayerId(String ticker, UUID playerId, int limit, int offset) {
+    public List<Trade> findByTickerAndPlayerId(String ticker, UUID playerId, int limit, long offset) {
         return dsl.selectFrom(TRADES)
                 .where(TRADES.TICKER.eq(ticker))
                 .and(TRADES.BUYER_ID.eq(playerId).or(TRADES.SELLER_ID.eq(playerId)))

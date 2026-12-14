@@ -4,6 +4,13 @@ import io.lolance.exchange.api.dto.ExchangeDtos;
 import io.lolance.exchange.api.error.ApiException;
 import io.lolance.exchange.domain.enums.OrderSide;
 import io.lolance.exchange.domain.enums.OrderType;
+import io.lolance.exchange.domain.enums.PlayerKind;
+import io.lolance.exchange.domain.enums.PlayerStatus;
+import io.lolance.exchange.domain.model.Account;
+import io.lolance.exchange.domain.model.Instrument;
+import io.lolance.exchange.domain.model.Order;
+import io.lolance.exchange.domain.model.Player;
+import io.lolance.exchange.domain.model.Position;
 import io.lolance.exchange.infrastructure.persistence.*;
 import io.lolance.exchange.infrastructure.websocket.TradeBroadcastPublisher;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -30,6 +37,7 @@ class TradingServiceTest {
     OutboxRepository outboxRepository = mock(OutboxRepository.class);
     TransactionTemplate tx = mock(TransactionTemplate.class);
     PlayerRepository playerRepository = mock(PlayerRepository.class);
+    TradeBroadcastPublisher broadcast = mock(TradeBroadcastPublisher.class);
     TradingService service;
 
     @BeforeEach
@@ -37,7 +45,7 @@ class TradingServiceTest {
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null));
         service = new TradingService(orderRepository, tradeRepository, accountRepository, positionRepository,
                 instrumentRepository, idempotencyKeyRepository, outboxRepository, tx, new ObjectMapper(),
-                new TradeBroadcastPublisher(), playerRepository, new SimpleMeterRegistry());
+                broadcast, playerRepository, new SimpleMeterRegistry());
     }
 
     @Test
@@ -89,5 +97,163 @@ class TradingServiceTest {
         assertThatThrownBy(() -> service.cancelOrder(player, orderId))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).status().value()).isIn(403, 404));
+    }
+
+    // ---- Phase 3: broadcasts deferred until after commit ----
+
+    @Test
+    void placeOrder_matchFlushedAfterCommit_tradeThenOrderBookExactlyOnce() {
+        UUID buyer = UUID.randomUUID();
+        stubMatchingBuy(buyer);
+        var result = service.placeOrder(buyer, "k-ok",
+                new ExchangeDtos.PlaceOrderRequest("PEPE", OrderSide.BUY, OrderType.LIMIT, 4, 200L));
+        assertThat(result.order().status().name()).isEqualTo("FILLED");
+        // Bounded load: only the prefix covering the aggressor quantity is fetched.
+        verify(orderRepository).findOppositePrefixForUpdate(eq("PEPE"), eq(OrderSide.SELL), eq(buyer), eq(4L));
+        var inOrder = inOrder(broadcast);
+        inOrder.verify(broadcast, times(1)).publishTrade(eq("PEPE"), any());
+        inOrder.verify(broadcast, times(1)).publishOrderBook(eq("PEPE"), any());
+        verifyNoMoreInteractions(broadcast);
+    }
+
+    @Test
+    void placeOrder_failureAfterFillInsideTx_sendsNoBroadcast() {
+        UUID buyer = UUID.randomUUID();
+        stubMatchingBuy(buyer);
+        // Failure after the fill has been persisted + trade broadcast collected,
+        // still inside the tx callback: the tx "rolls back" (mock throws), so
+        // the collector must be discarded and nothing sent.
+        doThrow(new RuntimeException("boom post-fill"))
+                .when(orderRepository).updateAfterFill(any(), anyLong(), any(), any());
+        assertThatThrownBy(() -> service.placeOrder(buyer, "k-fail",
+                new ExchangeDtos.PlaceOrderRequest("PEPE", OrderSide.BUY, OrderType.LIMIT, 4, 200L)))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("boom post-fill");
+        verify(broadcast, never()).publishTrade(anyString(), any());
+        verify(broadcast, never()).publishOrderBook(anyString(), any());
+        verifyNoInteractions(broadcast);
+    }
+
+    @Test
+    void cancelOrder_successFlushedAfterCommit_orderBookThenOrderUpdate() {
+        UUID buyer = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        stubCancellableOrder(buyer, orderId);
+        service.cancelOrder(buyer, orderId);
+        var inOrder = inOrder(broadcast);
+        inOrder.verify(broadcast, times(1)).publishOrderBook(eq("PEPE"), any());
+        inOrder.verify(broadcast, times(1)).publishOrderUpdate(eq(buyer), any());
+        verifyNoMoreInteractions(broadcast);
+    }
+
+    @Test
+    void cancelOrder_failureInsideTx_sendsNoBroadcast() {
+        UUID buyer = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        stubCancellableOrder(buyer, orderId);
+        doThrow(new RuntimeException("boom cancel"))
+                .when(orderRepository).updateStatus(eq(orderId), any(), any());
+        assertThatThrownBy(() -> service.cancelOrder(buyer, orderId))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("boom cancel");
+        verifyNoInteractions(broadcast);
+    }
+
+    @Test
+    void broadcastBuffer_collectsAndFlushesInOrder_discardableOnRollback() {
+        var buffer = new TradingService.BroadcastBuffer();
+        var publisher = mock(TradeBroadcastPublisher.class);
+        var trade = new ExchangeDtos.TradeResponse(UUID.randomUUID(), "PEPE", 1, 100L, 4,
+                UUID.randomUUID(), UUID.randomUUID(), io.lolance.exchange.domain.enums.TradeKind.MATCH, java.time.Instant.now());
+        var book = new ExchangeDtos.OrderBookResponse("PEPE", 100L, java.util.List.of(), java.util.List.of(), java.time.Instant.now());
+        buffer.addTrade("PEPE", trade);
+        buffer.addOrderBook("PEPE", book);
+        assertThat(buffer.size()).isEqualTo(2);
+        // Rollback path: buffer dropped without flush -> publisher sees nothing.
+        verifyNoInteractions(publisher);
+        buffer.flushTo(publisher);
+        var inOrder = inOrder(publisher);
+        inOrder.verify(publisher).publishTrade("PEPE", trade);
+        inOrder.verify(publisher).publishOrderBook("PEPE", book);
+    }
+
+    // ---- Phase 5: deadlock retry classification + arithmetic mapping ----
+
+    @Test
+    void retryClassification_sqlStateInCauseChain() throws Exception {
+        var deadlock = new RuntimeException("wrap",
+                new java.sql.SQLException("deadlock detected", "40P01"));
+        assertThat(TradingService.isRetryableDeadlock(deadlock)).isTrue();
+        var serialization = new org.jooq.exception.DataAccessException("ser",
+                new java.sql.SQLException("serialization", "40001"));
+        assertThat(TradingService.isRetryableDeadlock(serialization)).isTrue();
+        var integrity = new org.springframework.dao.DataIntegrityViolationException("dup",
+                new java.sql.SQLException("unique", "23505"));
+        assertThat(TradingService.isRetryableDeadlock(integrity)).isFalse();
+        assertThat(TradingService.isRetryableDeadlock(new RuntimeException("boom"))).isFalse();
+    }
+
+    @Test
+    void deadlockRetry_reexecutesWholeAttempt() {
+        java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+        String out = TradingService.executeWithDeadlockRetry(() -> {
+            if (attempts.incrementAndGet() < 3) {
+                throw new RuntimeException(new java.sql.SQLException("deadlock", "40P01"));
+            }
+            return "ok";
+        });
+        assertThat(out).isEqualTo("ok");
+        assertThat(attempts.get()).isEqualTo(3);
+    }
+
+    @Test
+    void placeOrder_arithmeticOverflow_surfacesAs422() {
+        UUID buyer = UUID.randomUUID();
+        stubMatchingBuy(buyer);
+        // quantity * price overflows in computeBuyReserve (LIMIT path)
+        var req = new ExchangeDtos.PlaceOrderRequest("PEPE", OrderSide.BUY, OrderType.LIMIT, 10_000, Long.MAX_VALUE / 2);
+        assertThatThrownBy(() -> service.placeOrder(buyer, "k-overflow", req))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).status().value()).isEqualTo(422));
+    }
+
+    private void stubMatchingBuy(UUID buyer) {
+        UUID seller = UUID.randomUUID();
+        var now = java.time.Instant.now();
+        var instrument = new Instrument("PEPE", UUID.randomUUID(),
+                io.lolance.exchange.domain.enums.InstrumentStatus.TRADING, 100, 1000, now);
+        var restingSell = new Order(UUID.randomUUID(), seller, "PEPE", OrderSide.SELL, OrderType.LIMIT, 10, 100L, 0,
+                io.lolance.exchange.domain.enums.OrderStatus.OPEN, 1L, now, now);
+        when(idempotencyKeyRepository.find(buyer, "k-ok")).thenReturn(Optional.empty());
+        when(idempotencyKeyRepository.find(buyer, "k-fail")).thenReturn(Optional.empty());
+        when(instrumentRepository.findByTickerForUpdate("PEPE")).thenReturn(Optional.of(instrument));
+        when(instrumentRepository.findByTicker("PEPE")).thenReturn(Optional.of(instrument));
+        when(orderRepository.nextSeq("PEPE")).thenReturn(2L);
+        when(orderRepository.findOppositePrefixForUpdate(eq("PEPE"), eq(OrderSide.SELL), any(), anyLong()))
+                .thenReturn(java.util.List.of(restingSell));
+        when(orderRepository.aggregateLevels(anyString(), any(), anyInt())).thenReturn(java.util.List.of());
+        // 1st call: reserve check (no reserve yet); later calls (applyTrade / release): 4*200 reserved.
+        when(accountRepository.findByPlayerIdForUpdate(buyer))
+                .thenReturn(Optional.of(new Account(buyer, 1_000_000L, 0L)),
+                        Optional.of(new Account(buyer, 1_000_200L, 800L)),
+                        Optional.of(new Account(buyer, 1_000_200L, 800L)));
+        when(accountRepository.findByPlayerIdForUpdate(seller)).thenReturn(Optional.of(new Account(seller, 0L, 0L)));
+        when(positionRepository.findForUpdate(seller, "PEPE")).thenReturn(Optional.of(new Position(seller, "PEPE", 10, 10, 1000)));
+        when(positionRepository.findForUpdate(buyer, "PEPE")).thenReturn(Optional.of(new Position(buyer, "PEPE", 0, 0, 0)));
+        when(tradeRepository.nextSequence("PEPE")).thenReturn(1L);
+        when(playerRepository.findById(any())).thenReturn(Optional.of(
+                new Player(buyer, "B", PlayerKind.HUMAN, PlayerStatus.ACTIVE, null, null, now, now)));
+    }
+
+    private void stubCancellableOrder(UUID buyer, UUID orderId) {
+        var now = java.time.Instant.now();
+        var instrument = new Instrument("PEPE", UUID.randomUUID(),
+                io.lolance.exchange.domain.enums.InstrumentStatus.TRADING, 100, 1000, now);
+        var order = new Order(orderId, buyer, "PEPE", OrderSide.BUY, OrderType.LIMIT, 4, 200L, 0,
+                io.lolance.exchange.domain.enums.OrderStatus.OPEN, 1L, now, now);
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        when(accountRepository.findByPlayerIdForUpdate(buyer)).thenReturn(Optional.of(new Account(buyer, 1_000_000L, 800L)));
+        when(instrumentRepository.findByTicker("PEPE")).thenReturn(Optional.of(instrument));
     }
 }

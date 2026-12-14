@@ -23,8 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,8 +32,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-                "exchange.security.admin-token=test-admin",
-                "exchange.security.internal-token=test-internal",
+                "exchange.security.admin-token=test-admin-token-test-token-1234567890",
+                "exchange.security.internal-token=test-internal-token-test-token-123456789",
                 "exchange.security.jwt.secret=test-secret-test-secret-test-secret-32",
                 "exchange.security.jwt.issuer=test-issuer",
                 "exchange.security.jwt.ttl-seconds=3600",
@@ -68,7 +68,7 @@ class ExchangeApiIntegrationTest {
                 "password", "password123",
                 "displayName", "Flow User"
         ), Map.of());
-        assertThat(reg.status).isEqualTo(201);
+        assertThat(reg.status).isEqualTo(200);
         Map<String, Object> body = reg.map();
         Map<String, Object> player = (Map<String, Object>) body.get("player");
         assertThat(player.get("email")).isEqualTo("flow@example.com");
@@ -94,9 +94,19 @@ class ExchangeApiIntegrationTest {
         Resp wrongPw = postJson("/api/auth/login", Map.of("email", "flow@example.com", "password", "wrongpass1"), Map.of());
         assertThat(wrongPw.status).isEqualTo(401);
 
-        // cannot login before verification
+        // cannot login before verification (unified 401, no oracle)
         Resp notVerified = postJson("/api/auth/login", Map.of("email", "flow@example.com", "password", "password123"), Map.of());
-        assertThat(notVerified.status).isEqualTo(403);
+        assertThat(notVerified.status).isEqualTo(401);
+        assertThat(notVerified.map().get("code")).isEqualTo("INVALID_CREDENTIALS");
+
+        // duplicate register: uniform non-409 success-shaped response
+        Resp dupReg = postJson("/api/auth/register", Map.of(
+                "email", "flow@example.com",
+                "password", "password123",
+                "displayName", "Flow User"
+        ), Map.of());
+        assertThat(dupReg.status).isEqualTo(200);
+        assertThat(dupReg.map().get("message")).isEqualTo(body.get("message"));
     }
 
     @Test
@@ -110,13 +120,13 @@ class ExchangeApiIntegrationTest {
         assertThat(badInternal.status).isIn(401, 403);
 
         // create player
-        Resp created = postJson("/admin/players", Map.of("displayName", "Adm", "kind", "HUMAN"), Map.of("X-Admin-Token", "test-admin"));
+        Resp created = postJson("/admin/players", Map.of("displayName", "Adm", "kind", "HUMAN"), Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
         assertThat(created.status).isEqualTo(201);
         String playerId = (String) created.map().get("playerId");
         assertThat(created.map().get("apiKey")).asString().startsWith("lol_");
 
         // regenerate api key (actual path: /rotate-key)
-        Resp regen = postJson("/admin/players/" + playerId + "/rotate-key", Map.of(), Map.of("X-Admin-Token", "test-admin"));
+        Resp regen = postJson("/admin/players/" + playerId + "/rotate-key", Map.of(), Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
         assertThat(regen.status).isEqualTo(200);
         assertThat(regen.map().get("apiKey")).asString().startsWith("lol_");
     }
@@ -136,7 +146,7 @@ class ExchangeApiIntegrationTest {
                 "initialPriceMinor", 100,
                 "totalShares", 100,
                 "marketMakerPlayerId", mmId.toString()
-        ), Map.of("X-Admin-Token", "test-admin"));
+        ), Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
         assertThat(inst.status).isEqualTo(201);
 
         // missing idempotency key
@@ -180,7 +190,7 @@ class ExchangeApiIntegrationTest {
         postJson("/admin/instruments", Map.of(
                 "ticker", ticker, "memeId", UUID.randomUUID().toString(),
                 "initialPriceMinor", 100, "totalShares", 100, "marketMakerPlayerId", mmId.toString()
-        ), Map.of("X-Admin-Token", "test-admin"));
+        ), Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
 
         // market sell with no position -> 422
         Resp mktSellNoPos = postJson("/api/orders", Map.of("ticker", ticker, "side", "SELL", "type", "MARKET", "quantity", 1), apiHeaders(buyerKey, "ms1"));
@@ -228,21 +238,29 @@ class ExchangeApiIntegrationTest {
                 "password", "password123",
                 "displayName", "Jwt User"
         ), Map.of());
-        assertThat(reg.status).isEqualTo(201);
+        assertThat(reg.status).isEqualTo(200);
 
-        // fetch verification token from DB (email stored in credentials; use playerId from response)
+        // Tokens are stored hashed, so seed a known raw token's hash directly.
         UUID playerId = UUID.fromString((String) ((Map<String, Object>) reg.map().get("player")).get("playerId"));
-        String token = dsl.select(EMAIL_VERIFICATION_TOKENS.TOKEN)
-                .from(EMAIL_VERIFICATION_TOKENS)
-                .where(EMAIL_VERIFICATION_TOKENS.PLAYER_ID.eq(playerId))
-                .orderBy(EMAIL_VERIFICATION_TOKENS.CREATED_AT.desc())
-                .limit(1)
-                .fetchOne(EMAIL_VERIFICATION_TOKENS.TOKEN);
-        assertThat(token).isNotBlank();
+        String token = "known-confirm-token-1234567890";
+        var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+        dsl.execute("insert into email_verification_tokens (token, player_id, expires_at, created_at) values (?,?,?::timestamptz,?::timestamptz)",
+                io.lolance.exchange.infrastructure.security.ApiKeyAuthenticationFilter.sha256Hex(token),
+                playerId, now.plusHours(1), now);
 
-        // confirm via GET convenience endpoint
-        Resp confirm = get("/api/auth/confirm?token=" + token, Map.of());
+        // GET confirm is gone (405)
+        Resp getConfirm = get("/api/auth/confirm?token=" + token, Map.of());
+        assertThat(getConfirm.status).isEqualTo(405);
+
+        // confirm via POST with JSON body
+        Resp confirm = postJson("/api/auth/confirm", Map.of("token", token), Map.of());
         assertThat(confirm.status).isEqualTo(200);
+        assertThat(confirm.header("Cache-Control")).isEqualTo("no-store");
+
+        // double-confirm same token fails (atomic redeem, sequential)
+        Resp confirmAgain = postJson("/api/auth/confirm", Map.of("token", token), Map.of());
+        assertThat(confirmAgain.status).isEqualTo(400);
+        assertThat(confirmAgain.map().get("code")).isEqualTo("INVALID_TOKEN");
         Map<String, Object> auth = confirm.map();
         String jwt = (String) auth.get("accessToken");
         assertThat(jwt).isNotBlank();
@@ -285,6 +303,89 @@ class ExchangeApiIntegrationTest {
     }
 
     @Test
+    void loginLockout_after5WrongPasswords_correctPasswordStill401() throws Exception {
+        Resp reg = postJson("/api/auth/register", Map.of(
+                "email", "lockout@example.com", "password", "password123", "displayName", "Lock User"), Map.of());
+        assertThat(reg.status).isEqualTo(200);
+        UUID playerId = UUID.fromString((String) ((Map<String, Object>) reg.map().get("player")).get("playerId"));
+        seedConfirmToken(playerId, "lockout-confirm-token-123456");
+        Resp confirm = postJson("/api/auth/confirm", Map.of("token", "lockout-confirm-token-123456"), Map.of());
+        assertThat(confirm.status).isEqualTo(200);
+
+        for (int i = 0; i < 5; i++) {
+            Resp wrong = postJson("/api/auth/login",
+                    Map.of("email", "lockout@example.com", "password", "wrongpass1"), Map.of());
+            assertThat(wrong.status).isEqualTo(401);
+            assertThat(wrong.map().get("code")).isEqualTo("INVALID_CREDENTIALS");
+        }
+        Resp correctButLocked = postJson("/api/auth/login",
+                Map.of("email", "lockout@example.com", "password", "password123"), Map.of());
+        assertThat(correctButLocked.status).isEqualTo(401);
+        assertThat(correctButLocked.map().get("code")).isEqualTo("INVALID_CREDENTIALS");
+    }
+
+    @Test
+    void resendInvalidatesOutstandingToken() throws Exception {
+        Resp reg = postJson("/api/auth/register", Map.of(
+                "email", "resend@example.com", "password", "password123", "displayName", "Resend User"), Map.of());
+        assertThat(reg.status).isEqualTo(200);
+        UUID playerId = UUID.fromString((String) ((Map<String, Object>) reg.map().get("player")).get("playerId"));
+        seedConfirmToken(playerId, "old-resend-token-1234567890");
+
+        Resp resend = postJson("/api/auth/resend-verification?email=resend@example.com", Map.of(), Map.of());
+        assertThat(resend.status).isEqualTo(204);
+
+        Resp oldConfirm = postJson("/api/auth/confirm", Map.of("token", "old-resend-token-1234567890"), Map.of());
+        assertThat(oldConfirm.status).isEqualTo(400);
+        assertThat(oldConfirm.map().get("code")).isEqualTo("INVALID_TOKEN");
+
+        // unknown email resend is also silent 204
+        Resp unknownResend = postJson("/api/auth/resend-verification?email=nobody@example.com", Map.of(), Map.of());
+        assertThat(unknownResend.status).isEqualTo(204);
+    }
+
+    @Test
+    void expiredApiKeyIsRejected() throws Exception {
+        Map<String, Object> p = createPlayer("ExpKeyUser", "HUMAN");
+        String key = (String) p.get("apiKey");
+        Resp meOk = get("/api/me", Map.of("X-API-Key", key));
+        assertThat(meOk.status).isEqualTo(200);
+
+        dsl.execute("update api_keys set expires_at = ?::timestamptz where player_id = ?",
+                java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).minusDays(1),
+                UUID.fromString((String) p.get("playerId")));
+
+        Resp meExpired = get("/api/me", Map.of("X-API-Key", key));
+        assertThat(meExpired.status).isIn(401, 403);
+    }
+
+    @Test
+    void blockedPlayerJwtIsRejected() throws Exception {
+        Resp reg = postJson("/api/auth/register", Map.of(
+                "email", "blocked@example.com", "password", "password123", "displayName", "Blocked User"), Map.of());
+        assertThat(reg.status).isEqualTo(200);
+        UUID playerId = UUID.fromString((String) ((Map<String, Object>) reg.map().get("player")).get("playerId"));
+        seedConfirmToken(playerId, "blocked-confirm-token-12345");
+        Resp confirm = postJson("/api/auth/confirm", Map.of("token", "blocked-confirm-token-12345"), Map.of());
+        assertThat(confirm.status).isEqualTo(200);
+        String jwt = (String) confirm.map().get("accessToken");
+
+        Resp meOk = get("/api/me", Map.of("Authorization", "Bearer " + jwt));
+        assertThat(meOk.status).isEqualTo(200);
+
+        dsl.execute("update players set status = 'BLOCKED' where id = ?", playerId);
+        Resp meBlocked = get("/api/me", Map.of("Authorization", "Bearer " + jwt));
+        assertThat(meBlocked.status).isIn(401, 403);
+    }
+
+    private void seedConfirmToken(UUID playerId, String rawToken) {
+        var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+        dsl.execute("insert into email_verification_tokens (token, player_id, expires_at, created_at) values (?,?,?::timestamptz,?::timestamptz)",
+                io.lolance.exchange.infrastructure.security.ApiKeyAuthenticationFilter.sha256Hex(rawToken),
+                playerId, now.plusHours(1), now);
+    }
+
+    @Test
     void exchangeCoreService_directValidationAndErrors() throws Exception {
         // invalid account creation
         assertThatThrownBy(() -> core.createAccount(UUID.randomUUID(), -1)).isInstanceOf(ApiException.class);
@@ -317,33 +418,12 @@ class ExchangeApiIntegrationTest {
         // unknown ticker
         assertThatThrownBy(() -> core.getInstrument("NOPEZZ")).isInstanceOf(ApiException.class);
 
-        // reserve/release buy funds errors
-        assertThatThrownBy(() -> core.reserveBuyFunds(p, 0)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> core.reserveBuyFunds(p, 200000000)).isInstanceOf(ApiException.class);
-        core.reserveBuyFunds(p, 300);
-        assertThatThrownBy(() -> core.releaseBuyFunds(p, 400)).isInstanceOf(ApiException.class);
-        core.releaseBuyFunds(p, 300);
         Account acc = core.getAccount(p);
         assertThat(acc.availableMinor()).isGreaterThanOrEqualTo(1000);
-
-        // reserve/release sell shares errors
-        assertThatThrownBy(() -> core.reserveSellShares(p, t, 1)).isInstanceOf(ApiException.class); // no position
-        core.reserveSellShares(mm, t, 10);
-        assertThatThrownBy(() -> core.releaseSellShares(mm, t, 11)).isInstanceOf(ApiException.class);
-        core.releaseSellShares(mm, t, 10);
-
-        // applyTrade validation
-        UUID buyer = UUID.fromString((String) createPlayer("CoreB", "HUMAN").get("playerId"));
-        UUID seller = UUID.fromString((String) createPlayer("CoreS", "HUMAN").get("playerId"));
-        try { core.createAccount(buyer, 10000); } catch (Exception ignored) { }
-        try { core.createAccount(seller, 0); } catch (Exception ignored) { }
-        assertThatThrownBy(() -> core.applyTrade(t, buyer, buyer, 1, 100, 100)).isInstanceOf(ApiException.class); // self trade
-        assertThatThrownBy(() -> core.applyTrade(t, buyer, seller, 0, 100, 100)).isInstanceOf(ApiException.class); // bad qty
-        assertThatThrownBy(() -> core.applyTrade(t, buyer, seller, 1, 100, 50)).isInstanceOf(ApiException.class); // release < cost
     }
 
     private Map<String, Object> createPlayer(String name, String kind) throws Exception {
-        Resp resp = postJson("/admin/players", Map.of("displayName", name, "kind", kind), Map.of("X-Admin-Token", "test-admin"));
+        Resp resp = postJson("/admin/players", Map.of("displayName", name, "kind", kind), Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
         assertThat(resp.status).isEqualTo(201);
         return resp.map();
     }

@@ -19,16 +19,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-                "exchange.security.admin-token=test-admin",
-                "exchange.security.internal-token=test-internal",
+                "exchange.security.admin-token=test-admin-token-test-token-1234567890",
+                "exchange.security.internal-token=test-internal-token-test-token-123456789",
                 "exchange.security.jwt.secret=test-secret-test-secret-test-secret-32",
                 "exchange.security.jwt.issuer=test-issuer",
                 "exchange.security.jwt.ttl-seconds=3600",
@@ -73,7 +73,7 @@ class ExchangeApiEdgeCasesIT {
     @Test
     void quotesAndReconcile() throws Exception {
         Resp mm = postJson("/admin/players", Map.of("displayName", "MM", "kind", "MARKET_MAKER"),
-                Map.of("X-Admin-Token", "test-admin"));
+                Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
         assertThat(mm.status).isEqualTo(201);
         String mmId = (String) mm.map().get("playerId");
         String mmKey = (String) mm.map().get("apiKey");
@@ -83,7 +83,7 @@ class ExchangeApiEdgeCasesIT {
                 "memeId", UUID.randomUUID().toString(),
                 "initialPriceMinor", 100,
                 "totalShares", 100,
-                "marketMakerPlayerId", mmId), Map.of("X-Admin-Token", "test-admin"));
+                "marketMakerPlayerId", mmId), Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
         assertThat(inst.status).isEqualTo(201);
 
         Resp quotes = get("/api/quotes", apiHeaders(mmKey));
@@ -93,7 +93,7 @@ class ExchangeApiEdgeCasesIT {
         assertThat(qs).isNotEmpty();
         assertThat(((Map<?, ?>) qs.get(0)).get("ticker")).isEqualTo("ABC");
 
-        Resp rec = get("/api/internal/reconcile/portfolios", Map.of("X-Internal-Token", "test-internal"));
+        Resp rec = get("/api/internal/reconcile/portfolios", Map.of("X-Internal-Token", "test-internal-token-test-token-123456789"));
         assertThat(rec.status).isEqualTo(200);
     }
 

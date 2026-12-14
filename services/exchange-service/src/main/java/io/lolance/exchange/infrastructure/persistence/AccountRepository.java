@@ -51,4 +51,43 @@ public class AccountRepository {
         return dsl.selectFrom(ACCOUNTS)
                 .fetch(r -> new Account(r.getPlayerId(), r.getBalanceMinor(), r.getReservedMinor()));
     }
+
+    public List<Account> findPage(int limit, int offset) {
+        return dsl.selectFrom(ACCOUNTS)
+                .orderBy(ACCOUNTS.PLAYER_ID.asc())
+                .limit(limit)
+                .offset(offset)
+                .fetch(r -> new Account(r.getPlayerId(), r.getBalanceMinor(), r.getReservedMinor()));
+    }
+
+    public long count() {
+        Long n = dsl.selectCount().from(ACCOUNTS).fetchOne(0, Long.class);
+        return n == null ? 0L : n;
+    }
+
+    /**
+     * One joined reconcile page (accounts LEFT JOIN players): replaces N+1
+     * per-row player lookups. Missing-player rows surface with null name/kind
+     * so the caller can skip+log instead of aborting the whole listing.
+     */
+    public List<ReconcileRow> findReconcilePage(int limit, int offset) {
+        String sql = """
+                select a.player_id as player_id, p.display_name as display_name, p.kind as kind,
+                       a.balance_minor as balance_minor, a.reserved_minor as reserved_minor
+                from accounts a
+                left join players p on p.id = a.player_id
+                order by a.player_id asc
+                limit ? offset ?
+                """;
+        return dsl.resultQuery(sql, limit, offset).fetch(r -> new ReconcileRow(
+                r.get("player_id", UUID.class),
+                r.get("display_name", String.class),
+                r.get("kind", String.class),
+                ((Number) r.get("balance_minor")).longValue(),
+                ((Number) r.get("reserved_minor")).longValue()
+        ));
+    }
+
+    public record ReconcileRow(UUID playerId, String displayName, String kind,
+                               long balanceMinor, long reservedMinor) {}
 }

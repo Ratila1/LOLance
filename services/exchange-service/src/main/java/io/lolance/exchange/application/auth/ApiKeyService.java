@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import static io.lolance.exchange.infrastructure.security.ApiKeyAuthenticationFi
 @Service
 public class ApiKeyService {
     private static final SecureRandom RANDOM = new SecureRandom();
+    static final Duration KEY_TTL = Duration.ofDays(90);
 
     private final ApiKeyRepository apiKeyRepository;
     private final String env;
@@ -31,7 +33,8 @@ public class ApiKeyService {
         String rawKey = generateRawKey();
         String hash = sha256Hex(rawKey);
         String prefix = rawKey.substring(0, Math.min(12, rawKey.length()));
-        apiKeyRepository.insert(new ApiKey(hash, prefix, playerId, name, Instant.now(), null, false));
+        Instant now = Instant.now();
+        apiKeyRepository.insert(new ApiKey(hash, prefix, playerId, name, now, null, now.plus(KEY_TTL), false));
         return rawKey;
     }
 

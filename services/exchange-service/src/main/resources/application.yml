@@ -57,11 +57,11 @@ exchange:
     enabled: ${EXCHANGE_KAFKA_ENABLED:true}
     memes-topic: ${EXCHANGE_MEMES_TOPIC:memes}
   security:
-    internal-token: ${INTERNAL_TOKEN:dev-internal-token}
-    admin-token: ${ADMIN_TOKEN:dev-admin-token}
+    internal-token: ${INTERNAL_TOKEN}
+    admin-token: ${ADMIN_TOKEN}
     api-key-env: ${EXCHANGE_API_KEY_ENV:local}
     jwt:
-      secret: ${JWT_SECRET:change-me-change-me-change-me-change-me-32}
+      secret: ${JWT_SECRET}
       issuer: ${JWT_ISSUER:lolance-exchange}
       ttl-seconds: ${JWT_TTL_SECONDS:3600}
   mail:
@@ -73,18 +73,21 @@ exchange:
   rate-limit:
     default-rps: ${EXCHANGE_RATE_LIMIT_DEFAULT_RPS:10}
     market-maker-rps: ${EXCHANGE_RATE_LIMIT_MM_RPS:50}
+    # Only behind a trusted proxy that sets/strips X-Forwarded-For; default: ignore XFF.
+    trust-forwarded-for: ${RATE_LIMIT_TRUST_XFF:false}
   outbox:
     publisher:
       enabled: ${OUTBOX_PUBLISHER_ENABLED:true}
-      batch-size: ${OUTBOX_PUBLISHER_BATCH_SIZE:100}
-      lease-seconds: ${OUTBOX_PUBLISHER_LEASE_SECONDS:30}
+      batch-size: ${OUTBOX_PUBLISHER_BATCH_SIZE:20}
+      lease-seconds: ${OUTBOX_PUBLISHER_LEASE_SECONDS:120}
       max-attempts: ${OUTBOX_PUBLISHER_MAX_ATTEMPTS:5}
-      send-timeout-seconds: ${OUTBOX_PUBLISHER_SEND_TIMEOUT_SECONDS:10}
+      send-timeout-seconds: ${OUTBOX_PUBLISHER_SEND_TIMEOUT_SECONDS:5}
       poll-interval-ms: ${OUTBOX_PUBLISHER_POLL_INTERVAL_MS:1000}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
     allowed-methods: ${CORS_ALLOWED_METHODS:GET,POST,PUT,DELETE,OPTIONS,PATCH}
-    allowed-headers: ${CORS_ALLOWED_HEADERS:*}
+    allowed-headers: ${CORS_ALLOWED_HEADERS:Authorization,Content-Type,Accept,X-API-Key,Idempotency-Key,X-Admin-Token,X-Internal-Token}
     exposed-headers: ${CORS_EXPOSED_HEADERS:X-RateLimit-Limit,X-RateLimit-Remaining,Retry-After}
-    allow-credentials: ${CORS_ALLOW_CREDENTIALS:true}
+    # Header-auth API (Bearer / API key), no cookies: credentials off by default.
+    allow-credentials: ${CORS_ALLOW_CREDENTIALS:false}
     max-age: ${CORS_MAX_AGE:3600}

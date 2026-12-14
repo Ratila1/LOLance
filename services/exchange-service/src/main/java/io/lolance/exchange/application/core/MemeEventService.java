@@ -29,10 +29,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
+import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +59,7 @@ public class MemeEventService {
     private final OutboxRepository outboxRepository;
     private final ExchangeCoreService exchangeCoreService;
     private final ObjectMapper objectMapper;
+    private final DSLContext dsl;
 
     public MemeEventService(InstrumentRepository instrumentRepository,
                             PlayerRepository playerRepository,
@@ -64,7 +69,8 @@ public class MemeEventService {
                             TradeRepository tradeRepository,
                             OutboxRepository outboxRepository,
                             ExchangeCoreService exchangeCoreService,
-                            ObjectMapper objectMapper) {
+                            ObjectMapper objectMapper,
+                            DSLContext dsl) {
         this.instrumentRepository = instrumentRepository;
         this.playerRepository = playerRepository;
         this.accountRepository = accountRepository;
@@ -74,6 +80,7 @@ public class MemeEventService {
         this.outboxRepository = outboxRepository;
         this.exchangeCoreService = exchangeCoreService;
         this.objectMapper = objectMapper;
+        this.dsl = dsl;
     }
 
     @Transactional
@@ -97,18 +104,25 @@ public class MemeEventService {
 
         Instant now = Instant.now();
         long totalShares = event.totalShares() == null ? DEFAULT_TOTAL_SHARES : event.totalShares();
-        if (totalShares <= 0) totalShares = DEFAULT_TOTAL_SHARES;
         Instrument instrument = new Instrument(ticker, event.memeId(), InstrumentStatus.TRADING, event.initialPriceMinor(), totalShares, now);
-        instrumentRepository.insert(instrument);
+        // Race-safe second line of defence after the pre-checks above (Phase 6):
+        // ON CONFLICT (ticker) DO NOTHING instead of a unique violation aborting the tx.
+        if (!instrumentRepository.insertIfAbsent(instrument)) {
+            Instrument raced = instrumentRepository.findByTicker(ticker)
+                    .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "TICKER_ALREADY_EXISTS",
+                            "Ticker already exists for another meme: " + ticker));
+            if (raced.memeId().equals(event.memeId())) {
+                log.info("MemeListed ignored (idempotent ticker+meme, concurrent insert): ticker={}", ticker);
+                return;
+            }
+            throw new ApiException(HttpStatus.CONFLICT, "TICKER_ALREADY_EXISTS", "Ticker already exists for another meme: " + ticker);
+        }
 
         UUID mmPlayerId = ensureMarketMakerPlayer(now);
         // Give MM the full float for this instrument at initial price (bootstrap inventory).
         Position mmPos = positionRepository.findForUpdate(mmPlayerId, ticker)
                 .orElse(new Position(mmPlayerId, ticker, 0L, 0L, 0L));
-        long newQty = Math.addExact(mmPos.quantity(), totalShares);
-        long avg = newQty == 0 ? 0L : ((Math.multiplyExact(mmPos.quantity(), mmPos.avgPriceMinor())
-                + Math.multiplyExact(totalShares, event.initialPriceMinor())) / newQty);
-        positionRepository.upsert(new Position(mmPlayerId, ticker, newQty, mmPos.reservedQuantity(), avg));
+        positionRepository.upsert(mmPos.acquired(totalShares, event.initialPriceMinor()));
 
         log.info("Instrument listed from MemeListed: ticker={} memeId={} totalShares={} mmPlayerId={}", ticker, event.memeId(), totalShares, mmPlayerId);
     }
@@ -145,8 +159,15 @@ public class MemeEventService {
         List<Position> positions = positionRepository.findByTickerForUpdate(ticker);
         for (Position pos : positions) {
             long qty = pos.availableQuantity(); // only free qty; reserved should be 0 after cancel
-            if (qty <= 0) continue;
             if (pos.playerId().equals(systemPlayerId)) continue;
+            if (qty <= 0) {
+                // Nothing to settle, unless reserved qty remains (shouldn't after cancel) —
+                // delegate so settlePosition's reserved check fails the transaction loudly.
+                if (pos.reservedQuantity() > 0) {
+                    settlePosition(ticker, pos.playerId(), systemPlayerId, qty, price, now);
+                }
+                continue;
+            }
             settlePosition(ticker, pos.playerId(), systemPlayerId, qty, price, now);
         }
 
@@ -162,14 +183,20 @@ public class MemeEventService {
                         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Account not found"));
                 long release = Math.multiplyExact(remaining, order.priceMinor());
                 long newReserved = account.reservedMinor() - release;
-                if (newReserved < 0) newReserved = 0; // defensive; should not happen
+                if (newReserved < 0) {
+                    throw new ApiException(HttpStatus.CONFLICT, "INVALID_RESERVE_RELEASE",
+                            "Delist cancel would drive reserved balance negative for order " + order.id());
+                }
                 accountRepository.updateBalance(order.playerId(), account.balanceMinor(), newReserved);
             } else if (order.side() == OrderSide.SELL) {
                 Position pos = positionRepository.findForUpdate(order.playerId(), order.ticker())
                         .orElse(new Position(order.playerId(), order.ticker(), 0L, 0L, 0L));
                 long newReserved = pos.reservedQuantity() - remaining;
-                if (newReserved < 0) newReserved = 0;
-                positionRepository.upsert(new Position(order.playerId(), order.ticker(), pos.quantity(), newReserved, pos.avgPriceMinor()));
+                if (newReserved < 0) {
+                    throw new ApiException(HttpStatus.CONFLICT, "INVALID_RESERVE_RELEASE",
+                            "Delist cancel would drive reserved shares negative for order " + order.id());
+                }
+                positionRepository.upsert(pos.withReservedQuantity(newReserved));
             }
         }
         orderRepository.updateStatus(order.id(), OrderStatus.CANCELLED, now);
@@ -182,24 +209,35 @@ public class MemeEventService {
     private void settlePosition(String ticker, UUID sellerId, UUID systemBuyerId, long quantity, long priceMinor, Instant now) {
         Position sellerPos = positionRepository.findForUpdate(sellerId, ticker)
                 .orElse(null);
-        if (sellerPos == null || sellerPos.availableQuantity() < quantity) return;
+        if (sellerPos == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "DELIST_SETTLEMENT_FAILED",
+                    "Seller position not found for delist settlement: " + sellerId + " " + ticker);
+        }
+        if (sellerPos.reservedQuantity() != 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "DELIST_SETTLEMENT_FAILED",
+                    "Seller position still has reserved quantity at delist settlement: " + sellerId + " " + ticker);
+        }
+        if (sellerPos.availableQuantity() < quantity) {
+            throw new ApiException(HttpStatus.CONFLICT, "DELIST_SETTLEMENT_FAILED",
+                    "Seller available quantity is below settlement quantity: " + sellerId + " " + ticker);
+        }
         Account seller = accountRepository.findByPlayerIdForUpdate(sellerId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Seller account not found"));
-        Account system = accountRepository.findByPlayerIdForUpdate(systemBuyerId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "System account not found"));
 
         long cost = Math.multiplyExact(quantity, priceMinor);
-        // System can go negative in this simplified model (treasury). If not desired, clamp.
-        accountRepository.updateBalance(sellerId, seller.balanceMinor() + cost, seller.reservedMinor());
-        accountRepository.updateBalance(systemBuyerId, system.balanceMinor() - cost, system.reservedMinor());
+        // Treasury issuance/redemption is off-ledger: do NOT debit the SYSTEM account.
+        // accounts has CHECK(balance_minor >= 0) and CHECK(reserved <= balance) for ALL
+        // accounts including SYSTEM (V1), and SYSTEM starts at 0, so a money leg through
+        // it would always violate the CHECK and roll back the whole delist. Settlement
+        // burns the seller position, credits the SYSTEM position, and credits the seller
+        // balance; the treasury money leg is issuance outside this ledger.
+        accountRepository.updateBalance(sellerId, Math.addExact(seller.balanceMinor(), cost), seller.reservedMinor());
 
-        positionRepository.upsert(new Position(sellerId, ticker, sellerPos.quantity() - quantity, sellerPos.reservedQuantity(), sellerPos.avgPriceMinor()));
+        positionRepository.upsert(new Position(sellerId, ticker, sellerPos.quantity() - quantity,
+                sellerPos.reservedQuantity(), sellerPos.costAfterSelling(quantity)));
         Position systemPos = positionRepository.findForUpdate(systemBuyerId, ticker)
                 .orElse(new Position(systemBuyerId, ticker, 0L, 0L, 0L));
-        long newQty = Math.addExact(systemPos.quantity(), quantity);
-        long newAvg = newQty == 0 ? 0L : ((Math.multiplyExact(systemPos.quantity(), systemPos.avgPriceMinor())
-                + Math.multiplyExact(quantity, priceMinor)) / newQty);
-        positionRepository.upsert(new Position(systemBuyerId, ticker, newQty, systemPos.reservedQuantity(), newAvg));
+        positionRepository.upsert(systemPos.acquired(quantity, priceMinor));
 
         long seq = tradeRepository.nextSequence(ticker);
         Trade trade = new Trade(UUID.randomUUID(), ticker, seq, priceMinor, quantity,
@@ -210,27 +248,39 @@ public class MemeEventService {
     }
 
     private UUID ensureMarketMakerPlayer(Instant now) {
-        return playerRepository.findFirstByKind(PlayerKind.MARKET_MAKER)
-                .map(Player::id)
-                .orElseGet(() -> {
-                    UUID id = UUID.randomUUID();
-                    playerRepository.insert(new Player(id, "Market Maker", PlayerKind.MARKET_MAKER, PlayerStatus.ACTIVE, null, null, now, now));
-                    exchangeCoreService.createAccount(id, 0L);
-                    insertPlayerRegisteredEvent(id, "Market Maker", PlayerKind.MARKET_MAKER, 0L, now);
-                    return id;
-                });
+        return ensureSingletonPlayer(PlayerKind.MARKET_MAKER, "Market Maker", now);
     }
 
     private UUID ensureSystemPlayer(Instant now) {
-        return playerRepository.findFirstByKind(PlayerKind.SYSTEM)
+        return ensureSingletonPlayer(PlayerKind.SYSTEM, "System Treasury", now);
+    }
+
+    /**
+     * Race-proof singleton bootstrap (Phase 6): exactly one MARKET_MAKER and one SYSTEM
+     * player ever. The partial unique index {@code idx_players_singleton_kind} (V6) makes
+     * {@code INSERT ... ON CONFLICT (kind) WHERE kind IN ('MARKET_MAKER','SYSTEM') DO NOTHING}
+     * atomic — concurrent first-listings block on the in-flight insert, then get no row back
+     * and read the winner, instead of both inserting (or one dying on a unique violation
+     * that would abort the whole transaction). No exception-based control flow.
+     */
+    private UUID ensureSingletonPlayer(PlayerKind kind, String displayName, Instant now) {
+        UUID candidateId = UUID.randomUUID();
+        OffsetDateTime odt = now.atOffset(ZoneOffset.UTC);
+        Record inserted = dsl.fetchOne(
+                "insert into players (id, display_name, kind, status, avatar_url, bio, created_at, updated_at) "
+                        + "values (?::uuid, ?, ?, ?, null, null, ?::timestamptz, ?::timestamptz) "
+                        + "on conflict (kind) where kind in ('MARKET_MAKER', 'SYSTEM') do nothing returning id",
+                candidateId, displayName, kind.name(), PlayerStatus.ACTIVE.name(), odt, odt);
+        if (inserted != null) {
+            // We won the race and inserted the singleton: account + outbox event, exactly as before.
+            exchangeCoreService.createAccount(candidateId, 0L);
+            insertPlayerRegisteredEvent(candidateId, displayName, kind, 0L, now);
+            return candidateId;
+        }
+        return playerRepository.findFirstByKind(kind)
                 .map(Player::id)
-                .orElseGet(() -> {
-                    UUID id = UUID.randomUUID();
-                    playerRepository.insert(new Player(id, "System Treasury", PlayerKind.SYSTEM, PlayerStatus.ACTIVE, null, null, now, now));
-                    exchangeCoreService.createAccount(id, 0L);
-                    insertPlayerRegisteredEvent(id, "System Treasury", PlayerKind.SYSTEM, 0L, now);
-                    return id;
-                });
+                .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SINGLETON_PLAYER_MISSING",
+                        "Singleton player of kind " + kind + " missing after ON CONFLICT DO NOTHING"));
     }
 
     private void insertPlayerRegisteredEvent(UUID playerId, String displayName, PlayerKind kind, long initialBalanceMinor, Instant now) {
@@ -285,17 +335,23 @@ public class MemeEventService {
 
     private void insertOutbox(String topic, String key, String eventType, Map<String, Object> payload, Instant now) {
         try {
+            // One UUID: outbox id == payload eventId == Kafka event-id header.
+            UUID eventId = UUID.randomUUID();
+            payload.put("eventId", eventId.toString());
             String json = objectMapper.writeValueAsString(payload);
             String traceContext = MDC.get("traceId");
-            outboxRepository.insert(OutboxMessage.pending(UUID.randomUUID(), topic, key, eventType, json, traceContext, now));
+            outboxRepository.insert(OutboxMessage.pending(eventId, topic, key, eventType, json, traceContext, now));
         } catch (JacksonException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to serialize outbox payload");
         }
     }
 
     private void validateListed(MemeListedEvent event) {
-        if (event == null || event.memeId() == null || isBlank(event.ticker()) || event.initialPriceMinor() == null || event.initialPriceMinor() <= 0) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EVENT", "MemeListed event is missing required fields");
+        if (event == null || event.memeId() == null || isBlank(event.ticker())
+                || event.initialPriceMinor() == null
+                || event.initialPriceMinor() < 1 || event.initialPriceMinor() > 1_000_000_000_000L
+                || (event.totalShares() != null && (event.totalShares() < 1 || event.totalShares() > 1_000_000_000L))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EVENT", "MemeListed event is missing required fields or out of range");
         }
     }
 

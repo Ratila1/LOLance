@@ -19,6 +19,14 @@ repositories {
     mavenCentral()
 }
 
+// Jackson 2 databind remains on the tree ONLY via flyway-core 11.14.1
+// (its JacksonConfigurationExtension needs com.fasterxml at runtime;
+// excluding it breaks Flyway/Spring context startup — verified by test).
+// Application code must not use it: SourceHygieneTest scans src for
+// com.fasterxml imports. jjwt uses Gson (see below), not Jackson 2.
+// NOTE: com.fasterxml.jackson.core:jackson-annotations 2.x also remains —
+// tools.jackson databind 3.x itself depends on it; it is not Jackson 2 code.
+
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-websocket")
@@ -36,7 +44,9 @@ dependencies {
 
     implementation("io.jsonwebtoken:jjwt-api:0.12.6")
     runtimeOnly("io.jsonwebtoken:jjwt-impl:0.12.6")
-    runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.12.6")
+    // Gson-backed JWT serializer instead of jjwt-jackson: jjwt-jackson pulls
+    // Jackson 2 (com.fasterxml.jackson), which must not coexist with Jackson 3.
+    runtimeOnly("io.jsonwebtoken:jjwt-gson:0.12.6")
 
     runtimeOnly("org.postgresql:postgresql")
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
@@ -61,9 +71,11 @@ jooq {
         logging = org.jooq.meta.jaxb.Logging.WARN
         jdbc {
             driver = "org.postgresql.Driver"
-            url = "jdbc:postgresql://localhost:5432/exchange"
-            user = "exchange"
-            password = "exchange"
+            // Codegen introspects a live DB at compile time. Env vars override the
+            // localhost dev defaults below so CI/dev can point at another Postgres.
+            url = System.getenv("DB_URL") ?: "jdbc:postgresql://localhost:5432/exchange"
+            user = System.getenv("DB_USER") ?: "exchange"
+            password = System.getenv("DB_PASSWORD") ?: "exchange"
         }
         generator {
             name = "org.jooq.codegen.DefaultGenerator"
@@ -93,6 +105,11 @@ tasks.named("compileJava") {
 tasks.withType<Test> {
     useJUnitPlatform()
     finalizedBy(tasks.jacocoTestReport)
+    // Test-only strong dummy secrets (distinct, >=32 bytes) so Spring contexts start
+    // without real env secrets. Never used outside tests.
+    systemProperty("exchange.security.internal-token", "test-internal-token-test-token-123456789")
+    systemProperty("exchange.security.admin-token", "test-admin-token-test-token-1234567890")
+    systemProperty("exchange.security.jwt.secret", "test-secret-test-secret-test-secret-32")
 }
 
 tasks.jacocoTestReport {
@@ -116,8 +133,17 @@ tasks.jacocoTestCoverageVerification {
     violationRules {
         rule {
             limit {
+                // Measured 2026-12-14 after Phases 5-7: LINE coverage 2204/2666 = 0.8267.
+                // Threshold 0.80 with headroom below current coverage.
                 minimum = "0.80".toBigDecimal()
             }
         }
     }
+}
+
+// Wire coverage verification into `check` (Phase 7 CI gate): previously
+// jacocoTestCoverageVerification existed but was not reachable from check,
+// so CI ran only `test` and never enforced the threshold.
+tasks.named("check") {
+    dependsOn(tasks.named("jacocoTestCoverageVerification"))
 }

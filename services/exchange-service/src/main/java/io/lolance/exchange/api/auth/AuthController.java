@@ -2,9 +2,10 @@ package io.lolance.exchange.api.auth;
 
 import io.lolance.exchange.api.dto.AuthDtos;
 import io.lolance.exchange.application.auth.AuthService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,26 +22,24 @@ public class AuthController {
         this.authService = authService;
     }
 
+    // Uniform 200 for both new and already-registered emails (no existence oracle).
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
     public AuthDtos.RegisterResponse register(@Valid @RequestBody AuthDtos.RegisterRequest request) {
         return authService.register(request);
     }
 
     @PostMapping("/login")
-    public AuthDtos.AuthResponse login(@Valid @RequestBody AuthDtos.LoginRequest request) {
+    public AuthDtos.AuthResponse login(@Valid @RequestBody AuthDtos.LoginRequest request,
+                                       HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         return authService.login(request);
     }
 
     @PostMapping("/confirm")
-    public AuthDtos.AuthResponse confirm(@Valid @RequestBody AuthDtos.ConfirmEmailRequest request) {
+    public AuthDtos.AuthResponse confirm(@Valid @RequestBody AuthDtos.ConfirmEmailRequest request,
+                                         HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         return authService.confirmEmail(request.token());
-    }
-
-    // Convenience for clicking link from email in local dev.
-    @GetMapping("/confirm")
-    public AuthDtos.AuthResponse confirmByLink(@RequestParam("token") String token) {
-        return authService.confirmEmail(token);
     }
 
     @PostMapping("/resend-verification")

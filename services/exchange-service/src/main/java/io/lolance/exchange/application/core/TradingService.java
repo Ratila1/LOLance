@@ -32,7 +32,7 @@ import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -47,9 +47,11 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.sql.SQLException;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 @Service
 public class TradingService {
@@ -70,7 +72,21 @@ public class TradingService {
     private final PlayerRepository playerRepository;
     private final MeterRegistry meterRegistry;
     private final Counter idempotentReplaysTotal;
-    private final ConcurrentHashMap<String, ReentrantLock> tickerLocks = new ConcurrentHashMap<>();
+    // Striped locks: fixed array indexed by ticker hash — bounded memory
+    // (no unbounded per-ticker map growth); unrelated tickers sharing a
+    // stripe merely serialize briefly.
+    private static final int TICKER_LOCK_STRIPES = 64;
+    private final ReentrantLock[] tickerLocks = new ReentrantLock[TICKER_LOCK_STRIPES];
+
+    {
+        for (int i = 0; i < TICKER_LOCK_STRIPES; i++) {
+            tickerLocks[i] = new ReentrantLock();
+        }
+    }
+
+    private ReentrantLock stripeFor(String ticker) {
+        return tickerLocks[Math.floorMod(ticker.hashCode(), TICKER_LOCK_STRIPES)];
+    }
 
     public TradingService(OrderRepository orderRepository,
                           TradeRepository tradeRepository,
@@ -102,22 +118,44 @@ public class TradingService {
     }
 
     public PlaceOrderResult placeOrder(UUID playerId, String idempotencyKey, ExchangeDtos.PlaceOrderRequest request) {
+        if (playerId == null || request == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "playerId and request are required");
+        }
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 64) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "Idempotency-Key header is required (1-64 chars)");
         }
         String ticker = request.ticker();
         String requestHash = hashRequest(request);
-        ReentrantLock lock = tickerLocks.computeIfAbsent(ticker, k -> new ReentrantLock());
+        ReentrantLock lock = stripeFor(ticker);
         Timer.Sample sample = Timer.start(meterRegistry);
         String result = "error";
         lock.lock();
         try {
-            PlaceOrderResult placed = tx.execute(status -> placeOrderTx(playerId, idempotencyKey, requestHash, request));
+            // Fresh BroadcastBuffer per attempt; flushed only after tx.execute commits.
+            // Deadlock/serialization failures retry the whole tx (inside); integrity
+            // conflicts are NOT retried here and resolve via the catch below.
+            PlaceOrderResult placed = executeWithDeadlockRetry(() -> {
+                BroadcastBuffer broadcasts = new BroadcastBuffer();
+                PlaceOrderResult r = tx.execute(status -> placeOrderTx(playerId, idempotencyKey, requestHash, request, broadcasts));
+                broadcasts.flushTo(broadcast);
+                return r;
+            });
             result = placed.replayed() ? "idempotent_replay" : "accepted";
             if (placed.replayed()) {
                 idempotentReplaysTotal.increment();
             }
             return placed;
+        } catch (DataIntegrityViolationException | org.jooq.exception.DataAccessException e) {
+            // Our tx rolled back (e.g. concurrent insert of the same idempotency key on
+            // another ticker/instance hit the PK). Resolve against the committed winner.
+            PlaceOrderResult replayed = resolveIdempotencyConflict(playerId, idempotencyKey, requestHash, e);
+            result = "idempotent_replay";
+            idempotentReplaysTotal.increment();
+            return replayed;
+        } catch (ArithmeticException e) {
+            result = "rejected_4xx";
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION",
+                    "Order amount overflow: quantity/price too large");
         } catch (ApiException e) {
             result = e.status().is4xxClientError() ? "rejected_4xx" : "error";
             throw e;
@@ -126,9 +164,9 @@ public class TradingService {
             throw e;
         } finally {
             lock.unlock();
+            // No "ticker" tag: raw ticker is unbounded cardinality (no registry gate).
             sample.stop(Timer.builder("exchange_match_duration_seconds")
                     .description("Order placement/matching latency")
-                    .tag("ticker", ticker)
                     .register(meterRegistry));
             meterRegistry.counter("exchange_orders_total",
                     "type", request.type().name(),
@@ -138,6 +176,9 @@ public class TradingService {
     }
 
     public ExchangeDtos.OrderResponse cancelOrder(UUID playerId, UUID orderId) {
+        if (playerId == null || orderId == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "playerId and orderId are required");
+        }
         // We need ticker lock; load order first to know ticker.
         Order existing = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Order not found: " + orderId));
@@ -145,16 +186,24 @@ public class TradingService {
             // hide existence? spec says 404/409; better 404
             throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Order not found: " + orderId);
         }
-        ReentrantLock lock = tickerLocks.computeIfAbsent(existing.ticker(), k -> new ReentrantLock());
+        ReentrantLock lock = stripeFor(existing.ticker());
         lock.lock();
         try {
-            return tx.execute(status -> cancelOrderTx(playerId, orderId));
+            return executeWithDeadlockRetry(() -> {
+                BroadcastBuffer broadcasts = new BroadcastBuffer();
+                ExchangeDtos.OrderResponse cancelled = tx.execute(status -> cancelOrderTx(playerId, orderId, broadcasts));
+                broadcasts.flushTo(broadcast);
+                return cancelled;
+            });
         } finally {
             lock.unlock();
         }
     }
 
     public ExchangeDtos.OrderResponse getOrder(UUID playerId, UUID orderId) {
+        if (playerId == null || orderId == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "playerId and orderId are required");
+        }
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Order not found: " + orderId));
         if (!order.playerId().equals(playerId)) {
@@ -166,33 +215,42 @@ public class TradingService {
     public List<ExchangeDtos.OrderResponse> listOrders(UUID playerId, String status, String ticker, int page, int size) {
         OrderStatus st = parseStatusFilter(status);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        int safePage = Math.max(page, 0);
-        return orderRepository.findByPlayer(playerId, st, ticker, safeSize, safePage * safeSize)
+        // Cap page + long offset: prevents int overflow of page*size.
+        // (Keyset pagination is future work, out of scope.)
+        int safePage = Math.min(Math.max(page, 0), 1_000_000);
+        long offset = (long) safePage * safeSize;
+        return orderRepository.findByPlayer(playerId, st, ticker, safeSize, offset)
                 .stream().map(this::toOrderResponse).toList();
     }
 
     public ExchangeDtos.PortfolioResponse getPortfolio(UUID playerId, String displayName) {
-        Account account = accountRepository.findByPlayerId(playerId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Account not found"));
-        List<ExchangeDtos.PositionResponse> positions = positionRepository.findByPlayerId(playerId).stream()
-                .map(p -> new ExchangeDtos.PositionResponse(p.ticker(), p.quantity(), p.reservedQuantity(), p.avgPriceMinor()))
-                .toList();
-        return new ExchangeDtos.PortfolioResponse(playerId, displayName, account.balanceMinor(), account.reservedMinor(), positions);
+        return readOnlyTx().execute(status -> {
+            Account account = accountRepository.findByPlayerId(playerId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Account not found"));
+            List<ExchangeDtos.PositionResponse> positions = positionRepository.findByPlayerId(playerId).stream()
+                    .map(p -> new ExchangeDtos.PositionResponse(p.ticker(), p.quantity(), p.reservedQuantity(), p.avgPriceMinor()))
+                    .toList();
+            return new ExchangeDtos.PortfolioResponse(playerId, displayName, account.balanceMinor(), account.reservedMinor(), positions);
+        });
     }
 
     public ExchangeDtos.OrderBookResponse getOrderBook(String ticker, int depth) {
-        Instrument instrument = instrumentRepository.findByTicker(ticker)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "UNKNOWN_TICKER", "Unknown ticker: " + ticker));
         int safeDepth = Math.min(Math.max(depth, 1), 100);
-        List<ExchangeDtos.LevelResponse> bids = aggregateLevels(orderRepository.findOpenByTicker(ticker, OrderSide.BUY, 500), true, safeDepth);
-        List<ExchangeDtos.LevelResponse> asks = aggregateLevels(orderRepository.findOpenByTicker(ticker, OrderSide.SELL, 500), false, safeDepth);
-        return new ExchangeDtos.OrderBookResponse(ticker, instrument.lastPriceMinor(), bids, asks, Instant.now());
+        return readOnlyTx().execute(status -> {
+            Instrument instrument = instrumentRepository.findByTicker(ticker)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "UNKNOWN_TICKER", "Unknown ticker: " + ticker));
+            List<ExchangeDtos.LevelResponse> bids = toLevels(orderRepository.aggregateLevels(ticker, OrderSide.BUY, safeDepth));
+            List<ExchangeDtos.LevelResponse> asks = toLevels(orderRepository.aggregateLevels(ticker, OrderSide.SELL, safeDepth));
+            return new ExchangeDtos.OrderBookResponse(ticker, instrument.lastPriceMinor(), bids, asks, Instant.now());
+        });
     }
 
     public List<ExchangeDtos.TradeResponse> listTrades(String ticker, UUID playerId, boolean mine, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
-        int safePage = Math.max(page, 0);
-        int offset = safePage * safeSize;
+        // Cap page + long offset: prevents int overflow of page*size.
+        // (Keyset pagination is future work, out of scope.)
+        int safePage = Math.min(Math.max(page, 0), 1_000_000);
+        long offset = (long) safePage * safeSize;
         List<Trade> trades;
         if (mine) {
             if (ticker != null && !ticker.isBlank()) {
@@ -217,16 +275,27 @@ public class TradingService {
     }
 
     public List<ExchangeDtos.PortfolioReconcileEntry> reconcilePortfolios() {
-        List<ExchangeDtos.PortfolioReconcileEntry> entries = new ArrayList<>();
-        for (var account : accountRepository.findAll()) {
-            var player = playerRepository.findById(account.playerId())
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PLAYER_NOT_FOUND", "Player not found"));
-            entries.add(new ExchangeDtos.PortfolioReconcileEntry(
-                    player.id(), player.displayName(), player.kind().name(),
-                    account.balanceMinor(), account.reservedMinor()
-            ));
-        }
-        return entries;
+        return readOnlyTx().execute(status -> {
+            List<ExchangeDtos.PortfolioReconcileEntry> entries = new ArrayList<>();
+            int pageSize = 500;
+            for (int offset = 0; ; offset += pageSize) {
+                var page = accountRepository.findReconcilePage(pageSize, offset);
+                for (var row : page) {
+                    if (row.displayName() == null || row.kind() == null) {
+                        log.warn("reconcile: account {} has no player row, skipping", row.playerId());
+                        continue;
+                    }
+                    entries.add(new ExchangeDtos.PortfolioReconcileEntry(
+                            row.playerId(), row.displayName(), row.kind(),
+                            row.balanceMinor(), row.reservedMinor()
+                    ));
+                }
+                if (page.size() < pageSize) {
+                    break;
+                }
+            }
+            return entries;
+        });
     }
 
     public ExchangeDtos.InstrumentResponse getInstrument(String ticker) {
@@ -235,16 +304,10 @@ public class TradingService {
         return toInstrumentResponse(instrument);
     }
 
-    private PlaceOrderResult placeOrderTx(UUID playerId, String idempotencyKey, String requestHash, ExchangeDtos.PlaceOrderRequest request) {
-        var existing = idempotencyKeyRepository.find(playerId, idempotencyKey);
-        if (existing.isPresent()) {
-            IdempotencyKey record = existing.get();
-            if (!record.requestHash().equals(requestHash)) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "IDEMPOTENCY_KEY_REUSED", "Idempotency key was already used with a different request body");
-            }
-            Order order = orderRepository.findById(record.orderId())
-                    .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Idempotent order not found"));
-            return new PlaceOrderResult(toOrderResponse(order), true);
+    private PlaceOrderResult placeOrderTx(UUID playerId, String idempotencyKey, String requestHash, ExchangeDtos.PlaceOrderRequest request, BroadcastBuffer broadcasts) {
+        PlaceOrderResult earlyReplay = replayIfPresent(playerId, idempotencyKey, requestHash);
+        if (earlyReplay != null) {
+            return earlyReplay;
         }
 
         Instrument instrument = instrumentRepository.findByTickerForUpdate(request.ticker())
@@ -253,11 +316,25 @@ public class TradingService {
             throw new ApiException(HttpStatus.CONFLICT, "INSTRUMENT_DELISTED", "Instrument is delisted: " + request.ticker());
         }
 
+        // Second рубеж: a concurrent tx may have committed while we waited for the
+        // instrument row lock, after the pre-lock find above missed the key.
+        PlaceOrderResult lockedReplay = replayIfPresent(playerId, idempotencyKey, requestHash);
+        if (lockedReplay != null) {
+            return lockedReplay;
+        }
+
         Instant now = Instant.now();
         long seq = orderRepository.nextSeq(request.ticker());
         UUID orderId = UUID.randomUUID();
         Order order = new Order(orderId, playerId, request.ticker(), request.side(), request.type(),
                 request.quantity(), request.priceMinor(), 0L, OrderStatus.OPEN, seq, now, now);
+
+        // Idempotency gate: order row first (FK from idempotency_keys.order_id), then the
+        // key row immediately — BEFORE any reserve/match side effects. A concurrent
+        // duplicate blocks/fails on the PK and its whole tx rolls back; it then resolves
+        // to this order as a replay in placeOrder. Never swallow a duplicate after effects.
+        orderRepository.insert(order);
+        insertIdempotency(playerId, idempotencyKey, requestHash, orderId, now);
 
         // Reserve funds/shares. For MARKET BUY compute reserve from book.
         long buyReservedMinor = 0L;
@@ -270,10 +347,11 @@ public class TradingService {
             reserveSellShares(playerId, request.ticker(), request.quantity());
         }
 
-        // Persist the order (initially OPEN; may become REJECTED/FILLED/CANCELLED during matching).
+        // Order + idempotency key already persisted above (OPEN). Matching may update
+        // the row to FILLED/CANCELLED/REJECTED.
         if (request.type() == OrderType.MARKET) {
             // If no opposite liquidity at all -> REJECTED, no fills.
-            List<Order> opposite = loadOppositeBook(request.ticker(), request.side());
+            List<Order> opposite = loadOppositeBook(request.ticker(), request.side(), playerId, request.quantity());
             if (opposite.isEmpty()) {
                 if (buyReservedMinor > 0) {
                     releaseBuyFunds(playerId, buyReservedMinor);
@@ -284,19 +362,16 @@ public class TradingService {
                 }
                 order = new Order(orderId, playerId, request.ticker(), request.side(), request.type(),
                         request.quantity(), null, 0L, OrderStatus.REJECTED, seq, now, now);
-                orderRepository.insert(order);
-                insertIdempotency(playerId, idempotencyKey, requestHash, orderId, now);
+                orderRepository.updateStatus(orderId, OrderStatus.REJECTED, now);
                 insertOrderEvent(order, "OrderRejected", "MARKET_NO_LIQUIDITY", now);
                 return new PlaceOrderResult(toOrderResponse(order), false);
             }
         }
 
-        orderRepository.insert(order);
         insertOrderEvent(order, "OrderPlaced", null, now);
 
-        MatchOutcome outcome = matchOrder(order, buyReservedMinor, now);
+        MatchOutcome outcome = matchOrder(order, buyReservedMinor, now, broadcasts);
         Order finalOrder = outcome.order();
-        insertIdempotency(playerId, idempotencyKey, requestHash, orderId, now);
 
         // For MARKET BUY, release any unused reserved funds (e.g. remainder / self-skip leftovers).
         // For LIMIT BUY, keep reserve for the remaining resting quantity; release only when no longer open.
@@ -316,10 +391,10 @@ public class TradingService {
         return new PlaceOrderResult(toOrderResponse(finalOrder), false);
     }
 
-    private MatchOutcome matchOrder(Order aggressor, long buyReservedMinor, Instant now) {
+    private MatchOutcome matchOrder(Order aggressor, long buyReservedMinor, Instant now, BroadcastBuffer broadcasts) {
         Order current = aggressor;
         long unusedBuyReserve = buyReservedMinor;
-        List<Order> opposite = loadOppositeBook(current.ticker(), current.side());
+        List<Order> opposite = loadOppositeBook(current.ticker(), current.side(), current.playerId(), current.remainingQuantity());
         boolean isBuy = current.side() == OrderSide.BUY;
         long limitPrice = current.priceMinor() == null ? Long.MAX_VALUE : current.priceMinor();
 
@@ -369,7 +444,7 @@ public class TradingService {
                     buyerId, sellerId, buyOrderId, sellOrderId, TradeKind.MATCH, now);
             tradeRepository.insert(trade);
             insertTradeEvent(trade, now);
-            broadcast.publishTrade(trade.ticker(), toTradeResponse(trade));
+            broadcasts.addTrade(trade.ticker(), toTradeResponse(trade));
 
             // Update orders.
             current = withFill(current, fillQty, now);
@@ -397,11 +472,16 @@ public class TradingService {
         } else if (current.remainingQuantity() == 0) {
             insertOrderEvent(current, "OrderFilled", null, now);
         } else if (current.filledQuantity() > 0) {
-            // partially filled LIMIT remains OPEN/PARTIALLY_FILLED (already set)
-            // event already implied by place; no extra needed
+            // Partially filled LIMIT aggressor remains OPEN/PARTIALLY_FILLED.
+            // Emit OrderPartiallyFilled once post-match, mirroring the resting
+            // side's per-fill emission (MARKET remainders handled above).
+            if (current.status() == OrderStatus.OPEN || current.status() == OrderStatus.PARTIALLY_FILLED) {
+                insertOrderEvent(current, "OrderPartiallyFilled", null, now);
+            }
         }
 
-        broadcast.publishOrderBook(current.ticker(), getOrderBookInternal(current.ticker(), 10));
+        // Snapshot data is computed inside the tx; only the sending is deferred.
+        broadcasts.addOrderBook(current.ticker(), getOrderBookInternal(current.ticker(), 10));
 
         return new MatchOutcome(current, unusedBuyReserve);
     }
@@ -422,9 +502,9 @@ public class TradingService {
                 order.quantity(), order.priceMinor(), filled, status, order.seq(), order.createdAt(), now);
     }
 
-    private List<Order> loadOppositeBook(String ticker, OrderSide aggressorSide) {
+    private List<Order> loadOppositeBook(String ticker, OrderSide aggressorSide, UUID aggressorPlayerId, long neededQty) {
         OrderSide opposite = aggressorSide == OrderSide.BUY ? OrderSide.SELL : OrderSide.BUY;
-        return orderRepository.findOpenByTickerAndSideForUpdate(ticker, opposite);
+        return orderRepository.findOppositePrefixForUpdate(ticker, opposite, aggressorPlayerId, neededQty);
     }
 
     private long computeBuyReserve(UUID playerId, ExchangeDtos.PlaceOrderRequest request, String ticker) {
@@ -433,7 +513,7 @@ public class TradingService {
             return Math.multiplyExact(request.quantity(), request.priceMinor());
         }
         // MARKET BUY: reserve based on available opposite liquidity (sum of qty*price for needed qty).
-        List<Order> asks = loadOppositeBook(ticker, OrderSide.BUY); // opposite of BUY is SELL
+        List<Order> asks = loadOppositeBook(ticker, OrderSide.BUY, playerId, request.quantity()); // opposite of BUY is SELL
         long remaining = request.quantity();
         long reserve = 0L;
         for (Order ask : asks) {
@@ -481,9 +561,7 @@ public class TradingService {
         if (available < quantity) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "INSUFFICIENT_SHARES", "Not enough shares");
         }
-        positionRepository.upsert(new Position(
-                playerId, ticker, position.quantity(), position.reservedQuantity() + quantity, position.avgPriceMinor()
-        ));
+        positionRepository.upsert(position.withReservedQuantity(position.reservedQuantity() + quantity));
     }
 
     private void releaseSellShares(UUID playerId, String ticker, long quantity) {
@@ -494,9 +572,7 @@ public class TradingService {
         if (newReserved < 0) {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_RESERVE_RELEASE", "Reserved shares would become negative");
         }
-        positionRepository.upsert(new Position(
-                playerId, ticker, position.quantity(), newReserved, position.avgPriceMinor()
-        ));
+        positionRepository.upsert(position.withReservedQuantity(newReserved));
     }
 
     private void applyTrade(String ticker, UUID buyerId, UUID sellerId, long quantity, long priceMinor,
@@ -506,10 +582,20 @@ public class TradingService {
         }
         long cost = Math.multiplyExact(quantity, priceMinor);
 
-        Account buyer = accountRepository.findByPlayerIdForUpdate(buyerId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Buyer account not found"));
-        Account seller = accountRepository.findByPlayerIdForUpdate(sellerId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Seller account not found"));
+        // Unified lock order: accounts by playerId asc, then positions by playerId asc.
+        Account buyer;
+        Account seller;
+        if (buyerId.compareTo(sellerId) < 0) {
+            buyer = accountRepository.findByPlayerIdForUpdate(buyerId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Buyer account not found"));
+            seller = accountRepository.findByPlayerIdForUpdate(sellerId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Seller account not found"));
+        } else {
+            seller = accountRepository.findByPlayerIdForUpdate(sellerId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Seller account not found"));
+            buyer = accountRepository.findByPlayerIdForUpdate(buyerId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Buyer account not found"));
+        }
 
         if (buyer.reservedMinor() < buyerReservedReleaseMinor || buyer.balanceMinor() < cost) {
             throw new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_FUNDS", "Buyer has insufficient funds/reserve");
@@ -517,8 +603,19 @@ public class TradingService {
         accountRepository.updateBalance(buyerId, buyer.balanceMinor() - cost, buyer.reservedMinor() - buyerReservedReleaseMinor);
         accountRepository.updateBalance(sellerId, seller.balanceMinor() + cost, seller.reservedMinor());
 
-        Position sellerPos = positionRepository.findForUpdate(sellerId, ticker)
-                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_SHARES", "Seller position not found"));
+        Position sellerPos;
+        Position buyerPos;
+        if (sellerId.compareTo(buyerId) < 0) {
+            sellerPos = positionRepository.findForUpdate(sellerId, ticker)
+                    .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_SHARES", "Seller position not found"));
+            buyerPos = positionRepository.findForUpdate(buyerId, ticker)
+                    .orElse(new Position(buyerId, ticker, 0L, 0L, 0L));
+        } else {
+            buyerPos = positionRepository.findForUpdate(buyerId, ticker)
+                    .orElse(new Position(buyerId, ticker, 0L, 0L, 0L));
+            sellerPos = positionRepository.findForUpdate(sellerId, ticker)
+                    .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_SHARES", "Seller position not found"));
+        }
         if (sellerPos.reservedQuantity() < quantity || sellerPos.quantity() < quantity) {
             throw new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_SHARES", "Seller has insufficient reserved shares");
         }
@@ -526,21 +623,14 @@ public class TradingService {
                 sellerId, ticker,
                 sellerPos.quantity() - quantity,
                 sellerPos.reservedQuantity() - quantity,
-                sellerPos.avgPriceMinor()
+                sellerPos.costAfterSelling(quantity)
         ));
-
-        Position buyerPos = positionRepository.findForUpdate(buyerId, ticker)
-                .orElse(new Position(buyerId, ticker, 0L, 0L, 0L));
-        long newQty = Math.addExact(buyerPos.quantity(), quantity);
-        long newAvg = newQty == 0 ? 0L
-                : Math.addExact(Math.multiplyExact(buyerPos.quantity(), buyerPos.avgPriceMinor()),
-                Math.multiplyExact(quantity, priceMinor)) / newQty;
-        positionRepository.upsert(new Position(buyerId, ticker, newQty, buyerPos.reservedQuantity(), newAvg));
+        positionRepository.upsert(buyerPos.acquired(quantity, priceMinor));
 
         instrumentRepository.updateLastPrice(ticker, priceMinor);
     }
 
-    private ExchangeDtos.OrderResponse cancelOrderTx(UUID playerId, UUID orderId) {
+    private ExchangeDtos.OrderResponse cancelOrderTx(UUID playerId, UUID orderId, BroadcastBuffer broadcasts) {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Order not found: " + orderId));
         if (!order.playerId().equals(playerId)) {
@@ -569,23 +659,44 @@ public class TradingService {
                 order.quantity(), order.priceMinor(), order.filledQuantity(), OrderStatus.CANCELLED,
                 order.seq(), order.createdAt(), now);
         insertOrderEvent(cancelled, "OrderCancelled", "USER_CANCEL", now);
-        broadcast.publishOrderBook(order.ticker(), getOrderBookInternal(order.ticker(), 10));
-        broadcast.publishOrderUpdate(order.playerId(), toOrderResponse(cancelled));
+        broadcasts.addOrderBook(order.ticker(), getOrderBookInternal(order.ticker(), 10));
+        broadcasts.addOrderUpdate(order.playerId(), toOrderResponse(cancelled));
         return toOrderResponse(cancelled);
     }
 
     private void insertIdempotency(UUID playerId, String key, String requestHash, UUID orderId, Instant now) {
-        try {
-            idempotencyKeyRepository.insert(new IdempotencyKey(playerId, key, requestHash, orderId, now));
-        } catch (DuplicateKeyException e) {
-            // Concurrent insert: re-read and validate
-            IdempotencyKey existing = idempotencyKeyRepository.find(playerId, key)
-                    .orElseThrow(() -> e);
-            if (!existing.requestHash().equals(requestHash)) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "IDEMPOTENCY_KEY_REUSED", "Idempotency key was already used with a different request body");
-            }
-            // same body - ok (caller will have already executed; but we try to avoid this by checking first)
+        // Deliberately no catch: a PK conflict here must roll back the whole tx
+        // (order + any effects so far) and be resolved by the caller in placeOrder.
+        idempotencyKeyRepository.insert(new IdempotencyKey(playerId, key, requestHash, orderId, now));
+    }
+
+    private PlaceOrderResult replayIfPresent(UUID playerId, String idempotencyKey, String requestHash) {
+        var existing = idempotencyKeyRepository.find(playerId, idempotencyKey);
+        if (existing.isEmpty()) {
+            return null;
         }
+        IdempotencyKey record = existing.get();
+        if (!record.requestHash().equals(requestHash)) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "IDEMPOTENCY_KEY_REUSED", "Idempotency key was already used with a different request body");
+        }
+        Order order = orderRepository.findById(record.orderId())
+                .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Idempotent order not found"));
+        return new PlaceOrderResult(toOrderResponse(order), true);
+    }
+
+    private PlaceOrderResult resolveIdempotencyConflict(UUID playerId, String idempotencyKey, String requestHash, RuntimeException original) {
+        // Fresh read outside the rolled-back tx: load the winner's committed key.
+        var existing = idempotencyKeyRepository.find(playerId, idempotencyKey);
+        if (existing.isEmpty()) {
+            throw original;
+        }
+        IdempotencyKey record = existing.get();
+        if (!record.requestHash().equals(requestHash)) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "IDEMPOTENCY_KEY_REUSED", "Idempotency key was already used with a different request body");
+        }
+        Order order = orderRepository.findById(record.orderId())
+                .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Idempotent order not found"));
+        return new PlaceOrderResult(toOrderResponse(order), true);
     }
 
     private void insertOrderEvent(Order order, String eventType, String reason, Instant now) {
@@ -628,10 +739,13 @@ public class TradingService {
 
     private void insertOutbox(String topic, String key, String eventType, Map<String, Object> payload, Instant now) {
         try {
+            // One UUID: outbox id == payload eventId == Kafka event-id header.
+            UUID eventId = UUID.randomUUID();
+            payload.put("eventId", eventId.toString());
             String json = objectMapper.writeValueAsString(payload);
             String traceContext = MDC.get("traceId");
-            outboxRepository.insert(new OutboxMessage(UUID.randomUUID(), topic, key, eventType, json,
-                    traceContext, now, null, 0, now, null, null));
+            outboxRepository.insert(new OutboxMessage(eventId, topic, key, eventType, json,
+                    traceContext, now, null, 0, now, null, null, 0, null));
         } catch (JacksonException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to serialize outbox payload");
         }
@@ -661,25 +775,19 @@ public class TradingService {
 
     private ExchangeDtos.OrderBookResponse getOrderBookInternal(String ticker, int depth) {
         int safeDepth = Math.min(Math.max(depth, 1), 100);
-        List<ExchangeDtos.LevelResponse> bids = aggregateLevels(orderRepository.findOpenByTicker(ticker, OrderSide.BUY, 500), true, safeDepth);
-        List<ExchangeDtos.LevelResponse> asks = aggregateLevels(orderRepository.findOpenByTicker(ticker, OrderSide.SELL, 500), false, safeDepth);
+        List<ExchangeDtos.LevelResponse> bids = toLevels(orderRepository.aggregateLevels(ticker, OrderSide.BUY, safeDepth));
+        List<ExchangeDtos.LevelResponse> asks = toLevels(orderRepository.aggregateLevels(ticker, OrderSide.SELL, safeDepth));
         Instrument instrument = instrumentRepository.findByTicker(ticker)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "UNKNOWN_TICKER", "Unknown ticker: " + ticker));
         return new ExchangeDtos.OrderBookResponse(ticker, instrument.lastPriceMinor(), bids, asks, Instant.now());
     }
 
-    private List<ExchangeDtos.LevelResponse> aggregateLevels(List<Order> orders, boolean bids, int depth) {
-        Map<Long, Long> levels = new LinkedHashMap<>();
-        for (Order o : orders) {
-            if (o.priceMinor() == null) continue;
-            levels.merge(o.priceMinor(), o.remainingQuantity(), Long::sum);
+    private static List<ExchangeDtos.LevelResponse> toLevels(List<OrderRepository.Level> levels) {
+        if (levels == null) {
+            return List.of();
         }
-        Comparator<Map.Entry<Long, Long>> cmp = Map.Entry.comparingByKey();
-        if (bids) cmp = cmp.reversed();
-        return levels.entrySet().stream()
-                .sorted(cmp)
-                .limit(depth)
-                .map(e -> new ExchangeDtos.LevelResponse(e.getKey(), e.getValue()))
+        return levels.stream()
+                .map(l -> new ExchangeDtos.LevelResponse(l.priceMinor(), l.quantity()))
                 .toList();
     }
 
@@ -708,7 +816,112 @@ public class TradingService {
         }
     }
 
+    /** Per-call read-only template (shared {@code tx} must stay writable for trades). */
+    private TransactionTemplate readOnlyTx() {
+        TransactionTemplate template = new TransactionTemplate(tx.getTransactionManager());
+        template.setReadOnly(true);
+        return template;
+    }
+
+    /**
+     * Retries the whole transaction attempt up to 3 times on deadlock
+     * (40P01) / serialization failure (40001), classified by SQLState anywhere
+     * in the cause chain. Integrity violations (e.g. 23505) are not retried.
+     */
+    static <T> T executeWithDeadlockRetry(Supplier<T> attempt) {
+        RuntimeException last = null;
+        for (int i = 1; i <= 3; i++) {
+            try {
+                return attempt.get();
+            } catch (RuntimeException e) {
+                last = e;
+                if (i == 3 || !isRetryableDeadlock(e)) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(ThreadLocalRandom.current().nextLong(10, 41));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+        throw last;
+    }
+
+    static boolean isRetryableDeadlock(Throwable e) {
+        for (Throwable cur = e; cur != null; cur = cur.getCause()) {
+            if (cur instanceof DataIntegrityViolationException) {
+                // Unique/FK violations (23505 etc.) are permanent for this request —
+                // but a cause below could still carry deadlock state; keep walking
+                // only via SQLException states, DataIntegrityViolation itself is 23xxx.
+                continue;
+            }
+            if (cur instanceof SQLException se) {
+                String state = se.getSQLState();
+                if ("40001".equals(state) || "40P01".equals(state)) {
+                    return true;
+                }
+            }
+            if (cur instanceof org.jooq.exception.DataAccessException dae) {
+                String state = null;
+                try {
+                    state = dae.sqlState();
+                } catch (RuntimeException ignored) {
+                    // fall through to cause walk
+                }
+                if ("40001".equals(state) || "40P01".equals(state)) {
+                    return true;
+                }
+            }
+            if (cur.getCause() == cur) {
+                break;
+            }
+        }
+        return false;
+    }
+
     public record PlaceOrderResult(ExchangeDtos.OrderResponse order, boolean replayed) {}
 
     private record MatchOutcome(Order order, long unusedBuyReserveMinor) {}
+
+    /**
+     * Per-transaction broadcast collector: payloads (including order-book
+     * snapshots) are computed inside the tx, but nothing is sent until the
+     * caller flushes after {@code tx.execute} has committed. On rollback the
+     * buffer is simply dropped, so no phantom broadcasts escape. Explicitly
+     * threaded through place/cancel/match — no ThreadLocal, no leak risk.
+     * Package-private so tests can exercise the collector/flush seam directly.
+     */
+    static final class BroadcastBuffer {
+        private final List<java.util.function.Consumer<TradeBroadcastPublisher>> pending = new ArrayList<>();
+
+        void addTrade(String ticker, ExchangeDtos.TradeResponse trade) {
+            pending.add(publisher -> publisher.publishTrade(ticker, trade));
+        }
+
+        void addOrderBook(String ticker, ExchangeDtos.OrderBookResponse orderBook) {
+            pending.add(publisher -> publisher.publishOrderBook(ticker, orderBook));
+        }
+
+        void addOrderUpdate(UUID playerId, ExchangeDtos.OrderResponse order) {
+            pending.add(publisher -> publisher.publishOrderUpdate(playerId, order));
+        }
+
+        int size() {
+            return pending.size();
+        }
+
+        /** Sends every collected broadcast in collection order; one failing send never blocks the rest. */
+        void flushTo(TradeBroadcastPublisher publisher) {
+            for (var action : pending) {
+                try {
+                    action.accept(publisher);
+                } catch (RuntimeException e) {
+                    log.warn("Deferred WebSocket broadcast failed (tx already committed): {}", e.getMessage());
+                }
+            }
+            pending.clear();
+        }
+    }
 }

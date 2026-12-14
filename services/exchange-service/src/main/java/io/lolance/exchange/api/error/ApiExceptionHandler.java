@@ -2,6 +2,8 @@ package io.lolance.exchange.api.error;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -23,6 +25,8 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ProblemDetail> handleApi(ApiException ex, HttpServletRequest request) {
@@ -61,7 +65,7 @@ public class ApiExceptionHandler {
             case MissingServletRequestParameterException e -> "Missing required parameter: " + e.getParameterName();
             case MethodArgumentTypeMismatchException e -> "Invalid parameter: " + e.getName();
             case HttpMessageNotReadableException e -> "Malformed request body";
-            case IllegalArgumentException e -> e.getMessage();
+            case IllegalArgumentException e -> "Invalid argument";
             default -> "Bad request";
         };
         return problem(HttpStatus.BAD_REQUEST, "VALIDATION", detail, request);
@@ -79,6 +83,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleOther(Exception ex, HttpServletRequest request) {
+        log.error("Unhandled exception on {}", request.getRequestURI(), ex);
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Unexpected error", request);
     }
 

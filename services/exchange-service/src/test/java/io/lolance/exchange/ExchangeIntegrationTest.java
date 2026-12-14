@@ -16,16 +16,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-                "exchange.security.admin-token=test-admin",
-                "exchange.security.internal-token=test-internal",
+                "exchange.security.admin-token=test-admin-token-test-token-1234567890",
+                "exchange.security.internal-token=test-internal-token-test-token-123456789",
                 "exchange.security.jwt.secret=test-secret-test-secret-test-secret-32",
                 "exchange.security.jwt.issuer=test-issuer",
                 "exchange.security.jwt.ttl-seconds=3600",
@@ -55,14 +55,14 @@ class ExchangeIntegrationTest {
                 "password", "password123",
                 "displayName", "User One"
         ), Map.of());
-        assertThat(reg.status).isEqualTo(201);
+        assertThat(reg.status).isEqualTo(200);
 
-        // login before verification fails
+        // login before verification fails with unified 401 (no EMAIL_NOT_CONFIRMED oracle)
         Resp loginBad = postJson("/api/auth/login", Map.of(
                 "email", "user@example.com",
                 "password", "password123"
         ), Map.of());
-        assertThat(loginBad.status).isEqualTo(403);
+        assertThat(loginBad.status).isEqualTo(401);
 
         // admin auth required
         Resp noAdmin = postJson("/admin/players", Map.of("displayName", "X", "kind", "BOT"), Map.of());
@@ -81,7 +81,7 @@ class ExchangeIntegrationTest {
                 "initialPriceMinor", 100,
                 "totalShares", 1000,
                 "marketMakerPlayerId", mmId.toString()
-        ), Map.of("X-Admin-Token", "test-admin"));
+        ), Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
         assertThat(inst.status).isEqualTo(201);
         assertThat(inst.map().get("ticker")).isEqualTo("PEPE");
 
@@ -208,7 +208,7 @@ class ExchangeIntegrationTest {
     }
 
     private Map<String, Object> createPlayer(String name, String kind) throws Exception {
-        Resp resp = postJson("/admin/players", Map.of("displayName", name, "kind", kind), Map.of("X-Admin-Token", "test-admin"));
+        Resp resp = postJson("/admin/players", Map.of("displayName", name, "kind", kind), Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
         assertThat(resp.status).isEqualTo(201);
         return resp.map();
     }
@@ -219,7 +219,7 @@ class ExchangeIntegrationTest {
         return resp.map();
     }
 
-    private Map<String, String> adminHeaders() { return Map.of("X-Admin-Token", "test-admin"); }
+    private Map<String, String> adminHeaders() { return Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"); }
     private Map<String, String> apiHeaders(String apiKey) { return Map.of("X-API-Key", apiKey); }
     private Map<String, String> apiHeaders(String apiKey, String idem) { return Map.of("X-API-Key", apiKey, "Idempotency-Key", idem); }
 

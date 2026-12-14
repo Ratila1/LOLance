@@ -17,6 +17,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -39,17 +41,24 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             String rawKey = request.getHeader(HEADER);
             if (rawKey != null && !rawKey.isBlank()) {
                 String hash = sha256Hex(rawKey.trim());
-                apiKeyRepository.findActiveByHash(hash).flatMap(apiKey -> playerRepository.findById(apiKey.playerId()))
-                        .filter(player -> player.status() == PlayerStatus.ACTIVE)
-                        .ifPresent(player -> {
-                            PlayerPrincipal principal = new PlayerPrincipal(player.id(), null, player.kind().name(), player.displayName());
-                            var auth = new UsernamePasswordAuthenticationToken(
-                                    principal,
-                                    null,
-                                    List.of(new SimpleGrantedAuthority("ROLE_" + player.kind().name()))
-                            );
-                            SecurityContextHolder.getContext().setAuthentication(auth);
-                        });
+                apiKeyRepository.findActiveByHash(hash).ifPresent(apiKey ->
+                        playerRepository.findById(apiKey.playerId())
+                                .filter(player -> player.status() == PlayerStatus.ACTIVE)
+                                .ifPresent(player -> {
+                                    PlayerPrincipal principal = new PlayerPrincipal(player.id(), null, player.kind().name(), player.displayName());
+                                    var auth = new UsernamePasswordAuthenticationToken(
+                                            principal,
+                                            null,
+                                            List.of(new SimpleGrantedAuthority("ROLE_" + player.kind().name()))
+                                    );
+                                    SecurityContextHolder.getContext().setAuthentication(auth);
+                                    // Sampled markUsed: avoid a DB write on every request.
+                                    Instant now = Instant.now();
+                                    if (apiKey.lastUsedAt() == null
+                                            || apiKey.lastUsedAt().isBefore(now.minus(Duration.ofMinutes(5)))) {
+                                        apiKeyRepository.markUsed(hash, now);
+                                    }
+                                }));
             }
         }
         filterChain.doFilter(request, response);

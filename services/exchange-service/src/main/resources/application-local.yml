@@ -11,6 +11,12 @@ spring:
     bootstrap-servers: localhost:9092
 
 exchange:
+  # Dev-only fallbacks (local profile). Never use these values outside local development.
+  security:
+    internal-token: ${INTERNAL_TOKEN:local-dev-internal-token-do-not-use-prod-01}
+    admin-token: ${ADMIN_TOKEN:local-dev-admin-token-do-not-use-in-prod-02}
+    jwt:
+      secret: ${JWT_SECRET:local-dev-jwt-secret-do-not-use-in-production-03}
   outbox:
     publisher:
       enabled: true

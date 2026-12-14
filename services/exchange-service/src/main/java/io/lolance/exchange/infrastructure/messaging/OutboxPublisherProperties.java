@@ -17,10 +17,10 @@ public record OutboxPublisherProperties(
         @Positive int pollIntervalMs,
         boolean enabled
 ) {
-    public static final int DEFAULT_BATCH_SIZE = 100;
-    public static final int DEFAULT_LEASE_SECONDS = 30;
+    public static final int DEFAULT_BATCH_SIZE = 20;
+    public static final int DEFAULT_LEASE_SECONDS = 120;
     public static final int DEFAULT_MAX_ATTEMPTS = 5;
-    public static final int DEFAULT_SEND_TIMEOUT_SECONDS = 10;
+    public static final int DEFAULT_SEND_TIMEOUT_SECONDS = 5;
     public static final int DEFAULT_POLL_INTERVAL_MS = 1000;
     public static final boolean DEFAULT_ENABLED = true;
 
