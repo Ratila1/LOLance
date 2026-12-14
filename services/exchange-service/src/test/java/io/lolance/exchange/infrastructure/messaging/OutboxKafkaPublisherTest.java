@@ -61,8 +61,15 @@ class OutboxKafkaPublisherTest {
                 id, "trades", "STONKS", "TradeExecuted", "{}", null,
                 Instant.now(), null, 1, Instant.now(), null, null);
         when(repo.claimBatch(10, 30)).thenReturn(List.of(msg));
+                // First send (original topic) fails, second send (DLT) succeeds.
         when(kafka.send(any(ProducerRecord.class)))
-                .thenThrow(new RuntimeException("broker down"));
+                .thenAnswer(inv -> {
+                    ProducerRecord<String, String> rec = inv.getArgument(0);
+                    if (rec.topic().endsWith(".DLT")) {
+                        return CompletableFuture.completedFuture(mock(SendResult.class));
+                    }
+                    return CompletableFuture.failedFuture(new RuntimeException("broker down"));
+                });
 
         pub.publishPending();
 

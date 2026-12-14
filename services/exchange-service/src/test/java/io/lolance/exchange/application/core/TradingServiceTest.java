@@ -6,6 +6,7 @@ import io.lolance.exchange.domain.enums.OrderSide;
 import io.lolance.exchange.domain.enums.OrderType;
 import io.lolance.exchange.infrastructure.persistence.*;
 import io.lolance.exchange.infrastructure.websocket.TradeBroadcastPublisher;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionCallback;
@@ -36,7 +37,7 @@ class TradingServiceTest {
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null));
         service = new TradingService(orderRepository, tradeRepository, accountRepository, positionRepository,
                 instrumentRepository, idempotencyKeyRepository, outboxRepository, tx, new ObjectMapper(),
-                new TradeBroadcastPublisher(), playerRepository);
+                new TradeBroadcastPublisher(), playerRepository, new SimpleMeterRegistry());
     }
 
     @Test

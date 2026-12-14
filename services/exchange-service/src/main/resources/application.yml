@@ -23,6 +23,8 @@ spring:
       group-id: exchange-service
       auto-offset-reset: earliest
       enable-auto-commit: false
+    listener:
+      ack-mode: manual
     producer:
       acks: all
       properties:
@@ -51,6 +53,9 @@ management:
         enabled: true
 
 exchange:
+  kafka:
+    enabled: ${EXCHANGE_KAFKA_ENABLED:true}
+    memes-topic: ${EXCHANGE_MEMES_TOPIC:memes}
   security:
     internal-token: ${INTERNAL_TOKEN:dev-internal-token}
     admin-token: ${ADMIN_TOKEN:dev-admin-token}

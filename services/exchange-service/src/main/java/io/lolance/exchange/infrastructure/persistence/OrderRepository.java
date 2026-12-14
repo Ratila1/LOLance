@@ -80,6 +80,15 @@ public class OrderRepository {
         return ordered.forUpdate().fetch(this::map);
     }
 
+    public List<Order> findOpenByTickerForUpdate(String ticker) {
+        return dsl.selectFrom(ORDERS)
+                .where(ORDERS.TICKER.eq(ticker)
+                        .and(ORDERS.STATUS.in(OrderStatus.OPEN.name(), OrderStatus.PARTIALLY_FILLED.name())))
+                .orderBy(ORDERS.CREATED_AT.asc(), ORDERS.ID.asc())
+                .forUpdate()
+                .fetch(this::map);
+    }
+
     public List<Order> findOpenByTicker(String ticker, OrderSide side, int depth) {
         var condition = ORDERS.TICKER.eq(ticker)
                 .and(ORDERS.SIDE.eq(side.name()))

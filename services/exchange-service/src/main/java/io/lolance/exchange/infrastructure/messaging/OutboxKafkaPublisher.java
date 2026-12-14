@@ -38,6 +38,8 @@ public class OutboxKafkaPublisher {
     private static final String HEADER_EVENT_TYPE = "event-type";
     private static final String HEADER_TRACEPARENT = "traceparent";
     private static final String HEADER_OUTBOX_ID = "outbox-id";
+    private static final String HEADER_SCHEMA_VERSION = "schema-version";
+    private static final byte[] SCHEMA_VERSION_1 = "1".getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
     private final OutboxRepository outboxRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
@@ -97,11 +99,12 @@ public class OutboxKafkaPublisher {
                         message.key(),
                         message.payloadJson()
                 );
-        record.headers().add(HEADER_EVENT_ID, message.id().toString().getBytes());
-        record.headers().add(HEADER_EVENT_TYPE, message.eventType().getBytes());
-        record.headers().add(HEADER_OUTBOX_ID, message.id().toString().getBytes());
+                record.headers().add(HEADER_EVENT_ID, message.id().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        record.headers().add(HEADER_EVENT_TYPE, message.eventType().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        record.headers().add(HEADER_OUTBOX_ID, message.id().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        record.headers().add(HEADER_SCHEMA_VERSION, SCHEMA_VERSION_1);
         if (message.traceContext() != null) {
-            record.headers().add(HEADER_TRACEPARENT, message.traceContext().getBytes());
+            record.headers().add(HEADER_TRACEPARENT, message.traceContext().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
 
         CompletableFuture<SendResult<String, String>> future = kafkaTemplate.send(record);
@@ -114,15 +117,44 @@ public class OutboxKafkaPublisher {
                 message.id(), nextAttempt, properties.maxAttempts(), e.getMessage());
 
         if (nextAttempt >= properties.maxAttempts()) {
-            Instant deadAt = Instant.now();
-            outboxRepository.markDead(message.id(), deadAt, e.getMessage());
-            dltTotal.increment();
-            log.error("Outbox message {} moved to dead letter after {} attempts: {}",
-                    message.id(), properties.maxAttempts(), e.getMessage());
+            publishToDlt(message, e);
         } else {
-            Instant availableAt = Instant.now().plusSeconds(properties.leaseSeconds() * nextAttempt);
+            Instant availableAt = Instant.now().plusSeconds((long) properties.leaseSeconds() * nextAttempt);
             outboxRepository.reschedule(message.id(), availableAt, e.getMessage());
         }
         publishFailureTotal.increment();
+    }
+
+    private void publishToDlt(OutboxMessage message, Exception cause) {
+        String dltTopic = message.topic() + ".DLT";
+        try {
+            ProducerRecord<String, String> record = new ProducerRecord<>(dltTopic, message.key(), message.payloadJson());
+            record.headers().add(HEADER_EVENT_ID, message.id().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            record.headers().add(HEADER_EVENT_TYPE, message.eventType().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            record.headers().add(HEADER_OUTBOX_ID, message.id().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            record.headers().add(HEADER_SCHEMA_VERSION, SCHEMA_VERSION_1);
+            record.headers().add("dlt-original-topic", message.topic().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            record.headers().add("dlt-error-message", safeBytes(cause.getMessage()));
+            if (message.traceContext() != null) {
+                record.headers().add(HEADER_TRACEPARENT, message.traceContext().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            kafkaTemplate.send(record).get(properties.sendTimeoutSeconds(), TimeUnit.SECONDS);
+            outboxRepository.markDead(message.id(), Instant.now(), cause.getMessage());
+            dltTotal.increment();
+            log.error("Outbox message {} moved to DLT topic {} after {} attempts: {}",
+                    message.id(), dltTopic, properties.maxAttempts(), cause.getMessage());
+        } catch (Exception dltError) {
+            // Keep row pending for retry; do not lose the event if DLT publish also fails.
+            Instant availableAt = Instant.now().plusSeconds((long) properties.leaseSeconds() * properties.maxAttempts());
+            String error = "DLT publish failed: " + dltError.getMessage() + "; cause: " + cause.getMessage();
+            outboxRepository.reschedule(message.id(), availableAt, error);
+            log.error("Failed to publish outbox message {} to DLT {}, will retry: {}", message.id(), dltTopic, dltError.getMessage());
+        }
+    }
+
+    private static byte[] safeBytes(String value) {
+        if (value == null) return new byte[0];
+        String truncated = value.length() > 500 ? value.substring(0, 500) : value;
+        return truncated.getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 }

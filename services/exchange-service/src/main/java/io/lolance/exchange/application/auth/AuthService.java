@@ -5,12 +5,17 @@ import io.lolance.exchange.api.error.ApiException;
 import io.lolance.exchange.application.core.ExchangeCoreService;
 import io.lolance.exchange.domain.enums.PlayerKind;
 import io.lolance.exchange.domain.enums.PlayerStatus;
+import io.lolance.exchange.domain.model.OutboxMessage;
 import io.lolance.exchange.domain.model.Player;
 import io.lolance.exchange.infrastructure.mail.MailService;
 import io.lolance.exchange.infrastructure.persistence.CredentialsRepository;
 import io.lolance.exchange.infrastructure.persistence.EmailVerificationTokenRepository;
+import io.lolance.exchange.infrastructure.persistence.OutboxRepository;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
 import io.lolance.exchange.infrastructure.security.JwtService;
+import org.slf4j.MDC;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,6 +39,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final MailService mailService;
+    private final OutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
     private final long initialBalanceMinor;
 
     public AuthService(PlayerRepository playerRepository,
@@ -43,6 +50,8 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        MailService mailService,
+                       OutboxRepository outboxRepository,
+                       ObjectMapper objectMapper,
                        @Value("${exchange.bootstrap.initial-balance-minor:1000000}") long initialBalanceMinor) {
         this.playerRepository = playerRepository;
         this.credentialsRepository = credentialsRepository;
@@ -51,6 +60,8 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.mailService = mailService;
+        this.outboxRepository = outboxRepository;
+        this.objectMapper = objectMapper;
         this.initialBalanceMinor = initialBalanceMinor;
     }
 

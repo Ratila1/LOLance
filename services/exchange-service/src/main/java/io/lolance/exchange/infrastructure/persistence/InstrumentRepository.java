@@ -34,14 +34,13 @@ public class InstrumentRepository {
     public Optional<Instrument> findByTicker(String ticker) {
         return dsl.selectFrom(INSTRUMENTS)
                 .where(INSTRUMENTS.TICKER.eq(ticker))
-                .fetchOptional(r -> new Instrument(
-                        r.getTicker(),
-                        r.getMemeId(),
-                        InstrumentStatus.valueOf(r.getStatus()),
-                        r.getLastPriceMinor(),
-                        r.getTotalShares(),
-                        r.getListedAt().toInstant()
-                ));
+                .fetchOptional(this::map);
+    }
+
+    public Optional<Instrument> findByMemeId(UUID memeId) {
+        return dsl.selectFrom(INSTRUMENTS)
+                .where(INSTRUMENTS.MEME_ID.eq(memeId))
+                .fetchOptional(this::map);
     }
 
     public void updateLastPrice(String ticker, long lastPriceMinor) {

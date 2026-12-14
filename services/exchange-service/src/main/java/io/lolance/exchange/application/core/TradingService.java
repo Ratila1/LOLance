@@ -26,6 +26,9 @@ import io.lolance.exchange.infrastructure.persistence.PositionRepository;
 import io.lolance.exchange.infrastructure.persistence.TradeRepository;
 import io.lolance.exchange.infrastructure.websocket.OrderBookWebSocketHandler;
 import io.lolance.exchange.infrastructure.websocket.TradeBroadcastPublisher;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -65,6 +68,8 @@ public class TradingService {
     private final ObjectMapper objectMapper;
     private final TradeBroadcastPublisher broadcast;
     private final PlayerRepository playerRepository;
+    private final MeterRegistry meterRegistry;
+    private final Counter idempotentReplaysTotal;
     private final ConcurrentHashMap<String, ReentrantLock> tickerLocks = new ConcurrentHashMap<>();
 
     public TradingService(OrderRepository orderRepository,
@@ -77,7 +82,8 @@ public class TradingService {
                           TransactionTemplate tx,
                           ObjectMapper objectMapper,
                           TradeBroadcastPublisher broadcast,
-                          PlayerRepository playerRepository) {
+                          PlayerRepository playerRepository,
+                          MeterRegistry meterRegistry) {
         this.orderRepository = orderRepository;
         this.tradeRepository = tradeRepository;
         this.accountRepository = accountRepository;
@@ -89,6 +95,10 @@ public class TradingService {
         this.objectMapper = objectMapper;
         this.broadcast = broadcast;
         this.playerRepository = playerRepository;
+        this.meterRegistry = meterRegistry;
+        this.idempotentReplaysTotal = Counter.builder("exchange_idempotent_replays_total")
+                .description("Total idempotent order placement replays")
+                .register(meterRegistry);
     }
 
     public PlaceOrderResult placeOrder(UUID playerId, String idempotencyKey, ExchangeDtos.PlaceOrderRequest request) {
@@ -98,11 +108,32 @@ public class TradingService {
         String ticker = request.ticker();
         String requestHash = hashRequest(request);
         ReentrantLock lock = tickerLocks.computeIfAbsent(ticker, k -> new ReentrantLock());
+        Timer.Sample sample = Timer.start(meterRegistry);
+        String result = "error";
         lock.lock();
         try {
-            return tx.execute(status -> placeOrderTx(playerId, idempotencyKey, requestHash, request));
+            PlaceOrderResult placed = tx.execute(status -> placeOrderTx(playerId, idempotencyKey, requestHash, request));
+            result = placed.replayed() ? "idempotent_replay" : "accepted";
+            if (placed.replayed()) {
+                idempotentReplaysTotal.increment();
+            }
+            return placed;
+        } catch (ApiException e) {
+            result = e.status().is4xxClientError() ? "rejected_4xx" : "error";
+            throw e;
+        } catch (RuntimeException e) {
+            result = "error";
+            throw e;
         } finally {
             lock.unlock();
+            sample.stop(Timer.builder("exchange_match_duration_seconds")
+                    .description("Order placement/matching latency")
+                    .tag("ticker", ticker)
+                    .register(meterRegistry));
+            meterRegistry.counter("exchange_orders_total",
+                    "type", request.type().name(),
+                    "side", request.side().name(),
+                    "result", result).increment();
         }
     }
 
@@ -559,7 +590,10 @@ public class TradingService {
 
     private void insertOrderEvent(Order order, String eventType, String reason, Instant now) {
         Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventId", UUID.randomUUID().toString());
         payload.put("eventType", eventType);
+        payload.put("schemaVersion", 1);
+        payload.put("occurredAt", now.toString());
         payload.put("orderId", order.id().toString());
         payload.put("playerId", order.playerId().toString());
         payload.put("ticker", order.ticker());
@@ -570,13 +604,15 @@ public class TradingService {
         payload.put("filledQuantity", order.filledQuantity());
         payload.put("status", order.status().name());
         payload.put("reason", reason);
-        payload.put("occurredAt", now.toString());
         insertOutbox(TOPIC_ORDERS, order.ticker(), eventType, payload, now);
     }
 
     private void insertTradeEvent(Trade trade, Instant now) {
         Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventId", UUID.randomUUID().toString());
         payload.put("eventType", "TradeExecuted");
+        payload.put("schemaVersion", 1);
+        payload.put("occurredAt", trade.executedAt().toString());
         payload.put("tradeId", trade.id().toString());
         payload.put("ticker", trade.ticker());
         payload.put("sequence", trade.sequence());
@@ -587,7 +623,6 @@ public class TradingService {
         payload.put("buyOrderId", trade.buyOrderId().toString());
         payload.put("sellOrderId", trade.sellOrderId().toString());
         payload.put("kind", trade.kind().name());
-        payload.put("executedAt", trade.executedAt().toString());
         insertOutbox(TOPIC_TRADES, trade.ticker(), "TradeExecuted", payload, now);
     }
 

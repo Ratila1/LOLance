@@ -1,34 +1,49 @@
 package io.lolance.exchange.application.auth;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import io.lolance.exchange.api.dto.ExchangeDtos;
 import io.lolance.exchange.api.error.ApiException;
 import io.lolance.exchange.application.core.ExchangeCoreService;
 import io.lolance.exchange.domain.enums.PlayerKind;
 import io.lolance.exchange.domain.enums.PlayerStatus;
+import io.lolance.exchange.domain.model.OutboxMessage;
 import io.lolance.exchange.domain.model.Player;
+import io.lolance.exchange.infrastructure.persistence.OutboxRepository;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class AdminPlayerService {
+    private static final String TOPIC_PLAYERS = "players";
+
     private final PlayerRepository playerRepository;
     private final ExchangeCoreService exchangeCoreService;
     private final ApiKeyService apiKeyService;
+    private final OutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
     private final long initialBalanceMinor;
 
     public AdminPlayerService(PlayerRepository playerRepository,
                               ExchangeCoreService exchangeCoreService,
                               ApiKeyService apiKeyService,
+                              OutboxRepository outboxRepository,
+                              ObjectMapper objectMapper,
                               @Value("${exchange.bootstrap.initial-balance-minor:1000000}") long initialBalanceMinor) {
         this.playerRepository = playerRepository;
         this.exchangeCoreService = exchangeCoreService;
         this.apiKeyService = apiKeyService;
+        this.outboxRepository = outboxRepository;
+        this.objectMapper = objectMapper;
         this.initialBalanceMinor = initialBalanceMinor;
     }
 
@@ -47,6 +62,7 @@ public class AdminPlayerService {
         exchangeCoreService.createAccount(playerId, balance);
 
         String apiKey = apiKeyService.issueKey(playerId, "default");
+        publishPlayerRegistered(player, balance, now);
         return new ExchangeDtos.CreatePlayerResponse(playerId, apiKey);
     }
 
@@ -56,6 +72,24 @@ public class AdminPlayerService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PLAYER_NOT_FOUND", "Player not found"));
         String apiKey = apiKeyService.rotateKey(playerId, "rotated");
         return new ExchangeDtos.ApiKeyResponse(playerId, apiKey);
+    }
+
+    private void publishPlayerRegistered(Player player, long initialBalanceMinor, Instant now) {
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("eventId", UUID.randomUUID().toString());
+            payload.put("occurredAt", now.toString());
+            payload.put("schemaVersion", 1);
+            payload.put("playerId", player.id().toString());
+            payload.put("displayName", player.displayName());
+            payload.put("kind", player.kind().name());
+            payload.put("initialBalanceMinor", initialBalanceMinor);
+            String json = objectMapper.writeValueAsString(payload);
+            outboxRepository.insert(OutboxMessage.pending(UUID.randomUUID(), TOPIC_PLAYERS,
+                    player.id().toString(), "PlayerRegistered", json, MDC.get("traceId"), now));
+        } catch (JacksonException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to serialize PlayerRegistered event");
+        }
     }
 
     private PlayerKind parseKind(String raw) {

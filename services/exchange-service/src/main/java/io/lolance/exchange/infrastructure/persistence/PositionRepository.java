@@ -21,18 +21,14 @@ public class PositionRepository {
     public Optional<Position> find(UUID playerId, String ticker) {
         return dsl.selectFrom(POSITIONS)
                 .where(POSITIONS.PLAYER_ID.eq(playerId).and(POSITIONS.TICKER.eq(ticker)))
-                .fetchOptional(r -> new Position(
-                        r.getPlayerId(), r.getTicker(), r.getQuantity(), r.getReservedQuantity(), r.getAvgPriceMinor()
-                ));
+                .fetchOptional(this::map);
     }
 
     public Optional<Position> findForUpdate(UUID playerId, String ticker) {
         return dsl.selectFrom(POSITIONS)
                 .where(POSITIONS.PLAYER_ID.eq(playerId).and(POSITIONS.TICKER.eq(ticker)))
                 .forUpdate()
-                .fetchOptional(r -> new Position(
-                        r.getPlayerId(), r.getTicker(), r.getQuantity(), r.getReservedQuantity(), r.getAvgPriceMinor()
-                ));
+                .fetchOptional(this::map);
     }
 
     public void upsert(Position position) {
@@ -54,8 +50,24 @@ public class PositionRepository {
         return dsl.selectFrom(POSITIONS)
                 .where(POSITIONS.PLAYER_ID.eq(playerId))
                 .orderBy(POSITIONS.TICKER.asc())
-                .fetch(r -> new Position(
-                        r.getPlayerId(), r.getTicker(), r.getQuantity(), r.getReservedQuantity(), r.getAvgPriceMinor()
-                ));
+                .fetch(this::map);
+    }
+
+    public List<Position> findByTickerForUpdate(String ticker) {
+        return dsl.selectFrom(POSITIONS)
+                .where(POSITIONS.TICKER.eq(ticker))
+                .orderBy(POSITIONS.PLAYER_ID.asc())
+                .forUpdate()
+                .fetch(this::map);
+    }
+
+    private Position map(org.jooq.Record r) {
+        return new Position(
+                r.get(POSITIONS.PLAYER_ID),
+                r.get(POSITIONS.TICKER),
+                r.get(POSITIONS.QUANTITY),
+                r.get(POSITIONS.RESERVED_QUANTITY),
+                r.get(POSITIONS.AVG_PRICE_MINOR)
+        );
     }
 }

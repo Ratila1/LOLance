@@ -33,9 +33,9 @@ public class PlayerRepository {
                 .execute();
     }
 
-    public Optional<Player> findById(UUID id) {
+    public Optional<Player> findById(UUID playerId) {
         return dsl.selectFrom(PLAYERS)
-                .where(PLAYERS.ID.eq(id))
+                .where(PLAYERS.ID.eq(playerId))
                 .fetchOptional(r -> new Player(
                         r.getId(),
                         r.getDisplayName(),
@@ -46,5 +46,30 @@ public class PlayerRepository {
                         r.getCreatedAt().toInstant(),
                         r.getUpdatedAt().toInstant()
                 ));
+    }
+
+    public Optional<Player> findFirstByKind(PlayerKind kind) {
+        return dsl.selectFrom(PLAYERS)
+                .where(PLAYERS.KIND.eq(kind.name()))
+                .orderBy(PLAYERS.CREATED_AT.asc())
+                .limit(1)
+                .fetchOptional(r -> new Player(
+                        r.getId(),
+                        r.getDisplayName(),
+                        PlayerKind.valueOf(r.getKind()),
+                        PlayerStatus.valueOf(r.getStatus()),
+                        r.getAvatarUrl(),
+                        r.getBio(),
+                        r.getCreatedAt().toInstant(),
+                        r.getUpdatedAt().toInstant()
+                ));
+    }
+
+    public void updateStatus(UUID playerId, PlayerStatus status) {
+        dsl.update(PLAYERS)
+                .set(PLAYERS.STATUS, status.name())
+                .set(PLAYERS.UPDATED_AT, Instant.now().atOffset(java.time.ZoneOffset.UTC))
+                .where(PLAYERS.ID.eq(playerId))
+                .execute();
     }
 }
