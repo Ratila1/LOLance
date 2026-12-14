@@ -1,0 +1,210 @@
+scalar Long
+
+enum OrderSide {
+    BUY
+    SELL
+}
+
+enum OrderType {
+    MARKET
+    LIMIT
+}
+
+enum OrderStatus {
+    OPEN
+    PARTIALLY_FILLED
+    FILLED
+    CANCELLED
+    REJECTED
+}
+
+enum OrderFilterStatus {
+    OPEN
+    FILLED
+    CANCELLED
+    ALL
+}
+
+enum InstrumentStatus {
+    TRADING
+    DELISTED
+}
+
+enum TradeKind {
+    NORMAL
+    DELISTING_SETTLEMENT
+}
+
+enum PlayerKind {
+    HUMAN
+    BOT
+    MARKET_MAKER
+    SYSTEM
+}
+
+type PlayerSummary {
+    playerId: ID!
+    email: String
+    displayName: String!
+    emailVerified: Boolean!
+}
+
+type PlayerMe {
+    playerId: ID!
+    displayName: String!
+    kind: PlayerKind!
+    email: String
+}
+
+type RegisterPayload {
+    message: String!
+    player: PlayerSummary!
+}
+
+type AuthPayload {
+    accessToken: String!
+    tokenType: String!
+    expiresInSeconds: Long!
+    player: PlayerSummary!
+}
+
+type ApiKeyPayload {
+    playerId: ID!
+    apiKey: String!
+}
+
+type Instrument {
+    ticker: String!
+    memeId: ID!
+    status: InstrumentStatus!
+    lastPriceMinor: Long!
+    totalShares: Long!
+    listedAt: String!
+}
+
+type Quote {
+    ticker: String!
+    lastPriceMinor: Long
+}
+
+type BookLevel {
+    priceMinor: Long!
+    quantity: Long!
+}
+
+type OrderBook {
+    ticker: String!
+    lastPriceMinor: Long
+    bids: [BookLevel!]!
+    asks: [BookLevel!]!
+    asOf: String!
+}
+
+type Trade {
+    tradeId: ID!
+    ticker: String!
+    sequence: Long!
+    priceMinor: Long!
+    quantity: Long!
+    buyerId: ID!
+    sellerId: ID!
+    kind: TradeKind!
+    executedAt: String!
+}
+
+type Order {
+    orderId: ID!
+    ticker: String!
+    side: OrderSide!
+    type: OrderType!
+    quantity: Long!
+    priceMinor: Long
+    filledQuantity: Long!
+    avgFillPriceMinor: Long
+    status: OrderStatus!
+    createdAt: String!
+    updatedAt: String!
+}
+
+type Position {
+    ticker: String!
+    quantity: Long!
+    reservedQuantity: Long!
+    avgPriceMinor: Long!
+}
+
+type Portfolio {
+    playerId: ID!
+    displayName: String!
+    balanceMinor: Long!
+    reservedMinor: Long!
+    positions: [Position!]!
+}
+
+type PortfolioReconcileEntry {
+    playerId: ID!
+    displayName: String!
+    kind: String!
+    balanceMinor: Long!
+    reservedMinor: Long!
+}
+
+input RegisterInput {
+    email: String!
+    password: String!
+    displayName: String!
+}
+
+input LoginInput {
+    email: String!
+    password: String!
+}
+
+input PlaceOrderInput {
+    ticker: String!
+    side: OrderSide!
+    type: OrderType!
+    quantity: Long!
+    priceMinor: Long
+    idempotencyKey: String
+}
+
+input CreatePlayerInput {
+    displayName: String!
+    kind: PlayerKind!
+}
+
+input CreateInstrumentInput {
+    ticker: String!
+    memeId: ID!
+    initialPriceMinor: Long!
+    totalShares: Long!
+    marketMakerPlayerId: ID!
+}
+
+type Query {
+    instruments: [Instrument!]!
+    instrument(ticker: String!): Instrument
+    quotes: [Quote!]!
+    orderBook(ticker: String!, depth: Int = 10): OrderBook!
+    trades(ticker: String, mine: Boolean = false, page: Int = 0, size: Int = 20): [Trade!]!
+    myOrders(status: OrderFilterStatus, ticker: String, page: Int = 0, size: Int = 20): [Order!]!
+    order(orderId: ID!): Order
+    portfolio: Portfolio!
+    me: PlayerMe!
+    reconcilePortfolios: [PortfolioReconcileEntry!]!
+}
+
+type Mutation {
+    register(input: RegisterInput!): RegisterPayload!
+    login(input: LoginInput!): AuthPayload!
+    confirmEmail(token: String!): AuthPayload!
+    confirmEmailByLink(token: String!): AuthPayload!
+    resendVerification(email: String!): Boolean!
+    rotateMyApiKey: ApiKeyPayload!
+    placeOrder(input: PlaceOrderInput!): Order!
+    cancelOrder(orderId: ID!): Order!
+    createPlayer(input: CreatePlayerInput!): ApiKeyPayload!
+    rotatePlayerApiKey(playerId: ID!): ApiKeyPayload!
+    registerInstrument(input: CreateInstrumentInput!): Instrument!
+}
