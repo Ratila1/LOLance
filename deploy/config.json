@@ -1,0 +1,35 @@
+{
+  "name": "${env:DEBEZIUM_CONNECTOR_NAME}",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "tasks.max": "${env:DEBEZIUM_TASKS_MAX}",
+
+    "config.providers": "env",
+    "config.providers.env.class": "org.apache.kafka.common.config.provider.EnvVarConfigProvider",
+
+    "database.hostname": "${env:POSTGRES_HOST}",
+    "database.port": "${env:POSTGRES_PORT}",
+    "database.user": "${env:POSTGRES_USER}",
+    "database.password": "${env:POSTGRES_PASSWORD}",
+    "database.dbname": "${env:POSTGRES_DB}",
+    "topic.prefix": "${env:DEBEZIUM_TOPIC_PREFIX}",
+
+    "schema.include.list": "${env:DEBEZIUM_SCHEMA_INCLUDE}",
+    "table.include.list": "${env:DEBEZIUM_TABLE_INCLUDE}",
+    "plugin.name": "pgoutput",
+    "slot.name": "${env:DEBEZIUM_SLOT_NAME}",
+    "publication.name": "${env:DEBEZIUM_PUBLICATION_NAME}",
+    "publication.autocreate.mode": "filtered",
+    "tombstones.on.delete": "false",
+
+    "transforms": "outbox",
+    "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
+    "transforms.outbox.table.field.event.id": "${env:OUTBOX_FIELD_ID}",
+    "transforms.outbox.table.field.event.key": "${env:OUTBOX_FIELD_KEY}",
+    "transforms.outbox.table.field.event.type": "${env:OUTBOX_FIELD_TYPE}",
+    "transforms.outbox.table.field.event.payload": "${env:OUTBOX_FIELD_PAYLOAD}",
+    "transforms.outbox.route.by.field": "${env:OUTBOX_ROUTE_BY_FIELD}",
+    "transforms.outbox.route.topic.replacement": "${routedByValue}",
+    "transforms.outbox.table.fields.additional.placement": "${env:OUTBOX_ADDITIONAL_PLACEMENT}"
+  }
+}
