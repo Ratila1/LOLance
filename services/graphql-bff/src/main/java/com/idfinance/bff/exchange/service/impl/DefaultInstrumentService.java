@@ -1,5 +1,6 @@
 package com.idfinance.bff.exchange.service.impl;
 
+import com.idfinance.bff.core.validator.ExchangeRequestValidator;
 import com.idfinance.bff.exchange.client.ExchangeClient;
 import com.idfinance.bff.exchange.dto.instrument.InstrumentDto;
 import com.idfinance.bff.exchange.service.InstrumentService;
@@ -13,6 +14,7 @@ import java.util.List;
 public class DefaultInstrumentService implements InstrumentService {
 
     private final ExchangeClient exchangeClient;
+    private final ExchangeRequestValidator validator;
 
     @Override
     public List<InstrumentDto> getInstruments() {
@@ -21,6 +23,7 @@ public class DefaultInstrumentService implements InstrumentService {
 
     @Override
     public InstrumentDto getInstrument(String ticker) {
+        validator.validateTicker(ticker);
         return exchangeClient.getInstrument(ticker);
     }
 }

@@ -1,12 +1,15 @@
 package com.idfinance.bff.exchange.client;
 
 import com.idfinance.bff.exchange.dto.auth.*;
+import com.idfinance.bff.exchange.dto.instrument.CreateInstrumentRequest;
 import com.idfinance.bff.exchange.dto.instrument.InstrumentDto;
 import com.idfinance.bff.exchange.dto.order.OrderBookDto;
 import com.idfinance.bff.exchange.dto.order.OrderDto;
 import com.idfinance.bff.exchange.dto.order.PlaceOrderRequest;
+import com.idfinance.bff.exchange.dto.player.CreatePlayerRequest;
 import com.idfinance.bff.exchange.dto.player.PlayerMeDto;
 import com.idfinance.bff.exchange.dto.portfolio.PortfolioDto;
+import com.idfinance.bff.exchange.dto.portfolio.PortfolioReconcileEntryDto;
 import com.idfinance.bff.exchange.dto.quote.QuoteDto;
 import com.idfinance.bff.exchange.dto.trade.TradeDto;
 import org.springframework.http.ResponseEntity;

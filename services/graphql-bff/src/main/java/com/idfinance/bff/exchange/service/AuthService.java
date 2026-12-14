@@ -1,5 +1,7 @@
 package com.idfinance.bff.exchange.service;
 
+import com.idfinance.bff.exchange.dto.auth.ApiKeyResponse;
+import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.exchange.dto.auth.AuthResponse;
 import com.idfinance.bff.exchange.dto.auth.RegisterResponse;
 
@@ -13,4 +15,6 @@ public interface AuthService {
     AuthResponse confirmEmailByLink(String token);
 
     boolean resendVerification(String email);
+
+    ApiKeyResponse rotateMyApiKey(AuthContext auth);
 }

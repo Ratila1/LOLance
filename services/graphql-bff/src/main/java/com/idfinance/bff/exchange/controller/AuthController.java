@@ -2,7 +2,6 @@ package com.idfinance.bff.exchange.controller;
 
 import com.idfinance.bff.exchange.dto.auth.*;
 import com.idfinance.bff.exchange.service.AuthService;
-import com.idfinance.bff.exchange.service.ExchangeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.ContextValue;
@@ -16,7 +15,6 @@ import static com.idfinance.bff.core.util.AuthUtil.safeAuth;
 public class AuthController {
 
     private final AuthService authService;
-    private final ExchangeService exchangeService;
 
     @MutationMapping
     public AuthResponse login(@Argument LoginInput input) {
@@ -44,7 +42,7 @@ public class AuthController {
     }
 
     @MutationMapping
-    public ApiKeyPayloadOrResponse rotateMyApiKey(
+    public ApiKeyResponse rotateMyApiKey(
             @ContextValue(name = "authContext", required = false) AuthContext auth
     ) {
         return authService.rotateMyApiKey(safeAuth(auth));
