@@ -1,8 +1,10 @@
 package io.lolance.notification.dispatch;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -17,13 +19,15 @@ public class TelegramApiClientImpl implements TelegramApiClient {
 
     public TelegramApiClientImpl(String botToken, Duration connectTimeout, Duration readTimeout) {
         this.botToken = botToken;
+        
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(connectTimeout);
+        factory.setReadTimeout(readTimeout);
+        
         this.restClient = RestClient.builder()
                 .baseUrl("https://api.telegram.org/bot" + botToken)
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .requestFactory(requestFactory -> {
-                    requestFactory.setConnectTimeout(connectTimeout);
-                    requestFactory.setReadTimeout(readTimeout);
-                })
+                .requestFactory(factory)
                 .build();
     }
 
@@ -42,7 +46,7 @@ public class TelegramApiClientImpl implements TelegramApiClient {
                     .retrieve()
                     .toEntity(String.class);
 
-            var parsed = objectMapper.readValue(response.getBody(), Map.class);
+            var parsed = objectMapper.readValue(response.getBody(), new TypeReference<Map<String, Object>>() {});
             return new TelegramResponse(response.getStatusCode().value(), response.getBody(), parsed);
 
         } catch (RestClientException e) {
@@ -65,7 +69,7 @@ public class TelegramApiClientImpl implements TelegramApiClient {
                     .retrieve()
                     .toEntity(String.class);
 
-            var parsed = objectMapper.readValue(response.getBody(), Map.class);
+            var parsed = objectMapper.readValue(response.getBody(), new TypeReference<Map<String, Object>>() {});
             return new TelegramResponse(response.getStatusCode().value(), response.getBody(), parsed);
 
         } catch (RestClientException e) {

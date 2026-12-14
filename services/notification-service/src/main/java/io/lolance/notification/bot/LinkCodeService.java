@@ -5,7 +5,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.Optional;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Random;
 import java.util.UUID;
 
@@ -22,8 +23,12 @@ public class LinkCodeService {
         this.dsl = dsl;
     }
 
+    private OffsetDateTime toOffsetDateTime(Instant instant) {
+        return instant.atOffset(ZoneOffset.UTC);
+    }
+
     @Transactional
-    public LinkCodeResult issue(UUID playerId) {
+    public LinkCodeResult.Success issue(UUID playerId) {
         // Delete old codes for this player
         dsl.deleteFrom(LINK_CODES)
                 .where(LINK_CODES.PLAYER_ID.eq(playerId))
@@ -34,10 +39,10 @@ public class LinkCodeService {
 
         dsl.insertInto(LINK_CODES)
                 .columns(LINK_CODES.CODE, LINK_CODES.PLAYER_ID, LINK_CODES.EXPIRES_AT)
-                .values(code, playerId, expiresAt)
+                .values(code, playerId, toOffsetDateTime(expiresAt))
                 .execute();
 
-        return new LinkCodeResult(code, expiresAt);
+        return new LinkCodeResult.Success(code, expiresAt);
     }
 
     @Transactional
@@ -50,7 +55,8 @@ public class LinkCodeService {
             return RedeemResult.Invalid.INSTANCE;
         }
 
-        if (linkCode.get(LINK_CODES.EXPIRES_AT).isBefore(Instant.now())) {
+        OffsetDateTime expiresAt = linkCode.get(LINK_CODES.EXPIRES_AT);
+        if (expiresAt.toInstant().isBefore(Instant.now())) {
             dsl.deleteFrom(LINK_CODES).where(LINK_CODES.CODE.eq(code)).execute();
             return RedeemResult.Invalid.INSTANCE;
         }
@@ -73,13 +79,14 @@ public class LinkCodeService {
         dsl.deleteFrom(LINK_CODES).where(LINK_CODES.CODE.eq(code)).execute();
 
         // Upsert telegram_links
+        OffsetDateTime now = toOffsetDateTime(Instant.now());
         dsl.insertInto(TELEGRAM_LINKS)
                 .columns(TELEGRAM_LINKS.PLAYER_ID, TELEGRAM_LINKS.CHAT_ID, TELEGRAM_LINKS.CREATED_AT, TELEGRAM_LINKS.UPDATED_AT)
-                .values(playerId, chatId, Instant.now(), Instant.now())
+                .values(playerId, chatId, now, now)
                 .onConflict(TELEGRAM_LINKS.PLAYER_ID)
                 .doUpdate()
                 .set(TELEGRAM_LINKS.CHAT_ID, chatId)
-                .set(TELEGRAM_LINKS.UPDATED_AT, Instant.now())
+                .set(TELEGRAM_LINKS.UPDATED_AT, now)
                 .execute();
 
         return RedeemResult.Linked.INSTANCE;

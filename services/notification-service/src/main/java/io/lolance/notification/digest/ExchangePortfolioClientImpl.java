@@ -1,6 +1,7 @@
 package io.lolance.notification.digest;
 
 import io.lolance.notification.config.NotificationProperties;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
@@ -15,13 +16,15 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
 
     public ExchangePortfolioClientImpl(NotificationProperties props) {
         this.internalToken = props.bus().exchange(); // Reusing exchange URL from config
+        
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(1));
+        factory.setReadTimeout(Duration.ofSeconds(2));
+        
         this.restClient = RestClient.builder()
                 .baseUrl(props.bus().exchange()) // This should be EXCHANGE_URL
                 .defaultHeader("X-Internal-Token", internalToken)
-                .requestFactory(factory -> {
-                    factory.setConnectTimeout(Duration.ofSeconds(1));
-                    factory.setReadTimeout(Duration.ofSeconds(2));
-                })
+                .requestFactory(factory)
                 .build();
     }
 

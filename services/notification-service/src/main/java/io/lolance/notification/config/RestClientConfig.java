@@ -13,7 +13,7 @@ public class RestClientConfig {
 
     @Bean
     public RestClientCustomizer restClientCustomizer() {
-        return RestClient.builder()
+        return builder -> builder
                 .requestFactory(requestFactory -> {
                     // Custom request factory if needed
                 });

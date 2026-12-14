@@ -1,6 +1,7 @@
 package io.lolance.notification.digest;
 
 import io.lolance.notification.config.NotificationProperties;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
@@ -13,12 +14,13 @@ public class MarketDataTopMoversClientImpl implements MarketDataTopMoversClient 
     private final RestClient restClient;
 
     public MarketDataTopMoversClientImpl(NotificationProperties props) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(1));
+        factory.setReadTimeout(Duration.ofSeconds(2));
+        
         this.restClient = RestClient.builder()
                 .baseUrl(props.bus().exchange()) // Should be MARKET_DATA_URL
-                .requestFactory(factory -> {
-                    factory.setConnectTimeout(Duration.ofSeconds(1));
-                    factory.setReadTimeout(Duration.ofSeconds(2));
-                })
+                .requestFactory(factory)
                 .build();
     }
 

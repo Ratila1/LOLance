@@ -9,8 +9,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.TimeUnit;
 
 @Configuration
 public class RateLimiterConfig {
@@ -23,24 +23,21 @@ public class RateLimiterConfig {
     public static class ChatRateLimiterImpl implements ChatRateLimiter {
 
         private final NotificationProperties.RateLimit config;
-        private final ConcurrentMap<Long, Bucket> chatBuckets;
+        private final ConcurrentMap<Long, Bucket> chatBuckets = new ConcurrentHashMap<>();
         private final Bucket globalBucket;
-        private final io.micrometer.core.instrument.MeterRegistry meterRegistry;
+        private io.micrometer.core.instrument.MeterRegistry meterRegistry;
 
         public ChatRateLimiterImpl(NotificationProperties.RateLimit config) {
             this.config = config;
-            this.chatBuckets = new java.util.concurrent.ConcurrentHashMap<>();
             this.globalBucket = Bucket4j.builder()
-                    .addLimit(Bandwidth.classic(config.globalPerSecond(), Refill.greedy(config.globalPerSecond(), Duration.ofSeconds(1))))
+                    .addLimit(Bandwidth.simple(config.globalPerSecond(), Duration.ofSeconds(1)))
                     .build();
-            this.meterRegistry = null; // Will be injected via setter if needed
         }
 
         public void setMeterRegistry(io.micrometer.core.instrument.MeterRegistry meterRegistry) {
             this.meterRegistry = meterRegistry;
         }
 
-        @Override
         public void acquire(long chatId) {
             if (!config.enabled()) {
                 return;
@@ -50,15 +47,14 @@ public class RateLimiterConfig {
             globalBucket.asBlocking().consume(1);
 
             // Per-chat bucket
-            Bucket chatBucket = chatBuckets.computeIfAbsent(chatId, id -> {
-                var bucket = Bucket4j.builder()
-                        .addLimit(Bandwidth.classic(config.perChatPerSecond(), Refill.greedy(config.perChatPerSecond(), Duration.ofSeconds(1))))
-                        .build();
-                return bucket;
-            });
+            Bucket chatBucket = chatBuckets.computeIfAbsent(chatId, id -> 
+                Bucket4j.builder()
+                        .addLimit(Bandwidth.simple(config.perChatPerSecond(), Duration.ofSeconds(1)))
+                        .build()
+            );
 
-            long waitMs = chatBucket.asBlocking().consume(1);
-            if (waitMs > 0 && meterRegistry != null) {
+            chatBucket.asBlocking().consume(1);
+            if (meterRegistry != null) {
                 meterRegistry.counter("notification_rate_limited_total").increment();
             }
         }
