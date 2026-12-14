@@ -20,6 +20,25 @@ services:
       timeout: 5s
       retries: 10
 
+  meme-starter-db:
+    image: postgres:17-alpine
+    container_name: meme-starter-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${STARTER_DB_NAME:-meme_starter}
+      POSTGRES_USER: ${STARTER_DB_USER:-starter}
+      POSTGRES_PASSWORD: ${STARTER_DB_PASSWORD:-starter}
+    ports:
+      - "${STARTER_DB_PORT:-5433}:5432"
+    volumes:
+      - ../services/meme-starter/init:/docker-entrypoint-initdb.d:ro
+      - meme_starter_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${STARTER_DB_USER:-starter} -d ${STARTER_DB_NAME:-meme_starter}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   kafka:
     image: apache/kafka:latest
     container_name: kafka-kraft
@@ -137,5 +156,6 @@ services:
 
 volumes:
   lolance_pg_data:
+  meme_starter_pg_data:
   kafka_data:
   debezium_data:
