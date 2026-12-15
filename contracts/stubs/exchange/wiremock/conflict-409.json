@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "DELETE",
+    "urlPattern": "/api/orders/[^/]+"
+  },
+  "response": {
+    "status": 409,
+    "contentType": "application/problem+json",
+    "body": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "detail": "Order cannot be cancelled in status REJECTED",
+      "code": "ORDER_NOT_CANCELLABLE"
+    }
+  }
+}

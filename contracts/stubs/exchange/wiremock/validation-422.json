@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/orders",
+    "body": {
+      "ticker": "STONKS",
+      "side": "BUY",
+      "type": "LIMIT"
+    }
+  },
+  "response": {
+    "status": 422,
+    "contentType": "application/problem+json",
+    "body": {
+      "type": "about:blank",
+      "title": "Unprocessable Entity",
+      "status": 422,
+      "detail": "Order quantity is required",
+      "code": "VALIDATION"
+    }
+  }
+}

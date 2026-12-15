@@ -1,0 +1,4461 @@
+[
+  {
+    "index": 1,
+    "ticker": "PIN-001",
+    "file": "001.webp",
+    "phash": "813ef4c88b1675d6",
+    "content_type": "image/webp",
+    "file_size_bytes": 11474,
+    "title": "Ярость из-за крошек в постели",
+    "description": "Оборотень рвёт на себе майку от неистового бешенства из-за крошек в кровати. Знакомая житейская боль доведена до абсурда.",
+    "tags": [
+      "life",
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 2,
+    "ticker": "PIN-002",
+    "file": "002.webp",
+    "phash": "a429f60e79261ed9",
+    "content_type": "image/webp",
+    "file_size_bytes": 12120,
+    "title": "Оценка интеллекта в Роблоксе",
+    "description": "Персонаж в розовой студии судей нажимает на кнопку и выносит жёсткий вердикт о чьих-то умственных способностях. Ироничная реакция из игры.",
+    "tags": [
+      "gaming",
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 3,
+    "ticker": "PIN-003",
+    "file": "003.webp",
+    "phash": "8ea19fe56a15859a",
+    "content_type": "image/webp",
+    "file_size_bytes": 19406,
+    "title": "Классика от старших братьев",
+    "description": "Базз Лайтер с энтузиазмом рассказывает растерянному Вуди выдуманную историю его происхождения. Классическая детская шутка старших братьев и сестёр над младшими.",
+    "tags": [
+      "life",
+      "classic",
+      "relationships"
+    ]
+  },
+  {
+    "index": 4,
+    "ticker": "PIN-004",
+    "file": "004.webp",
+    "phash": "a9a5da3d4b20ccce",
+    "content_type": "image/webp",
+    "file_size_bytes": 47258,
+    "title": "Пёс просит так не делать",
+    "description": "Грустная собака в наушниках просит больше так не поступать хотя бы какое-то время. Мягкая и ироничная картинка-реакция на сомнительные поступки.",
+    "tags": [
+      "animals",
+      "reaction"
+    ]
+  },
+  {
+    "index": 5,
+    "ticker": "PIN-005",
+    "file": "005.webp",
+    "phash": "82744ab6f35b5e05",
+    "content_type": "image/webp",
+    "file_size_bytes": 32702,
+    "title": "Абсолютный шок и неверие",
+    "description": "Парень схватился за голову с широко раскрытыми глазами и ртом от полного потрясения. Универсальный мем-реакция на внезапные или дикие новости.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 6,
+    "ticker": "PIN-006",
+    "file": "006.webp",
+    "phash": "d1fdc1dae5591860",
+    "content_type": "image/webp",
+    "file_size_bytes": 23600,
+    "title": "Инопланетный кот Муся в лесу",
+    "description": "Зелёный кот с антеннами выглядывает из воды и отзывается странным инопланетным звуком. Абсурдный мем с котом-пришельцем.",
+    "tags": [
+      "cats",
+      "absurd"
+    ]
+  },
+  {
+    "index": 7,
+    "ticker": "PIN-007",
+    "file": "007.webp",
+    "phash": "ccf7104b0fc76698",
+    "content_type": "image/webp",
+    "file_size_bytes": 104190,
+    "title": "Динозавр на унитазе перед извержением",
+    "description": "Тираннозавр со спущенными штанами спокойно сидит на унитазе на фоне извергающегося вулкана. Абсурдная сцена полного безразличия к катастрофе.",
+    "tags": [
+      "animals",
+      "absurd"
+    ]
+  },
+  {
+    "index": 8,
+    "ticker": "PIN-008",
+    "file": "008.webp",
+    "phash": "d251adc4d2ab6978",
+    "content_type": "image/webp",
+    "file_size_bytes": 37284,
+    "title": "Воробей призывает всё забыть",
+    "description": "Пушистый воробей философски советует не переживать о прошлом и просто забить. Универсальная реакция на неловкие ситуации и ошибки.",
+    "tags": [
+      "animals",
+      "reaction",
+      "life"
+    ]
+  },
+  {
+    "index": 9,
+    "ticker": "PIN-009",
+    "file": "009.webp",
+    "phash": "e626877c798d4649",
+    "content_type": "image/webp",
+    "file_size_bytes": 34240,
+    "title": "Гордый орёл признаёт себя глупышом",
+    "description": "Грозный орёл с когтями пафосно заявляет, что он глупыш и не стыдится этого. Контраст между эпичной картинкой и самоироничной подписью.",
+    "tags": [
+      "animals",
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 10,
+    "ticker": "PIN-010",
+    "file": "010.webp",
+    "phash": "f88f828b3c61726b",
+    "content_type": "image/webp",
+    "file_size_bytes": 20216,
+    "title": "Упавший на ковёр леденец",
+    "description": "Леденец после падения на ковёр моментально собирает всю пыль и волосы, превращаясь в лохматого мужика. Жизненная и абсурдная метафора.",
+    "tags": [
+      "life",
+      "absurd"
+    ]
+  },
+  {
+    "index": 11,
+    "ticker": "PIN-011",
+    "file": "011.webp",
+    "phash": "b0c04b8f5e7ba51a",
+    "content_type": "image/webp",
+    "file_size_bytes": 85392,
+    "title": "Тойота попробовала кислый лимон",
+    "description": "Машина в первом кадре лижет лимон, а во втором её покорёженный от аварии капот изображает гримасу от кислоты. Чёрный юмор и визуальный каламбур.",
+    "tags": [
+      "absurd",
+      "dark"
+    ]
+  },
+  {
+    "index": 12,
+    "ticker": "PIN-012",
+    "file": "012.webp",
+    "phash": "d2161c60eaafbd64",
+    "content_type": "image/webp",
+    "file_size_bytes": 29972,
+    "title": "Потерянная радость в глазах кота",
+    "description": "Кот в ванной с потухшим взглядом задаётся экзистенциальным вопросом об утрате радости жизни. Популярная реакция на усталость и выгорание.",
+    "tags": [
+      "cats",
+      "reaction",
+      "life"
+    ]
+  },
+  {
+    "index": 13,
+    "ticker": "PIN-013",
+    "file": "013.webp",
+    "phash": "d5fe2028b5b14a6d",
+    "content_type": "image/webp",
+    "file_size_bytes": 64682,
+    "title": "Благодарность несмотря на провал",
+    "description": "На фоне вдохновляющего водопада автор благодарит всех за поддержку, отмечая, что провал его совсем не расстроил. Ироничная пародия на мотивационные посты.",
+    "tags": [
+      "life",
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 14,
+    "ticker": "PIN-014",
+    "file": "014.webp",
+    "phash": "ecfc73c380c4e607",
+    "content_type": "image/webp",
+    "file_size_bytes": 28298,
+    "title": "Муся испортила стол",
+    "description": "Чёрный кот эффектно срыгивает прямо на стол под отчаянный возглас хозяина. Жизненная боль всех владельцев домашних животных.",
+    "tags": [
+      "cats",
+      "life"
+    ]
+  },
+  {
+    "index": 15,
+    "ticker": "PIN-015",
+    "file": "015.webp",
+    "phash": "ea96c4c6c25a4b5b",
+    "content_type": "image/webp",
+    "file_size_bytes": 21220,
+    "title": "Удивлённый красный болгарский перец",
+    "description": "Красный перец с человеческими глазами и ртом растерянно смотрит в камеру. Абсурдный мем-реакция для ситуаций, когда нечего сказать.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 16,
+    "ticker": "PIN-016",
+    "file": "016.webp",
+    "phash": "eef06e926a1ad819",
+    "content_type": "image/webp",
+    "file_size_bytes": 40122,
+    "title": "Удивление от пользователей AirPods",
+    "description": "Ироничный пост с изображением беспроводных наушников, высмеивающий снобизм вокруг гаджетов и привычных вещей. Типичный постироничный шаблон.",
+    "tags": [
+      "life",
+      "absurd"
+    ]
+  },
+  {
+    "index": 17,
+    "ticker": "PIN-017",
+    "file": "017.webp",
+    "phash": "e315876a56edc826",
+    "content_type": "image/webp",
+    "file_size_bytes": 37440,
+    "title": "Крик с огромным подбородком",
+    "description": "Искажённое лицо кричащего человека с гигантским квадратным подбородком. Абсурдный визуальный мем для передачи истерики или нелепого спора.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 18,
+    "ticker": "PIN-018",
+    "file": "018.webp",
+    "phash": "a40f25de79ae03a3",
+    "content_type": "image/webp",
+    "file_size_bytes": 64772,
+    "title": "Абсурдная партия в «бильярд»",
+    "description": "На шахматной доске разложены пешки, карты Уно, игральные карты и домино, а всё это названо бильярдом. Юмор строится на полном несоответствии правил и подписи.",
+    "tags": [
+      "gaming",
+      "absurd"
+    ]
+  },
+  {
+    "index": 19,
+    "ticker": "PIN-019",
+    "file": "019.webp",
+    "phash": "d83847576129b667",
+    "content_type": "image/webp",
+    "file_size_bytes": 37008,
+    "title": "Барби с лицом гигачада",
+    "description": "Розовая кукла Барби с гипертрофированными скулами и квадратным подбородком как у гигачада. Пародия на стандарты красоты и абсурдный эдит.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 20,
+    "ticker": "PIN-020",
+    "file": "020.webp",
+    "phash": "81ae51b7d84c2fd1",
+    "content_type": "image/webp",
+    "file_size_bytes": 157772,
+    "title": "Волк откладывает дела на потом",
+    "description": "Полупрозрачный волк в небе над зелёным холмом пафосно провозглашает принцип прокрастинации. Пародия на волчьи цитаты и паблики с мотивацией.",
+    "tags": [
+      "animals",
+      "life",
+      "absurd"
+    ]
+  },
+  {
+    "index": 21,
+    "ticker": "PIN-021",
+    "file": "021.webp",
+    "phash": "e887c278a5da0e73",
+    "content_type": "image/webp",
+    "file_size_bytes": 68382,
+    "title": "Знакомство с мокрой чмышкой",
+    "description": "Маленькая взъерошенная мышь с открытым ртом в руках человека и подписью «чмышка». Шуточная подколка для друзей и переписок.",
+    "tags": [
+      "animals",
+      "reaction"
+    ]
+  },
+  {
+    "index": 22,
+    "ticker": "PIN-022",
+    "file": "022.webp",
+    "phash": "99e6d912058e9e9b",
+    "content_type": "image/webp",
+    "file_size_bytes": 43182,
+    "title": "Пугающий вопрос без знака вопроса",
+    "description": "Собеседник просит ставить вопросительные знаки, чтобы фраза «Ты дома» не звучала как слежка, после чего получает «Ахахаха?». Тревожное лицо Шрека идеально передаёт паранойю.",
+    "tags": [
+      "life",
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 23,
+    "ticker": "PIN-023",
+    "file": "023.webp",
+    "phash": "d55b694d85b216d1",
+    "content_type": "image/webp",
+    "file_size_bytes": 90848,
+    "title": "Милый ёжик-ебантяй на ладони",
+    "description": "Крошечный милый ёжик на ладошке резко контрастирует с грубой подписью крупным шрифтом. Абсурдный и смешной шаблон для дружеских подколов.",
+    "tags": [
+      "animals",
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 24,
+    "ticker": "PIN-024",
+    "file": "024.webp",
+    "phash": "ce9111683fbdec12",
+    "content_type": "image/webp",
+    "file_size_bytes": 11832,
+    "title": "Кот на фоне мощного взрыва",
+    "description": "Невозмутимый полосатый кот смотрит прямо в камеру на фоне гигантского огненного взрыва. Классическая сцена невозмутимости перед катастрофой в кошачьем исполнении.",
+    "tags": [
+      "cats",
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 25,
+    "ticker": "PIN-025",
+    "file": "025.webp",
+    "phash": "b8a0d2da5dcb88cd",
+    "content_type": "image/webp",
+    "file_size_bytes": 16022,
+    "title": "Странное селфи с дедом",
+    "description": "Широкоугольный крупный план улыбающегося пожилого мужчины в упор к камере. Классическая картинка-реакция для неловких сообщений и внезапных звонков.",
+    "tags": [
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 26,
+    "ticker": "PIN-026",
+    "file": "026.webp",
+    "phash": "b919c32496e6d993",
+    "content_type": "image/webp",
+    "file_size_bytes": 37214,
+    "title": "Миньон на стиле Диор Армани",
+    "description": "Причёсанный миньон в смокинге и с пистолетом под подписью «диор армани». Постироничный мем про напускной пафос и люксовые бренды.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 27,
+    "ticker": "PIN-027",
+    "file": "027.webp",
+    "phash": "cdabb06c934e6c29",
+    "content_type": "image/webp",
+    "file_size_bytes": 18712,
+    "title": "Задумчивый кот у окна",
+    "description": "Кот стоит на задних лапах и смотрит в окно как философ, но пафос рушит нелепая подпись «громко пержу, тихо слышу». Абсурдный контрастный мем с котом.",
+    "tags": [
+      "cats",
+      "absurd"
+    ]
+  },
+  {
+    "index": 28,
+    "ticker": "PIN-028",
+    "file": "028.webp",
+    "phash": "8de462da78a9b349",
+    "content_type": "image/webp",
+    "file_size_bytes": 69094,
+    "title": "Ответ всем хейтерам",
+    "description": "Мадс Миккельсен прикладывает палец к губам и смотрит в камеру со словами «все кто в меня не верил — сосите». Пафосная реакция на успех вопреки сомнениям окружающих.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 29,
+    "ticker": "PIN-029",
+    "file": "029.webp",
+    "phash": "ba1cc6c3611c9e9e",
+    "content_type": "image/webp",
+    "file_size_bytes": 11850,
+    "title": "Единоножка вместо единорога",
+    "description": "Сильно сжатая картинка рыжей лошади, у которой оставили только одну ногу, с подписью «единоножка». Абсурдный визуальный каламбур.",
+    "tags": [
+      "animals",
+      "absurd"
+    ]
+  },
+  {
+    "index": 30,
+    "ticker": "PIN-030",
+    "file": "030.webp",
+    "phash": "f82e45f12576a287",
+    "content_type": "image/webp",
+    "file_size_bytes": 26068,
+    "title": "Илон Маск и мессенджер МАХ",
+    "description": "Илон Маск с иконками мессенджера MAX вместо глаз и подписью «ИЛОН МАХ». Каламбур на имени миллиардера и обсуждаемых IT-новинках.",
+    "tags": [
+      "it",
+      "absurd"
+    ]
+  },
+  {
+    "index": 31,
+    "ticker": "PIN-031",
+    "file": "031.webp",
+    "phash": "e43953364f8d25cc",
+    "content_type": "image/webp",
+    "file_size_bytes": 38448,
+    "title": "Дерзкий лев спрашивает «И чо?»",
+    "description": "Лев с прифотошопленными человеческими руками на боках невозмутимо спрашивает «И чо?». Универсальная картинка-реакция на претензии и занудные замечания.",
+    "tags": [
+      "animals",
+      "reaction"
+    ]
+  },
+  {
+    "index": 32,
+    "ticker": "PIN-032",
+    "file": "032.webp",
+    "phash": "fbe851843aa75b22",
+    "content_type": "image/webp",
+    "file_size_bytes": 23278,
+    "title": "Гена и Тимоха из Барбоскиных",
+    "description": "Кадр с героями мультфильма «Барбоскины» и бессмысленной милой подписью «Ы. ИК. ❤️». Локальный постироничный мем для дружеских переписок.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 33,
+    "ticker": "PIN-033",
+    "file": "033.webp",
+    "phash": "ca682d74393d3636",
+    "content_type": "image/webp",
+    "file_size_bytes": 48350,
+    "title": "Чёрно-белый пристальный взгляд",
+    "description": "Чёрно-белое селфи человека крупным планом с лёгкой улыбкой и задумчивым взглядом. Используется как реакция для неловкой паузы или странного намёка.",
+    "tags": [
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 34,
+    "ticker": "PIN-034",
+    "file": "034.webp",
+    "phash": "c2db84bfb409253b",
+    "content_type": "image/webp",
+    "file_size_bytes": 103592,
+    "title": "Медитирующий волк копит свагу",
+    "description": "Волк сидит в позе лотоса на берегу горного озера с призывом «чил аут ребятки, копим свагу». Пародия на пацанские цитаты и совет не суетиться.",
+    "tags": [
+      "animals",
+      "absurd"
+    ]
+  },
+  {
+    "index": 35,
+    "ticker": "PIN-035",
+    "file": "035.webp",
+    "phash": "9c5483201cbc777f",
+    "content_type": "image/webp",
+    "file_size_bytes": 41852,
+    "title": "Два верных союзника по жизни",
+    "description": "Нарисованный персонаж на зимней улице признаётся, что его главные союзники — «спизженные мемы и придуманные умные мысли». Ироничный мем про интернет-культуру.",
+    "tags": [
+      "life",
+      "classic"
+    ]
+  },
+  {
+    "index": 36,
+    "ticker": "PIN-036",
+    "file": "036.webp",
+    "phash": "adc699929e616e31",
+    "content_type": "image/webp",
+    "file_size_bytes": 79008,
+    "title": "Жан-Жак Руссо в школьной форме",
+    "description": "В учебнике к портрету философа Жан-Жака Руссо дорисовали анимешную школьную форму и чулки. Классическое творчество скучающих учеников на уроках и парах.",
+    "tags": [
+      "study",
+      "absurd"
+    ]
+  },
+  {
+    "index": 37,
+    "ticker": "PIN-037",
+    "file": "037.webp",
+    "phash": "fb78bc46c2e26330",
+    "content_type": "image/webp",
+    "file_size_bytes": 29078,
+    "title": "Турбо ишак на Авито",
+    "description": "Скриншот объявления с ослом, к спине которого привязаны два газовых баллона, под названием «Турбо ишак» за 80 000 рублей. Абсурдный юмор про странный тюнинг и объявления.",
+    "tags": [
+      "animals",
+      "absurd"
+    ]
+  },
+  {
+    "index": 38,
+    "ticker": "PIN-038",
+    "file": "038.webp",
+    "phash": "c7f9f63a2890c1b8",
+    "content_type": "image/webp",
+    "file_size_bytes": 19162,
+    "title": "Мрачный Губка Боб в худи",
+    "description": "Суровый Губка Боб в чёрном худи и кроссовках сидит на кровати в тёмной комнате. Популярный шаблон для ироничных постов про тяжёлую жизнь и мрачный настрой.",
+    "tags": [
+      "reaction",
+      "dark"
+    ]
+  },
+  {
+    "index": 39,
+    "ticker": "PIN-039",
+    "file": "039.webp",
+    "phash": "900f63266f708eee",
+    "content_type": "image/webp",
+    "file_size_bytes": 16562,
+    "title": "Шоколад «Алёнка» 80 лет спустя",
+    "description": "Пожилая бабушка в платке с сигаретой во рту и подписью «шоколад Алёнка 80 лет спустя». Классический чёрный юмор про возраст и культовую обёртку.",
+    "tags": [
+      "classic",
+      "dark"
+    ]
+  },
+  {
+    "index": 40,
+    "ticker": "PIN-040",
+    "file": "040.webp",
+    "phash": "c63f49e594db2294",
+    "content_type": "image/webp",
+    "file_size_bytes": 22644,
+    "title": "Лесная паранойя про древнешумерский язык",
+    "description": "Миньон в ночном лесу осознаёт, что деревья говорят на древнешумерском и обсуждают его стрижку. Сюрреалистичный мем про абсурдную тревожность.",
+    "tags": [
+      "absurd",
+      "life"
+    ]
+  },
+  {
+    "index": 41,
+    "ticker": "PIN-041",
+    "file": "041.webp",
+    "phash": "cd1e7994e12732e1",
+    "content_type": "image/webp",
+    "file_size_bytes": 26136,
+    "title": "Когда не грузит ChatGPT на паре",
+    "description": "Мрачный злой банан в темноте изображает студента, у которого преподаватель спросил фамилию, а ChatGPT не загружается. Жиза про современную учёбу с нейросетями.",
+    "tags": [
+      "study",
+      "it"
+    ]
+  },
+  {
+    "index": 42,
+    "ticker": "PIN-042",
+    "file": "042.webp",
+    "phash": "858f977f123a60e4",
+    "content_type": "image/webp",
+    "file_size_bytes": 16084,
+    "title": "Хочешь выглядеть как Гигачад?",
+    "description": "Гигачад загадочно улыбается в темноте с обещанием, что подписка поможет выглядеть так же. Ироничный байт на подписку для пабликов и каналов.",
+    "tags": [
+      "classic",
+      "reaction"
+    ]
+  },
+  {
+    "index": 43,
+    "ticker": "PIN-043",
+    "file": "043.webp",
+    "phash": "b157c9aa66203e79",
+    "content_type": "image/webp",
+    "file_size_bytes": 45960,
+    "title": "Тяжесть бытия невыносима",
+    "description": "Грустный пухлый щенок смотрит в камеру с подписью «тяжесть бытия невыносима дохуя». Жизненный мем про усталость от дел и экзистенциальную грусть.",
+    "tags": [
+      "animals",
+      "life"
+    ]
+  },
+  {
+    "index": 44,
+    "ticker": "PIN-044",
+    "file": "044.webp",
+    "phash": "a8139f1b99ed3831",
+    "content_type": "image/webp",
+    "file_size_bytes": 83726,
+    "title": "Артём в абсурдных трусах",
+    "description": "Мускулистый мужчина в трусах с нейросетевым принтом, лазерами из глаз и числом 67 под лаконичной подписью «Артем». Постироничный мем про имена.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 45,
+    "ticker": "PIN-045",
+    "file": "045.webp",
+    "phash": "d67d8b0af4992970",
+    "content_type": "image/webp",
+    "file_size_bytes": 26374,
+    "title": "Озадаченное лицо и «когда бабуля»",
+    "description": "Странное лысое существо косится в сторону под обрезанной подписью «когда бабуля». Абсурдный обрывочный мем, где всё держится на недосказанности и гримасе.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 46,
+    "ticker": "PIN-046",
+    "file": "046.webp",
+    "phash": "e3e06c2693996b9c",
+    "content_type": "image/webp",
+    "file_size_bytes": 29704,
+    "title": "Попугай-побухайчик с пивом",
+    "description": "Белый какаду держит в клюве банку пива рядом с тремя другими банками под подписью «ПОБУХАЙЧИК». Весёлый каламбур про попугая и пятничное настроение.",
+    "tags": [
+      "animals",
+      "life"
+    ]
+  },
+  {
+    "index": 47,
+    "ticker": "PIN-047",
+    "file": "047.webp",
+    "phash": "c63d3c7383636346",
+    "content_type": "image/webp",
+    "file_size_bytes": 84360,
+    "title": "Кот спрашивает «схуяли»",
+    "description": "Зернистое ночное фото кота на чёрном фоне с изящной подписью «схуяли». Идеальная реакция на нелепое требование или неприятный сюрприз.",
+    "tags": [
+      "cats",
+      "reaction"
+    ]
+  },
+  {
+    "index": 48,
+    "ticker": "PIN-048",
+    "file": "048.webp",
+    "phash": "cb6ba4b41687855e",
+    "content_type": "image/webp",
+    "file_size_bytes": 26606,
+    "title": "Тугарин Змей учит соблазнять взглядом",
+    "description": "Скриншот видео «Как возбудить девушку взглядом» с широкой зубастой ухмылкой Тугарина Змея на обложке. Классический ироничный мем про отношения и советы по пикапу.",
+    "tags": [
+      "relationships",
+      "classic"
+    ]
+  },
+  {
+    "index": 49,
+    "ticker": "PIN-049",
+    "file": "049.webp",
+    "phash": "bae395d03b61670a",
+    "content_type": "image/webp",
+    "file_size_bytes": 61316,
+    "title": "Надо общаться",
+    "description": "Суровый кот в шапке-ушанке и с автоматом недвусмысленно намекает, что пришло время поговорить.",
+    "tags": [
+      "cats",
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 50,
+    "ticker": "PIN-050",
+    "file": "050.webp",
+    "phash": "c611f12c875a3b6e",
+    "content_type": "image/webp",
+    "file_size_bytes": 27628,
+    "title": "Что ты несёшь",
+    "description": "Разочарованный поросёнок с ручкой за столом делает фейспалм от чужой ерунды и спрашивает, что собеседник вообще несёт.",
+    "tags": [
+      "animals",
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 51,
+    "ticker": "PIN-051",
+    "file": "051.webp",
+    "phash": "a68be40b196e1f8d",
+    "content_type": "image/webp",
+    "file_size_bytes": 75004,
+    "title": "Инопланетянин Вась",
+    "description": "Тощий пришелец в шортах с баночкой стоит на пешеходном переходе и просто обращается к прохожему: «Вась».",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 52,
+    "ticker": "PIN-052",
+    "file": "052.webp",
+    "phash": "cab51364bb55964c",
+    "content_type": "image/webp",
+    "file_size_bytes": 25530,
+    "title": "Кто я такой",
+    "description": "Двойные стандарты родителей вызывают экзистенциальный кризис: для игрушек ты уже большой, а для пива всё ещё маленький.",
+    "tags": [
+      "life",
+      "classic",
+      "reaction"
+    ]
+  },
+  {
+    "index": 53,
+    "ticker": "PIN-053",
+    "file": "053.webp",
+    "phash": "b99f07d161ce0af0",
+    "content_type": "image/webp",
+    "file_size_bytes": 29886,
+    "title": "Расшифровка слова ИДИОТ",
+    "description": "Шутливая позитивная расшифровка обидного слова как «Идеальный Друг И Отличный Товарищ».",
+    "tags": [
+      "wholesome",
+      "classic"
+    ]
+  },
+  {
+    "index": 54,
+    "ticker": "PIN-054",
+    "file": "054.webp",
+    "phash": "860f39b2c6693397",
+    "content_type": "image/webp",
+    "file_size_bytes": 41452,
+    "title": "Острый китайский латяо",
+    "description": "Кот выходит на околоземную орбиту на реактивной тяге после того, как поел слишком острой китайской закуски.",
+    "tags": [
+      "cats",
+      "absurd",
+      "life"
+    ]
+  },
+  {
+    "index": 55,
+    "ticker": "PIN-055",
+    "file": "055.webp",
+    "phash": "94964ae9b7b6284b",
+    "content_type": "image/webp",
+    "file_size_bytes": 64646,
+    "title": "Очень необычно зайка",
+    "description": "Абсурдный коллаж с Машей из мультфильма, собачьей мордой и позой на корточках на фоне мощного взрыва.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 56,
+    "ticker": "PIN-056",
+    "file": "056.webp",
+    "phash": "cc4eb007f10fc9ce",
+    "content_type": "image/webp",
+    "file_size_bytes": 23408,
+    "title": "Уставший Планктон",
+    "description": "Планктон с реалистичным человеческим лицом выражает предельную усталость, боль или кринж.",
+    "tags": [
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 57,
+    "ticker": "PIN-057",
+    "file": "057.webp",
+    "phash": "eea51cce48b086de",
+    "content_type": "image/webp",
+    "file_size_bytes": 23956,
+    "title": "Карточки со словом",
+    "description": "Улыбающийся мужчина в зелёной футболке гордо показывает сложенные из трёх карточек буквы «ГЕЙ».",
+    "tags": [
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 58,
+    "ticker": "PIN-058",
+    "file": "058.webp",
+    "phash": "8b783778a342ccd3",
+    "content_type": "image/webp",
+    "file_size_bytes": 74578,
+    "title": "Удали жизнь",
+    "description": "Портрет парня на фоне космоса с прямолинейным советом удалить жизнь после очередного провала.",
+    "tags": [
+      "reaction",
+      "dark"
+    ]
+  },
+  {
+    "index": 59,
+    "ticker": "PIN-059",
+    "file": "059.webp",
+    "phash": "ca27fe802e3e19c6",
+    "content_type": "image/webp",
+    "file_size_bytes": 143836,
+    "title": "Музыка младшего брата",
+    "description": "Милый ёжик среди голубых цветов иллюстрирует внезапное умиротворение при прослушивании музыки младшего брата.",
+    "tags": [
+      "animals",
+      "life",
+      "wholesome"
+    ]
+  },
+  {
+    "index": 60,
+    "ticker": "PIN-060",
+    "file": "060.webp",
+    "phash": "a1924f4f1ccc5b93",
+    "content_type": "image/webp",
+    "file_size_bytes": 31556,
+    "title": "Вау как же мне похуй",
+    "description": "Максимально расслабленная поза в офисном кресле передаёт абсолютное безразличие к происходящему вокруг.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 61,
+    "ticker": "PIN-061",
+    "file": "061.webp",
+    "phash": "c1d4364bc933d2ec",
+    "content_type": "image/webp",
+    "file_size_bytes": 27230,
+    "title": "Пчюлень",
+    "description": "Гибрид упитанного тюленя и полосатой пчелы с крылышками, созданный ради забавного каламбура.",
+    "tags": [
+      "animals",
+      "wholesome",
+      "absurd"
+    ]
+  },
+  {
+    "index": 62,
+    "ticker": "PIN-062",
+    "file": "062.webp",
+    "phash": "c0abbfd640ed8f02",
+    "content_type": "image/webp",
+    "file_size_bytes": 28244,
+    "title": "Капнуло из мусорного пакета",
+    "description": "Пальцы ног кричат в ужасе в тот самый момент, когда на них падает капля из дырявого мусорного мешка.",
+    "tags": [
+      "life",
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 63,
+    "ticker": "PIN-063",
+    "file": "063.webp",
+    "phash": "97655a1a65a59a65",
+    "content_type": "image/webp",
+    "file_size_bytes": 3448,
+    "title": "Шрек в отчаянии",
+    "description": "Шрек с закрытыми глазами сжимает виски, когда происходящее окончательно доводит до головной боли.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 64,
+    "ticker": "PIN-064",
+    "file": "064.webp",
+    "phash": "f7801b9b6c361a27",
+    "content_type": "image/webp",
+    "file_size_bytes": 24514,
+    "title": "Идеальное совпадение на фургоне",
+    "description": "Рекламный принт сантехника с унитазом и ногами на двери фургона идеально совпадает с водителем за рулём.",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 65,
+    "ticker": "PIN-065",
+    "file": "065.webp",
+    "phash": "e1e5125e861adaa7",
+    "content_type": "image/webp",
+    "file_size_bytes": 31092,
+    "title": "Погоди, это реально?",
+    "description": "Суровый прищур Дмитрия Нагиева для моментов крайнего недоверия и сомнений в услышанном.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 66,
+    "ticker": "PIN-066",
+    "file": "066.webp",
+    "phash": "b7e2ccc87868f131",
+    "content_type": "image/webp",
+    "file_size_bytes": 58214,
+    "title": "Наболевшая табличка на двери",
+    "description": "Парень улыбается у входа в зоомагазин с отчаянной табличкой сотрудников, уставших объяснять прохожим дорогу.",
+    "tags": [
+      "life",
+      "work"
+    ]
+  },
+  {
+    "index": 67,
+    "ticker": "PIN-067",
+    "file": "067.webp",
+    "phash": "c44ce2a95dd3950f",
+    "content_type": "image/webp",
+    "file_size_bytes": 53090,
+    "title": "Когда я пьян — я Джеки Чан",
+    "description": "Смешарики переосмысляют известную поговорку, противопоставляя спокойный обед пьяным приключениям.",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 68,
+    "ticker": "PIN-068",
+    "file": "068.webp",
+    "phash": "c34b923c96d97896",
+    "content_type": "image/webp",
+    "file_size_bytes": 15856,
+    "title": "Ты заебёшь, братиш",
+    "description": "Уставшее зелёное существо с выражением полной безысходности просит собеседника наконец отстать.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 69,
+    "ticker": "PIN-069",
+    "file": "069.webp",
+    "phash": "c77d7887875a0ca1",
+    "content_type": "image/webp",
+    "file_size_bytes": 35510,
+    "title": "Нюша у мусорки",
+    "description": "Грязное детское кресло в виде Нюши с пустыми пивными бутылками у мусорного бака выглядит так, словно персонаж скатился на дно.",
+    "tags": [
+      "dark",
+      "absurd",
+      "life"
+    ]
+  },
+  {
+    "index": 70,
+    "ticker": "PIN-070",
+    "file": "070.webp",
+    "phash": "ee07d168355639b1",
+    "content_type": "image/webp",
+    "file_size_bytes": 6088,
+    "title": "Истеричный крик на четвереньках",
+    "description": "Мальчик в школьной форме стоит на четвереньках и надрывно кричит, передавая панику или истерику.",
+    "tags": [
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 71,
+    "ticker": "PIN-071",
+    "file": "071.webp",
+    "phash": "85851f3e1f6ae868",
+    "content_type": "image/webp",
+    "file_size_bytes": 59402,
+    "title": "Царь-бимба 1961 года",
+    "description": "Чёрно-белый снимок гигантской свиньи на улице, оформленный в духе демотиватора про «Царь-бомбу».",
+    "tags": [
+      "animals",
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 72,
+    "ticker": "PIN-072",
+    "file": "072.webp",
+    "phash": "db1f26e22b917868",
+    "content_type": "image/webp",
+    "file_size_bytes": 35714,
+    "title": "Мама, где ням-ням",
+    "description": "Крошечный белый хомячок с огромными глазами сидит на ладонях и жалобно выпрашивает еду.",
+    "tags": [
+      "animals",
+      "wholesome"
+    ]
+  },
+  {
+    "index": 73,
+    "ticker": "PIN-073",
+    "file": "073.webp",
+    "phash": "849e3da1361e6da6",
+    "content_type": "image/webp",
+    "file_size_bytes": 10560,
+    "title": "Научный вердикт про твой IQ",
+    "description": "Картинка в стиле научно-популярной заставки с вороном и формулами, которая прямо заявляет собеседнику о его крайне низком интеллекте.",
+    "tags": [
+      "reaction",
+      "animals"
+    ]
+  },
+  {
+    "index": 74,
+    "ticker": "PIN-074",
+    "file": "074.webp",
+    "phash": "c39da936cf514742",
+    "content_type": "image/webp",
+    "file_size_bytes": 21212,
+    "title": "Слишком многого хочешь",
+    "description": "Женщина в тёмных очках невозмутимо курит на скамейке и грубо осаждает собеседника с завышенными требованиями.",
+    "tags": [
+      "reaction",
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 75,
+    "ticker": "PIN-075",
+    "file": "075.webp",
+    "phash": "dd2c33601fdd4e28",
+    "content_type": "image/webp",
+    "file_size_bytes": 281438,
+    "title": "Мои мысли в четыре утра",
+    "description": "Милый ёжик растерянно лежит пузом кверху в цветах, иллюстрируя хаотичные и странные раздумья глубокой ночью.",
+    "tags": [
+      "animals",
+      "life",
+      "absurd"
+    ]
+  },
+  {
+    "index": 76,
+    "ticker": "PIN-076",
+    "file": "076.webp",
+    "phash": "c1af54d42b513bb1",
+    "content_type": "image/webp",
+    "file_size_bytes": 102978,
+    "title": "Двадцать пять подбородков в лифте",
+    "description": "Абсурдный фотошоп с бесконечной горой пронумерованных подбородков у парня с совершенно серьёзным выражением лица.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 77,
+    "ticker": "PIN-077",
+    "file": "077.webp",
+    "phash": "d6d4ada92b02d2d9",
+    "content_type": "image/webp",
+    "file_size_bytes": 25498,
+    "title": "Экзистенциальный вопрос на закате",
+    "description": "Глубокомысленный силуэт на фоне заката вместо высокой философии задаётся простым вопросом о собственных умственных способностях.",
+    "tags": [
+      "life",
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 78,
+    "ticker": "PIN-078",
+    "file": "078.webp",
+    "phash": "e3b8168519db067e",
+    "content_type": "image/webp",
+    "file_size_bytes": 81862,
+    "title": "Целый мандарин во рту",
+    "description": "Парень с закатившимися глазами целиком засунул цитрус в рот, создавая максимально абсурдную и нелепую гримасу.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 79,
+    "ticker": "PIN-079",
+    "file": "079.webp",
+    "phash": "c8a3b6d6564d8f06",
+    "content_type": "image/webp",
+    "file_size_bytes": 7160,
+    "title": "Хор поющих пяток",
+    "description": "Сюрреалистичная картинка с четырьмя ступнями, на которых прифотошоплены кричащие человеческие лица.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 80,
+    "ticker": "PIN-080",
+    "file": "080.webp",
+    "phash": "d36679b424db4698",
+    "content_type": "image/webp",
+    "file_size_bytes": 38842,
+    "title": "Модная курица на стиле",
+    "description": "Курица важно восседает в брендовых кроссовках со стодолларовой купюрой на спине, демонстрируя максимальный уровень богатства и пафоса.",
+    "tags": [
+      "animals",
+      "absurd",
+      "finance"
+    ]
+  },
+  {
+    "index": 81,
+    "ticker": "PIN-081",
+    "file": "081.webp",
+    "phash": "a7b4cc85cc0e3727",
+    "content_type": "image/webp",
+    "file_size_bytes": 17846,
+    "title": "Сюрреалистичный циклоп-поросёнок",
+    "description": "Размытый абсурдный 3D-поросёнок с одним огромным глазом посреди пустыни и ироничной подписью про неловкую ситуацию.",
+    "tags": [
+      "absurd",
+      "animals"
+    ]
+  },
+  {
+    "index": 82,
+    "ticker": "PIN-082",
+    "file": "082.webp",
+    "phash": "ca34a8dbf295a992",
+    "content_type": "image/webp",
+    "file_size_bytes": 145904,
+    "title": "Бабуля психанула с закрутками",
+    "description": "Бескрайнее море банок с соленьями и компотами, символизирующее неудержимый масштаб бабушкиной заготовки на зиму.",
+    "tags": [
+      "life",
+      "classic",
+      "wholesome"
+    ]
+  },
+  {
+    "index": 83,
+    "ticker": "PIN-083",
+    "file": "083.webp",
+    "phash": "fe6b8a80d49da538",
+    "content_type": "image/webp",
+    "file_size_bytes": 29974,
+    "title": "Совунья в неожиданном амплуа",
+    "description": "Каламбурная переделка имени персонажа из «Смешариков» в сочетании с её забавной позой спиной к зрителю.",
+    "tags": [
+      "absurd",
+      "classic",
+      "reaction"
+    ]
+  },
+  {
+    "index": 84,
+    "ticker": "PIN-084",
+    "file": "084.webp",
+    "phash": "94c6843cf83bf1f0",
+    "content_type": "image/webp",
+    "file_size_bytes": 88270,
+    "title": "Бесконечная добыча бедрока",
+    "description": "Игровая вариация классической поговорки в мире Minecraft, где третьим вечным процессом становится безуспешная попытка сломать неразрушимый бедрок.",
+    "tags": [
+      "gaming",
+      "classic"
+    ]
+  },
+  {
+    "index": 85,
+    "ticker": "PIN-085",
+    "file": "085.webp",
+    "phash": "e4f899ada7839682",
+    "content_type": "image/webp",
+    "file_size_bytes": 50014,
+    "title": "Яблоко стремительно уябливает",
+    "description": "Абсурдный каламбур с бегущим на человеческих ножках яблоком, которое поспешно скрывается с места событий.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 86,
+    "ticker": "PIN-086",
+    "file": "086.webp",
+    "phash": "9ea1fbef0c8f8011",
+    "content_type": "image/webp",
+    "file_size_bytes": 23464,
+    "title": "Собачье просветление и нирвана",
+    "description": "Эпический фотоколлаж с медитирующей в воздухе собакой и разорванными цепями, передающий ощущение абсолютного покоя и освобождения.",
+    "tags": [
+      "animals",
+      "wholesome",
+      "absurd"
+    ]
+  },
+  {
+    "index": 87,
+    "ticker": "PIN-087",
+    "file": "087.webp",
+    "phash": "caf59361a7324768",
+    "content_type": "image/webp",
+    "file_size_bytes": 68956,
+    "title": "Истинная причина опоздания",
+    "description": "Уютный натюрморт с чашкой кофе и печеньем, оправдывающий любое опоздание на работу или учёбу нежеланием торопиться по утрам.",
+    "tags": [
+      "life",
+      "work",
+      "study"
+    ]
+  },
+  {
+    "index": 88,
+    "ticker": "PIN-088",
+    "file": "088.webp",
+    "phash": "ebb4474b146c49b6",
+    "content_type": "image/webp",
+    "file_size_bytes": 24320,
+    "title": "Внезапная встреча с братишкой",
+    "description": "Белый медведь сначала грозно ревёт во всё горло, но резко меняет тон на дружелюбный, увидев перед собой маленького пингвина.",
+    "tags": [
+      "animals",
+      "wholesome",
+      "absurd"
+    ]
+  },
+  {
+    "index": 89,
+    "ticker": "PIN-089",
+    "file": "089.webp",
+    "phash": "e82798a5c659339b",
+    "content_type": "image/webp",
+    "file_size_bytes": 29480,
+    "title": "Леди Баг с усами и бородой",
+    "description": "Абсурдный фотошоп супергероини в костюме в горошек с лицом пожилого усатого мужчины в маске.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 90,
+    "ticker": "PIN-090",
+    "file": "090.webp",
+    "phash": "b9991766e4045cf9",
+    "content_type": "image/webp",
+    "file_size_bytes": 66428,
+    "title": "Гоголь в режиме гигачада",
+    "description": "Портрет классика литературы с гипертрофированно волевой челюстью и игрой слов про мьюинг и гоголь-моголь.",
+    "tags": [
+      "classic",
+      "absurd",
+      "study"
+    ]
+  },
+  {
+    "index": 91,
+    "ticker": "PIN-091",
+    "file": "091.webp",
+    "phash": "c179d63f08946b9c",
+    "content_type": "image/webp",
+    "file_size_bytes": 33414,
+    "title": "Одобрение от мрачного Губки Боба",
+    "description": "Суровый и серьёзный Губка Боб в чёрном худи в тёмной комнате сдержанно хвалит приятеля за крутой поступок.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 92,
+    "ticker": "PIN-092",
+    "file": "092.webp",
+    "phash": "d5ea403d24d3cf54",
+    "content_type": "image/webp",
+    "file_size_bytes": 45386,
+    "title": "Похуй, прорвёмся с алмазом",
+    "description": "Уверенный в себе Губка Боб с невозмутимым лицом держит сияющий кристалл, мотивируя не сдаваться перед трудностями.",
+    "tags": [
+      "reaction",
+      "life",
+      "classic"
+    ]
+  },
+  {
+    "index": 93,
+    "ticker": "PIN-093",
+    "file": "093.webp",
+    "phash": "f0cecc95c7336838",
+    "content_type": "image/webp",
+    "file_size_bytes": 43122,
+    "title": "Состояние каждое утро",
+    "description": "Взъерошенный персонаж с пугающе выпученными глазами и тёмными кругами идеально передаёт самочувствие сразу после пробуждения.",
+    "tags": [
+      "life",
+      "work",
+      "study"
+    ]
+  },
+  {
+    "index": 94,
+    "ticker": "PIN-094",
+    "file": "094.webp",
+    "phash": "8703f030f1d31f7a",
+    "content_type": "image/webp",
+    "file_size_bytes": 36962,
+    "title": "Грозный вопрос от Херобрина",
+    "description": "Легендарный персонаж из Minecraft со светящимися глазами на фоне молний задаёт дерзкий риторический вопрос.",
+    "tags": [
+      "gaming",
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 95,
+    "ticker": "PIN-095",
+    "file": "095.webp",
+    "phash": "d7c93d6686393834",
+    "content_type": "image/webp",
+    "file_size_bytes": 15040,
+    "title": "Уиллем Дефо смотрит в небо",
+    "description": "Знаменитый кадр с растерянным и напуганным взглядом вверх, идеально подходящий для ситуаций надвигающейся неизбежной катастрофы.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 96,
+    "ticker": "PIN-096",
+    "file": "096.webp",
+    "phash": "a5b836675b9e6841",
+    "content_type": "image/webp",
+    "file_size_bytes": 23948,
+    "title": "Собака просит соблюдать тишину",
+    "description": "Чёрно-белый пёс с человеческой рукой прикладывает палец к носу, дерзко призывая собеседника замолчать.",
+    "tags": [
+      "reaction",
+      "animals"
+    ]
+  },
+  {
+    "index": 97,
+    "ticker": "PIN-097",
+    "file": "097.webp",
+    "phash": "f8d8075a7c83e2b4",
+    "content_type": "image/webp",
+    "file_size_bytes": 112164,
+    "title": "Вдвоем с тобой",
+    "description": "Две странные плюшевые подушки на полке магазина как идеальная метафора парного вайба с другом или партнёром.",
+    "tags": [
+      "relationships",
+      "animals",
+      "absurd"
+    ]
+  },
+  {
+    "index": 98,
+    "ticker": "PIN-098",
+    "file": "098.webp",
+    "phash": "8ed8952a62dd64b3",
+    "content_type": "image/webp",
+    "file_size_bytes": 85428,
+    "title": "Крутой подсолнух в беде",
+    "description": "Стильный подсолнух в тёмных очках спокойно констатирует полный провал и приближающуюся катастрофу.",
+    "tags": [
+      "reaction",
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 99,
+    "ticker": "PIN-099",
+    "file": "099.webp",
+    "phash": "956b64955ab93661",
+    "content_type": "image/webp",
+    "file_size_bytes": 27060,
+    "title": "Не щас, а прям щас",
+    "description": "Коридор с ослепительно сияющим выходом в небо как ответ на просьбу сделать что-то немедленно.",
+    "tags": [
+      "work",
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 100,
+    "ticker": "PIN-100",
+    "file": "100.webp",
+    "phash": "b89c0f92e763c11b",
+    "content_type": "image/webp",
+    "file_size_bytes": 15068,
+    "title": "Куриная йога для спины",
+    "description": "Сюрреалистичная ощипанная курица в идеальной позе йоги демонстрирует невероятную гибкость и дзен.",
+    "tags": [
+      "absurd",
+      "animals",
+      "life"
+    ]
+  },
+  {
+    "index": 101,
+    "ticker": "PIN-101",
+    "file": "101.webp",
+    "phash": "f9caa52a15171d8e",
+    "content_type": "image/webp",
+    "file_size_bytes": 14496,
+    "title": "Витя дал — ням-ням",
+    "description": "Абсурдный коллаж с улыбающимся лицом Нагиева в форме яйца, радующегося угощению от Вити.",
+    "tags": [
+      "absurd",
+      "classic",
+      "reaction"
+    ]
+  },
+  {
+    "index": 102,
+    "ticker": "PIN-102",
+    "file": "102.webp",
+    "phash": "85417a38ea6d55f8",
+    "content_type": "image/webp",
+    "file_size_bytes": 75106,
+    "title": "Школьный автобус с сюрпризом",
+    "description": "Жёлтая маршрутка с надписью «Дети» на борту и неожиданной табличкой «На СВО» на окне — суровый чёрный юмор.",
+    "tags": [
+      "dark",
+      "absurd",
+      "life"
+    ]
+  },
+  {
+    "index": 103,
+    "ticker": "PIN-103",
+    "file": "103.webp",
+    "phash": "8bc694316ec956e6",
+    "content_type": "image/webp",
+    "file_size_bytes": 12114,
+    "title": "Красава, Сань, больше не шути",
+    "description": "Неловко улыбающийся робот как реакция на максимально неудачную или кринжовую шутку собеседника.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 104,
+    "ticker": "PIN-104",
+    "file": "104.webp",
+    "phash": "b0d1cd9d919e5c94",
+    "content_type": "image/webp",
+    "file_size_bytes": 27104,
+    "title": "Батон с красной икрой",
+    "description": "Мужчина с аппетитом облизывается, держа в руках целый батон, щедро намазанный красной икрой.",
+    "tags": [
+      "finance",
+      "life",
+      "absurd"
+    ]
+  },
+  {
+    "index": 105,
+    "ticker": "PIN-105",
+    "file": "105.webp",
+    "phash": "d79b3a64043b7934",
+    "content_type": "image/webp",
+    "file_size_bytes": 12432,
+    "title": "Уиллем Дефо смотрит вверх",
+    "description": "Классическая реакция чистого ужаса, потрясения или безысходности при виде чего-то надвигающегося сверху.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 106,
+    "ticker": "PIN-106",
+    "file": "106.webp",
+    "phash": "e39c3e6194706acd",
+    "content_type": "image/webp",
+    "file_size_bytes": 28440,
+    "title": "Табло друга по видеосвязи",
+    "description": "Смешной ракурс белого медвежонка крупным планом, идеально передающий лицо друга в первые секунды видеозвонка.",
+    "tags": [
+      "life",
+      "animals",
+      "reaction"
+    ]
+  },
+  {
+    "index": 107,
+    "ticker": "PIN-107",
+    "file": "107.webp",
+    "phash": "acb1516e62cd95b2",
+    "content_type": "image/webp",
+    "file_size_bytes": 33362,
+    "title": "Пиздец, ладно похуй",
+    "description": "Молниеносный переход от осознания масштаба катастрофы к абсолютному спокойствию и пофигизму.",
+    "tags": [
+      "reaction",
+      "life",
+      "classic"
+    ]
+  },
+  {
+    "index": 108,
+    "ticker": "PIN-108",
+    "file": "108.webp",
+    "phash": "c4e939951a6e2b95",
+    "content_type": "image/webp",
+    "file_size_bytes": 65212,
+    "title": "Даже утки летят на юг",
+    "description": "Утка у иллюминатора самолёта напоминает, кто может позволить себе отпуск, пока ты сидишь дома.",
+    "tags": [
+      "finance",
+      "animals",
+      "life"
+    ]
+  },
+  {
+    "index": 109,
+    "ticker": "PIN-109",
+    "file": "109.webp",
+    "phash": "9c3e63d963699826",
+    "content_type": "image/webp",
+    "file_size_bytes": 11132,
+    "title": "Хмурый взгляд гота",
+    "description": "Мрачный и недовольный взгляд угрюмого мультяшного персонажа, выражающий максимальное раздражение.",
+    "tags": [
+      "reaction",
+      "dark"
+    ]
+  },
+  {
+    "index": 110,
+    "ticker": "PIN-110",
+    "file": "110.webp",
+    "phash": "f5ad946aa1965469",
+    "content_type": "image/webp",
+    "file_size_bytes": 54410,
+    "title": "Фонк в ушах, аура в небесах",
+    "description": "Невозмутимый Джейсон Стэйтем в тёмных очках олицетворяет запредельную уверенность и пацанский пафос.",
+    "tags": [
+      "classic",
+      "reaction",
+      "life"
+    ]
+  },
+  {
+    "index": 111,
+    "ticker": "PIN-111",
+    "file": "111.webp",
+    "phash": "ee1ed5d190c19ac6",
+    "content_type": "image/webp",
+    "file_size_bytes": 31478,
+    "title": "Продам б/у снеговика",
+    "description": "Ведро воды с плавающей морковкой как ироничное объявление о продаже растаявшего зимнего снеговика.",
+    "tags": [
+      "classic",
+      "absurd",
+      "finance"
+    ]
+  },
+  {
+    "index": 112,
+    "ticker": "PIN-112",
+    "file": "112.webp",
+    "phash": "c3602d39c2db9e8d",
+    "content_type": "image/webp",
+    "file_size_bytes": 15930,
+    "title": "Снеговик-качок с прессом",
+    "description": "Суровый ночной снеговик с рельефным лицом и кубиками пресса выглядит так, будто сам кого угодно слепит.",
+    "tags": [
+      "absurd",
+      "life"
+    ]
+  },
+  {
+    "index": 113,
+    "ticker": "PIN-113",
+    "file": "113.webp",
+    "phash": "f8bc91c7036739c8",
+    "content_type": "image/webp",
+    "file_size_bytes": 15152,
+    "title": "Бабушка с дробовиком",
+    "description": "Суровая пенсионерка в домашнем халате, с сигаретой в зубах и ружьём на кухне готова встретить незваных гостей.",
+    "tags": [
+      "classic",
+      "absurd",
+      "dark"
+    ]
+  },
+  {
+    "index": 114,
+    "ticker": "PIN-114",
+    "file": "114.webp",
+    "phash": "f8bfa35b0a410ee4",
+    "content_type": "image/webp",
+    "file_size_bytes": 38244,
+    "title": "И тут я накрыл, что меня поняло",
+    "description": "Сюрреалистичный каламбур с перевёрнутым смыслом фразы и безумным взглядом героя с сигаретой.",
+    "tags": [
+      "absurd",
+      "classic",
+      "reaction"
+    ]
+  },
+  {
+    "index": 115,
+    "ticker": "PIN-115",
+    "file": "115.webp",
+    "phash": "fcf03203f132cfc4",
+    "content_type": "image/webp",
+    "file_size_bytes": 31454,
+    "title": "Очень необычно, зайка",
+    "description": "Кокетливый портрет Элайджи Вуда с блёстками как саркастичная реакция на чью-то странную выходку.",
+    "tags": [
+      "reaction",
+      "classic",
+      "relationships"
+    ]
+  },
+  {
+    "index": 116,
+    "ticker": "PIN-116",
+    "file": "116.webp",
+    "phash": "bab5cc7886c4689b",
+    "content_type": "image/webp",
+    "file_size_bytes": 39436,
+    "title": "Давай, братишка, связь грязь",
+    "description": "Уставшая обезьяна с жестом телефона прощается с другом в стиле пацанских переписок.",
+    "tags": [
+      "animals",
+      "reaction",
+      "life"
+    ]
+  },
+  {
+    "index": 117,
+    "ticker": "PIN-117",
+    "file": "117.webp",
+    "phash": "8b27beccb6392192",
+    "content_type": "image/webp",
+    "file_size_bytes": 59310,
+    "title": "Хитрый поганец Диего",
+    "description": "Самодовольная ухмылка саблезубого тигра Диего как универсальная реакция на мелкую пакость.",
+    "tags": [
+      "reaction",
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 118,
+    "ticker": "PIN-118",
+    "file": "118.webp",
+    "phash": "b4c54e1899e2adcb",
+    "content_type": "image/webp",
+    "file_size_bytes": 44506,
+    "title": "Талантливо, но лучше не выкладывай",
+    "description": "Грустный рыжий котёнок вежливо оценивает сомнительный контент в ленте, который стоило оставить при себе.",
+    "tags": [
+      "cats",
+      "reaction",
+      "twitter"
+    ]
+  },
+  {
+    "index": 119,
+    "ticker": "PIN-119",
+    "file": "119.webp",
+    "phash": "de8eb171652098de",
+    "content_type": "image/webp",
+    "file_size_bytes": 30918,
+    "title": "Белые начинают первыми",
+    "description": "Ироничная шахматная партия, где фраза про первый ход белых фигур неожиданно обыгрывается на контрасте игроков.",
+    "tags": [
+      "dark",
+      "gaming",
+      "classic"
+    ]
+  },
+  {
+    "index": 120,
+    "ticker": "PIN-120",
+    "file": "120.webp",
+    "phash": "c2de1c73e1643a5a",
+    "content_type": "image/webp",
+    "file_size_bytes": 44490,
+    "title": "Котик решает сложные уравнения",
+    "description": "Растерянный котёнок с открытым ртом среди математических формул пытается осознать происходящее.",
+    "tags": [
+      "cats",
+      "study",
+      "reaction"
+    ]
+  },
+  {
+    "index": 121,
+    "ticker": "PIN-121",
+    "file": "121.webp",
+    "phash": "c494388d3d0dcd7d",
+    "content_type": "image/webp",
+    "file_size_bytes": 6742,
+    "title": "Свинка Пеппа дарит интимочку",
+    "description": "Ироничный мем с милой Свинкой Пеппой, предлагающей «интимочку» с грустно-умоляющими эмодзи.",
+    "tags": [
+      "absurd",
+      "reaction",
+      "relationships"
+    ]
+  },
+  {
+    "index": 122,
+    "ticker": "PIN-122",
+    "file": "122.webp",
+    "phash": "e6a55ee8865a88b6",
+    "content_type": "image/webp",
+    "file_size_bytes": 9762,
+    "title": "Вупсин в кроксе на голове",
+    "description": "Абсурдный фотомонтаж человека в огромном сабо Crocs вместо шапки с подписью «вупсін.».",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 123,
+    "ticker": "PIN-123",
+    "file": "123.webp",
+    "phash": "9c8ef339875c4a34",
+    "content_type": "image/webp",
+    "file_size_bytes": 74990,
+    "title": "Лимит доброты Мистера Биста",
+    "description": "Шутка про благотворительные ролики Мистера Биста: помочь ровно двум тысячам человек можно, а 2001-го грубо разворачивают.",
+    "tags": [
+      "absurd",
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 124,
+    "ticker": "PIN-124",
+    "file": "124.webp",
+    "phash": "b3a3ad1c4868f743",
+    "content_type": "image/webp",
+    "file_size_bytes": 36630,
+    "title": "Голубь Криштиану Роналду с кубком",
+    "description": "Нейросетевой гибрид голубя и футболиста Криштиану Роналду, гордо стоящего на поле рядом с трофеем.",
+    "tags": [
+      "absurd",
+      "animals"
+    ]
+  },
+  {
+    "index": 125,
+    "ticker": "PIN-125",
+    "file": "125.webp",
+    "phash": "aecb7494e12dd0f0",
+    "content_type": "image/webp",
+    "file_size_bytes": 85474,
+    "title": "Мандариновый Человек-паук",
+    "description": "Сравнение эпичной сцены с Человеком-пауком и белой прожилки мандарина, которая точно так же удерживает дольки.",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 126,
+    "ticker": "PIN-126",
+    "file": "126.webp",
+    "phash": "c1783e1733c3c5d2",
+    "content_type": "image/webp",
+    "file_size_bytes": 22574,
+    "title": "Зависший котёнок в загрузке",
+    "description": "Ошарашенный белый котёнок с крутящимся индикатором загрузки на лбу — реакция на момент, когда мозг полностью завис.",
+    "tags": [
+      "cats",
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 127,
+    "ticker": "PIN-127",
+    "file": "127.webp",
+    "phash": "b0da275f214869bd",
+    "content_type": "image/webp",
+    "file_size_bytes": 29146,
+    "title": "Колобок с человеческим лицом",
+    "description": "Сюрреалистичный портрет сказочного Колобка в лесу, которому приделали реалистичное лицо политика.",
+    "tags": [
+      "absurd"
+    ]
+  },
+  {
+    "index": 128,
+    "ticker": "PIN-128",
+    "file": "128.webp",
+    "phash": "e5f15c84b16aa8e5",
+    "content_type": "image/webp",
+    "file_size_bytes": 105484,
+    "title": "Взгляд на две тысячи ярдов",
+    "description": "Классический мем-реакция с солдатом на фоне боя для ситуаций полного шока, усталости и пережитого ужаса.",
+    "tags": [
+      "reaction",
+      "classic",
+      "dark"
+    ]
+  },
+  {
+    "index": 129,
+    "ticker": "PIN-129",
+    "file": "129.webp",
+    "phash": "bfc0f2274ac9c2c6",
+    "content_type": "image/webp",
+    "file_size_bytes": 52664,
+    "title": "Проклятый Сказочный патруль",
+    "description": "Абсурдный коллаж с героинями мультфильма, которым вместо лиц вставили популярные мемные рожицы.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 130,
+    "ticker": "PIN-130",
+    "file": "130.webp",
+    "phash": "cb347f31494e3cb0",
+    "content_type": "image/webp",
+    "file_size_bytes": 53932,
+    "title": "Доброй ночи с топором",
+    "description": "Контраст милого пожелания спокойной ночи с эмодзи и жутковатого фото собаки, держащей в зубах топор в темноте.",
+    "tags": [
+      "animals",
+      "dark",
+      "reaction"
+    ]
+  },
+  {
+    "index": 131,
+    "ticker": "PIN-131",
+    "file": "131.webp",
+    "phash": "eae8859d9cf05a51",
+    "content_type": "image/webp",
+    "file_size_bytes": 29238,
+    "title": "Возмущённый жук в шоке",
+    "description": "Реакция крайнего недоумения и возмущения происходящим от лица насекомого с выпученными глазами.",
+    "tags": [
+      "reaction",
+      "animals",
+      "absurd"
+    ]
+  },
+  {
+    "index": 132,
+    "ticker": "PIN-132",
+    "file": "132.webp",
+    "phash": "ea96c4cec34a6b49",
+    "content_type": "image/webp",
+    "file_size_bytes": 22040,
+    "title": "Ошарашенный красный перец",
+    "description": "Странная картинка-реакция в виде красного болгарского перца с удивлённым человеческим лицом.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 133,
+    "ticker": "PIN-133",
+    "file": "133.webp",
+    "phash": "d08974335ab7605f",
+    "content_type": "image/webp",
+    "file_size_bytes": 112950,
+    "title": "Вечеринка в формате похорон",
+    "description": "Абсурдный геймплей The Sims, где похороны выбираются в меню «Вид вечеринки» с шариками, подкреплённый танцующими скелетами.",
+    "tags": [
+      "gaming",
+      "dark",
+      "absurd"
+    ]
+  },
+  {
+    "index": 134,
+    "ticker": "PIN-134",
+    "file": "134.webp",
+    "phash": "9653c95e602d562f",
+    "content_type": "image/webp",
+    "file_size_bytes": 24862,
+    "title": "Разочарованный персонаж из Роблокса",
+    "description": "Драматичная мем-реакция с квадратным лицом из Roblox в полумраке на глупость окружающих людей.",
+    "tags": [
+      "gaming",
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 135,
+    "ticker": "PIN-135",
+    "file": "135.webp",
+    "phash": "eaf015bfc2513847",
+    "content_type": "image/webp",
+    "file_size_bytes": 7892,
+    "title": "Чулок на голове",
+    "description": "Комичное селфи человека с натянутым на лицо капроновым чулком, создающим нелепое перекошенное выражение.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 136,
+    "ticker": "PIN-136",
+    "file": "136.webp",
+    "phash": "d9aaaa575985ba14",
+    "content_type": "image/webp",
+    "file_size_bytes": 37716,
+    "title": "Заблудился с картой в поле",
+    "description": "Классический мем о том, как пытаешься сориентироваться по карте, но вообще не понимаешь, куда попал.",
+    "tags": [
+      "life",
+      "classic",
+      "reaction"
+    ]
+  },
+  {
+    "index": 137,
+    "ticker": "PIN-137",
+    "file": "137.webp",
+    "phash": "d27b61c74f6ce820",
+    "content_type": "image/webp",
+    "file_size_bytes": 10814,
+    "title": "Провокационная надпись на футболке",
+    "description": "Ироничный мем с фотографией девушки в футболке с надписью «Если хочешь меня улыбнись», ставящей зрителя в неловкое положение.",
+    "tags": [
+      "classic",
+      "reaction"
+    ]
+  },
+  {
+    "index": 138,
+    "ticker": "PIN-138",
+    "file": "138.webp",
+    "phash": "ee991a9294f2e169",
+    "content_type": "image/webp",
+    "file_size_bytes": 19768,
+    "title": "Шикарное полное говно",
+    "description": "Постироничный мем с милым плюшевым щенком и максимально противоречивыми подписями сверху и снизу.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 139,
+    "ticker": "PIN-139",
+    "file": "139.webp",
+    "phash": "fbb50f5a0e48192d",
+    "content_type": "image/webp",
+    "file_size_bytes": 36118,
+    "title": "Буба с будильником",
+    "description": "Грубая постироничная картинка-реакция с персонажем Бубой и будильником, отправляющая собеседника куда подальше.",
+    "tags": [
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 140,
+    "ticker": "PIN-140",
+    "file": "140.webp",
+    "phash": "8eff9f30b88440b3",
+    "content_type": "image/webp",
+    "file_size_bytes": 68174,
+    "title": "Дыши правильно с паром",
+    "description": "Ироничный фитнес-совет про правильное дыхание, проиллюстрированный парнем, выдыхающим огромное облако дыма.",
+    "tags": [
+      "life",
+      "absurd"
+    ]
+  },
+  {
+    "index": 141,
+    "ticker": "PIN-141",
+    "file": "141.webp",
+    "phash": "c50d13b63c7d85c3",
+    "content_type": "image/webp",
+    "file_size_bytes": 51244,
+    "title": "Охаешечки датебаешечки с котёнком",
+    "description": "Милый большеглазый котёнок со смешным коверканным аниме-приветствием для утренних чатов.",
+    "tags": [
+      "cats",
+      "wholesome",
+      "absurd"
+    ]
+  },
+  {
+    "index": 142,
+    "ticker": "PIN-142",
+    "file": "142.webp",
+    "phash": "b569491b74643736",
+    "content_type": "image/webp",
+    "file_size_bytes": 25244,
+    "title": "Странная маска на маркетплейсе",
+    "description": "Скриншот карточки товара с дикой опечаткой и искажённым названием маски соседа из игры Hello Neighbor.",
+    "tags": [
+      "gaming",
+      "absurd",
+      "life"
+    ]
+  },
+  {
+    "index": 143,
+    "ticker": "PIN-143",
+    "file": "143.webp",
+    "phash": "c581353e667a72c3",
+    "content_type": "image/webp",
+    "file_size_bytes": 50392,
+    "title": "Ночная смена во FNaF в кроксе",
+    "description": "Сюрреалистичный кроссовер мема с человеком в кроксе на голове и декораций хоррор-игры Five Nights at Freddy's 3.",
+    "tags": [
+      "gaming",
+      "absurd"
+    ]
+  },
+  {
+    "index": 144,
+    "ticker": "PIN-144",
+    "file": "144.webp",
+    "phash": "a9e8ce2f1e113197",
+    "content_type": "image/webp",
+    "file_size_bytes": 148230,
+    "title": "Обдристадонт в кошачьем лотке",
+    "description": "Нейросетевой гибрид вислоухого кота и динозавра, стоящий в туалетном лотке с грозным названием «Обдристадонт».",
+    "tags": [
+      "cats",
+      "animals",
+      "absurd"
+    ]
+  },
+  {
+    "index": 145,
+    "ticker": "PIN-145",
+    "file": "145.webp",
+    "phash": "ced3303431695e9e",
+    "content_type": "image/webp",
+    "file_size_bytes": 24216,
+    "title": "Мам, кинь 100 рублей",
+    "description": "Зловещий Джокер протягивает детскую банковскую карту с Чебурашкой и вежливо просит у мамы перевести сотню на карманные расходы.",
+    "tags": [
+      "finance",
+      "life",
+      "classic"
+    ]
+  },
+  {
+    "index": 146,
+    "ticker": "PIN-146",
+    "file": "146.webp",
+    "phash": "c03b7ec007ba49cf",
+    "content_type": "image/webp",
+    "file_size_bytes": 18582,
+    "title": "Кот в темноте",
+    "description": "Мрачный и немного жуткий кадр: заплаканная девушка и огромный кот с круглыми глазами, наблюдающий за ней из темноты.",
+    "tags": [
+      "cats",
+      "reaction",
+      "dark"
+    ]
+  },
+  {
+    "index": 147,
+    "ticker": "PIN-147",
+    "file": "147.webp",
+    "phash": "d1ee9d323ec0e28c",
+    "content_type": "image/webp",
+    "file_size_bytes": 48648,
+    "title": "Шок от детского Ютуба",
+    "description": "Реакция Теда и Джона из фильма «Третий лишний» на максимально абсурдный кликбейтный ролик про злого Дим Димыча и Майнкрафт.",
+    "tags": [
+      "reaction",
+      "gaming",
+      "absurd"
+    ]
+  },
+  {
+    "index": 148,
+    "ticker": "PIN-148",
+    "file": "148.webp",
+    "phash": "9be666c88c996c71",
+    "content_type": "image/webp",
+    "file_size_bytes": 24060,
+    "title": "Кот с человеческим лицом",
+    "description": "Сюрреалистичный кот на одной лапе с вытянутым человеческим лицом и суровым взглядом — классический брейнрот-мем.",
+    "tags": [
+      "cats",
+      "absurd"
+    ]
+  },
+  {
+    "index": 149,
+    "ticker": "PIN-149",
+    "file": "149.webp",
+    "phash": "949e0975645ba676",
+    "content_type": "image/webp",
+    "file_size_bytes": 26026,
+    "title": "Смешарик с пультом",
+    "description": "Плюшевый персонаж в розовой шапке с прифотошопленным смеющимся бородатым лицом и пультом от телевизора в лапках.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 150,
+    "ticker": "PIN-150",
+    "file": "150.webp",
+    "phash": "d414d4c41ba76b6e",
+    "content_type": "image/webp",
+    "file_size_bytes": 37768,
+    "title": "Подперли стол миной",
+    "description": "Переписка о гениальном решении подпереть ножку теннисного стола противотанковой миной, ведь на случай взрыва есть запасная.",
+    "tags": [
+      "absurd",
+      "dark",
+      "classic"
+    ]
+  },
+  {
+    "index": 151,
+    "ticker": "PIN-151",
+    "file": "151.webp",
+    "phash": "d96dacb0ca8db4a4",
+    "content_type": "image/webp",
+    "file_size_bytes": 27532,
+    "title": "Ай тигр",
+    "description": "Искажённое широкоугольное фото милого тигра с огромным носом на двух лапах как ироничная похвала за крутой поступок.",
+    "tags": [
+      "animals",
+      "reaction"
+    ]
+  },
+  {
+    "index": 152,
+    "ticker": "PIN-152",
+    "file": "152.webp",
+    "phash": "acccd1d3358917d2",
+    "content_type": "image/webp",
+    "file_size_bytes": 34706,
+    "title": "На гироскутере по дождю",
+    "description": "Абсурдный широкоугольный кадр с человеком в костюме на розовом гироскутере на фоне Кремля под сильным ветром.",
+    "tags": [
+      "absurd"
+    ]
+  },
+  {
+    "index": 153,
+    "ticker": "PIN-153",
+    "file": "153.webp",
+    "phash": "850d3679d26d36e2",
+    "content_type": "image/webp",
+    "file_size_bytes": 52664,
+    "title": "Бабушка и огурцы",
+    "description": "Жутковатый и абсурдный фотошоп с бабушкой в платке, у которой рот до отказа набит маленькими зелёными огурцами.",
+    "tags": [
+      "absurd",
+      "dark"
+    ]
+  },
+  {
+    "index": 154,
+    "ticker": "PIN-154",
+    "file": "154.webp",
+    "phash": "b2664f9930791ba6",
+    "content_type": "image/webp",
+    "file_size_bytes": 25064,
+    "title": "Побігунчік",
+    "description": "Чёрная собака на полном ходу с оскалом и бешеными глазами — идеальная иллюстрация неудержимого бегуна.",
+    "tags": [
+      "animals",
+      "absurd"
+    ]
+  },
+  {
+    "index": 155,
+    "ticker": "PIN-155",
+    "file": "155.webp",
+    "phash": "be8109913f7cb1b1",
+    "content_type": "image/webp",
+    "file_size_bytes": 15744,
+    "title": "Админ, дай ресурсов",
+    "description": "Классическое сравнение звуков, которые издают разные существа: корова мычит, собака лает, а игрок в Майнкрафте просит у админа ресурсы.",
+    "tags": [
+      "gaming",
+      "classic"
+    ]
+  },
+  {
+    "index": 156,
+    "ticker": "PIN-156",
+    "file": "156.webp",
+    "phash": "f1f18e2ec268543e",
+    "content_type": "image/webp",
+    "file_size_bytes": 43858,
+    "title": "Идеальное место у поручня",
+    "description": "Неловкий ракурс в общественном транспорте, где жёлтый вертикальный поручень прошёл ровно между ягодиц стоящего пассажира.",
+    "tags": [
+      "life",
+      "absurd"
+    ]
+  },
+  {
+    "index": 157,
+    "ticker": "PIN-157",
+    "file": "157.webp",
+    "phash": "c43e98f84ebd6149",
+    "content_type": "image/webp",
+    "file_size_bytes": 27892,
+    "title": "Жоска моггнул",
+    "description": "Пафосный чёрно-белый миньон в смокинге с сигаретой и абсурдной подписью про жёсткий моггинг.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 158,
+    "ticker": "PIN-158",
+    "file": "158.webp",
+    "phash": "e96871f3d3932d08",
+    "content_type": "image/webp",
+    "file_size_bytes": 56156,
+    "title": "Наконец-то свистоперделка",
+    "description": "Пародия на мем с учёным, который наконец-то изобрёл буквальную «свистоперделку» — абсурдный гибрид пробки и праздничного свистка.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 159,
+    "ticker": "PIN-159",
+    "file": "159.webp",
+    "phash": "8896976a4dbf60c3",
+    "content_type": "image/webp",
+    "file_size_bytes": 36460,
+    "title": "Путин пообедал",
+    "description": "Ироничный мем в стиле громких новостных заголовков о самом обычном обеде на фоне Кремля.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 160,
+    "ticker": "PIN-160",
+    "file": "160.webp",
+    "phash": "e79b1864e41b9ce4",
+    "content_type": "image/webp",
+    "file_size_bytes": 61272,
+    "title": "Не совсем тот план",
+    "description": "Невозмутимый кот на фоне гигантского взрыва иллюстрирует ситуацию, когда всё пошло по плану, но явно не по твоему.",
+    "tags": [
+      "cats",
+      "reaction",
+      "life"
+    ]
+  },
+  {
+    "index": 161,
+    "ticker": "PIN-161",
+    "file": "161.webp",
+    "phash": "cf1bf04c3cb0c762",
+    "content_type": "image/webp",
+    "file_size_bytes": 11568,
+    "title": "Уже не боюсь темноты",
+    "description": "Бритоголовый парень в камуфляже с серьёзным видом заявляет, что уже перерос детский страх темноты.",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 162,
+    "ticker": "PIN-162",
+    "file": "162.webp",
+    "phash": "a79958663739e688",
+    "content_type": "image/webp",
+    "file_size_bytes": 40238,
+    "title": "Это не я, оно само",
+    "description": "Персонаж из Roblox мило оглядывается на фоне огромного взрыва, невинно спихивая всю вину на случайность.",
+    "tags": [
+      "gaming",
+      "reaction"
+    ]
+  },
+  {
+    "index": 163,
+    "ticker": "PIN-163",
+    "file": "163.webp",
+    "phash": "80f77649f136cd60",
+    "content_type": "image/webp",
+    "file_size_bytes": 17022,
+    "title": "Папа Свин на мьюинге",
+    "description": "Папа Свин из «Свинки Пеппы» со скулами гигачада и приложенным к губам пальцем показывает идеальный мьюинг.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 164,
+    "ticker": "PIN-164",
+    "file": "164.webp",
+    "phash": "d9898be63476b131",
+    "content_type": "image/webp",
+    "file_size_bytes": 19542,
+    "title": "Мысли Джейсона Стэтхэма",
+    "description": "Задумчивый Джейсон Стэтхэм в образе главного генератора пацанских цитат пытается придумать новую глубокомысленную фразу.",
+    "tags": [
+      "classic",
+      "reaction"
+    ]
+  },
+  {
+    "index": 165,
+    "ticker": "PIN-165",
+    "file": "165.webp",
+    "phash": "976a29f5286506d7",
+    "content_type": "image/webp",
+    "file_size_bytes": 33064,
+    "title": "Лицо в зелёном горошке",
+    "description": "Сюрреалистичное и пугающее фото мужчины в очках, у которого глаза, нос и открытый рот полностью заполнены зелёным горошком.",
+    "tags": [
+      "absurd",
+      "dark"
+    ]
+  },
+  {
+    "index": 166,
+    "ticker": "PIN-166",
+    "file": "166.webp",
+    "phash": "ee1f93e060391e87",
+    "content_type": "image/webp",
+    "file_size_bytes": 31150,
+    "title": "Зачем вообще фонарик",
+    "description": "Абсурдный постироничный мем с обычным чёрным фонариком и крайне эмоциональным осуждением тех, кто им пользуется.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 167,
+    "ticker": "PIN-167",
+    "file": "167.webp",
+    "phash": "c46660b4f678713b",
+    "content_type": "image/webp",
+    "file_size_bytes": 20030,
+    "title": "Человек-ладонь",
+    "description": "Сюрреалистичный фотошоп с парнем, позирующим на дороге, у которого вместо всего тела — одна гигантская ладонь.",
+    "tags": [
+      "absurd"
+    ]
+  },
+  {
+    "index": 168,
+    "ticker": "PIN-168",
+    "file": "168.webp",
+    "phash": "911bd56d6e856e84",
+    "content_type": "image/webp",
+    "file_size_bytes": 11142,
+    "title": "Вин Дизель — дыня",
+    "description": "Минималистичный постироничный мем с лысым Вином Дизелем и единственной лаконичной подписью «ДЫНЯ».",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 169,
+    "ticker": "PIN-169",
+    "file": "169.webp",
+    "phash": "d586b49d387a3331",
+    "content_type": "image/webp",
+    "file_size_bytes": 71932,
+    "title": "Эпичный щитпостинг на рояле",
+    "description": "Пылающий скелет вдохновенно играет на горящем пианино с подписью про публикацию полной ерунды. Ироничная реакция на собственные сомнительные посты.",
+    "tags": [
+      "absurd",
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 170,
+    "ticker": "PIN-170",
+    "file": "170.webp",
+    "phash": "85c1724bc4b2cef6",
+    "content_type": "image/webp",
+    "file_size_bytes": 19428,
+    "title": "Трамп под разрядом молний",
+    "description": "Абсурдная картинка с кричащим мускулистым Дональдом Трампом на кресле среди синих молний. Используется как эпичная или шоковая реакция.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 171,
+    "ticker": "PIN-171",
+    "file": "171.webp",
+    "phash": "9bbb1d0cecece0c0",
+    "content_type": "image/webp",
+    "file_size_bytes": 51774,
+    "title": "Буквальные поговорки про оружие",
+    "description": "Черный юмор, обыгрывающий популярные фразеологизмы через снайперскую винтовку и противотанковую мину.",
+    "tags": [
+      "dark",
+      "classic",
+      "absurd"
+    ]
+  },
+  {
+    "index": 172,
+    "ticker": "PIN-172",
+    "file": "172.webp",
+    "phash": "9545b995c85e69c6",
+    "content_type": "image/webp",
+    "file_size_bytes": 39692,
+    "title": "Кот вспомнил и сразу забыл",
+    "description": "Кот на кухне сначала радостно открывает рот с подписью «вспомнил», а на следующем кадре растерянно смотрит в камеру, потому что уже забыл.",
+    "tags": [
+      "cats",
+      "life",
+      "reaction"
+    ]
+  },
+  {
+    "index": 173,
+    "ticker": "PIN-173",
+    "file": "173.webp",
+    "phash": "bbe9c5d4846ac913",
+    "content_type": "image/webp",
+    "file_size_bytes": 215024,
+    "title": "Зеленский на потужнолете",
+    "description": "Абсурдный фотоколлаж с Владимиром Зеленским в крошечном сине-желтом реактивном самолете-бочке и подписью «Потужнолет».",
+    "tags": [
+      "absurd"
+    ]
+  },
+  {
+    "index": 174,
+    "ticker": "PIN-174",
+    "file": "174.webp",
+    "phash": "965f4922766a351e",
+    "content_type": "image/webp",
+    "file_size_bytes": 18016,
+    "title": "Вопрос на миллион про чипсы",
+    "description": "Обезьянка в интерфейсе телеигры задает вопрос о покупке большой пачки чипсов, где все четыре варианта ответа означают согласие.",
+    "tags": [
+      "animals",
+      "relationships",
+      "classic"
+    ]
+  },
+  {
+    "index": 175,
+    "ticker": "PIN-175",
+    "file": "175.webp",
+    "phash": "ebf2aeaa420d85c5",
+    "content_type": "image/webp",
+    "file_size_bytes": 21754,
+    "title": "Учительница математики 1 сентября",
+    "description": "Шутка про преподавателей математики, которые с самого первого дня учебы заявляют, что класс уже отстает от программы.",
+    "tags": [
+      "study",
+      "life",
+      "classic"
+    ]
+  },
+  {
+    "index": 176,
+    "ticker": "PIN-176",
+    "file": "176.webp",
+    "phash": "d14cc8737636b6a1",
+    "content_type": "image/webp",
+    "file_size_bytes": 40566,
+    "title": "Рыжий кот в неловкой позе",
+    "description": "Рыжий кот сидит на кровати с широко расставленными лапами, а его пушистый хвост лежит спереди, создавая двусмысленный визуальный эффект.",
+    "tags": [
+      "cats",
+      "animals",
+      "absurd"
+    ]
+  },
+  {
+    "index": 177,
+    "ticker": "PIN-177",
+    "file": "177.webp",
+    "phash": "d9bb59495968c2d1",
+    "content_type": "image/webp",
+    "file_size_bytes": 100102,
+    "title": "Праздничная выкладка мяса от психа",
+    "description": "Мясная витрина, выложенная в виде жуткого человеческого скелета с органами, и реакция про безумного продавца с ножами.",
+    "tags": [
+      "dark",
+      "work",
+      "absurd"
+    ]
+  },
+  {
+    "index": 178,
+    "ticker": "PIN-178",
+    "file": "178.webp",
+    "phash": "ebe06bd24a1ccc1d",
+    "content_type": "image/webp",
+    "file_size_bytes": 38790,
+    "title": "Хейт на беспроводные наушники",
+    "description": "Абсурдный мем-наброс на обычную повседневную вещь, где автора якобы раздражает, что люди до сих пор пользуются AirPods.",
+    "tags": [
+      "absurd",
+      "life",
+      "reaction"
+    ]
+  },
+  {
+    "index": 179,
+    "ticker": "PIN-179",
+    "file": "179.webp",
+    "phash": "afc6fad4b590c089",
+    "content_type": "image/webp",
+    "file_size_bytes": 25938,
+    "title": "Хейт на разделочную доску",
+    "description": "Постироничный мем, высмеивающий жалобы на привычные бытовые предметы на примере обычной деревянной разделочной доски.",
+    "tags": [
+      "absurd",
+      "life"
+    ]
+  },
+  {
+    "index": 180,
+    "ticker": "PIN-180",
+    "file": "180.webp",
+    "phash": "f3bc804d1fd14633",
+    "content_type": "image/webp",
+    "file_size_bytes": 71794,
+    "title": "Скибиди чад и НПС в мьюте",
+    "description": "Постироничный мем с Вином Дизелем, прикладывающим палец к губам, и абсурдным интернет-сленгом про чадов и НПС.",
+    "tags": [
+      "absurd",
+      "reaction",
+      "gaming"
+    ]
+  },
+  {
+    "index": 181,
+    "ticker": "PIN-181",
+    "file": "181.webp",
+    "phash": "953b904e1ad866e7",
+    "content_type": "image/webp",
+    "file_size_bytes": 38658,
+    "title": "Нагиев и житейская мудрость",
+    "description": "Дмитрий Нагиев держит в руках яйцо со своим лицом и делится классической пацанской цитатой про качество работы.",
+    "tags": [
+      "work",
+      "life",
+      "absurd"
+    ]
+  },
+  {
+    "index": 182,
+    "ticker": "PIN-182",
+    "file": "182.webp",
+    "phash": "e9a6b5c532328b71",
+    "content_type": "image/webp",
+    "file_size_bytes": 17826,
+    "title": "Спокойный шоколадный человечек",
+    "description": "Реалистичный мемный персонаж в виде коричневого яйца в белых перчатках, который умиротворенно сложил руки и закрыл глаза.",
+    "tags": [
+      "absurd",
+      "reaction",
+      "wholesome"
+    ]
+  },
+  {
+    "index": 183,
+    "ticker": "PIN-183",
+    "file": "183.webp",
+    "phash": "ba83813f1e8cac3b",
+    "content_type": "image/webp",
+    "file_size_bytes": 18688,
+    "title": "Странненькая злая птичка",
+    "description": "Гиперреалистичная черная птица из Angry Birds со строгим взглядом и самоироничной подписью о собственной странности.",
+    "tags": [
+      "gaming",
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 184,
+    "ticker": "PIN-184",
+    "file": "184.webp",
+    "phash": "d8cc133ffc866612",
+    "content_type": "image/webp",
+    "file_size_bytes": 17702,
+    "title": "Бабушка-экстрасенс чует обман",
+    "description": "Пожилая женщина с закрытыми глазами и поднятой ладонью считывает ауру и уличает собеседника во вранье.",
+    "tags": [
+      "reaction",
+      "classic"
+    ]
+  },
+  {
+    "index": 185,
+    "ticker": "PIN-185",
+    "file": "185.webp",
+    "phash": "a7cb1c542985f6a9",
+    "content_type": "image/webp",
+    "file_size_bytes": 55300,
+    "title": "Новорожденный мутант в палате",
+    "description": "Абсурдный хоррор-мем из больничной палаты, где вместо младенца показывают пугающую самодельную куклу с огромными глазами и подписью «я родила».",
+    "tags": [
+      "absurd",
+      "dark"
+    ]
+  },
+  {
+    "index": 186,
+    "ticker": "PIN-186",
+    "file": "186.webp",
+    "phash": "e6411a1e6b69a676",
+    "content_type": "image/webp",
+    "file_size_bytes": 95198,
+    "title": "Грю рассыпал жёлтый тик-так",
+    "description": "Кадр со спиной Грю перед многотысячной армией миньонов, обыгранный как ситуация с рассыпанными по полу драже Tic Tac.",
+    "tags": [
+      "classic",
+      "absurd",
+      "life"
+    ]
+  },
+  {
+    "index": 187,
+    "ticker": "PIN-187",
+    "file": "187.webp",
+    "phash": "c4056f1637723c7c",
+    "content_type": "image/webp",
+    "file_size_bytes": 18970,
+    "title": "Угроза укусом от безумца",
+    "description": "Искаженное крупным планом лицо мужчины с огромными оскаленными зубами и шуточной угрозой «ща как укушу».",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 188,
+    "ticker": "PIN-188",
+    "file": "188.webp",
+    "phash": "f7d61488f1a968a9",
+    "content_type": "image/webp",
+    "file_size_bytes": 56356,
+    "title": "Пропавший Бр бр патапим",
+    "description": "Пустой зеленый холм на фоне голубого неба с вопросом о том, куда делся популярный брейнрот-персонаж Бр бр патапим.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 189,
+    "ticker": "PIN-189",
+    "file": "189.webp",
+    "phash": "f1ccac9683c7585a",
+    "content_type": "image/webp",
+    "file_size_bytes": 35688,
+    "title": "Кот с длинным языком",
+    "description": "Смешной крупный план серого кота, который широко открыл пасть и высунул огромный розовый язык прямо в объектив.",
+    "tags": [
+      "cats",
+      "animals",
+      "reaction"
+    ]
+  },
+  {
+    "index": 190,
+    "ticker": "PIN-190",
+    "file": "190.webp",
+    "phash": "96956dd2f02998f4",
+    "content_type": "image/webp",
+    "file_size_bytes": 29816,
+    "title": "Эминем читает рэп про софт",
+    "description": "Абсурдный щитпост с черно-белым коллажем баттла, где текст состоит из несвязных рифм «Йоу печенье / программное обеспечение».",
+    "tags": [
+      "absurd",
+      "it",
+      "dark"
+    ]
+  },
+  {
+    "index": 191,
+    "ticker": "PIN-191",
+    "file": "191.webp",
+    "phash": "9dd84f2cc13163b6",
+    "content_type": "image/webp",
+    "file_size_bytes": 20634,
+    "title": "Бульдог с голливудской улыбкой",
+    "description": "Размытый мем с бульдогом, который широко улыбается белыми человеческими зубами рядом с тюбиком зубной пасты Colgate.",
+    "tags": [
+      "animals",
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 192,
+    "ticker": "PIN-192",
+    "file": "192.webp",
+    "phash": "b0c3cf9e3c2c4cb2",
+    "content_type": "image/webp",
+    "file_size_bytes": 97692,
+    "title": "Делай как надо в юбке Грю",
+    "description": "Абсурдный фотоколлаж женского лица на теле Грю в голубой юбке с миньонами и максимально очевидным жизненным советом.",
+    "tags": [
+      "absurd",
+      "life",
+      "reaction"
+    ]
+  },
+  {
+    "index": 193,
+    "ticker": "PIN-193",
+    "file": "193.webp",
+    "phash": "d5ff02225de1aa91",
+    "content_type": "image/webp",
+    "file_size_bytes": 140160,
+    "title": "Делу время, а мне всё равно",
+    "description": "Лошадь безмятежно лежит на горном лугу с подписью о полном нежелании заниматься делами прямо сейчас.",
+    "tags": [
+      "animals",
+      "life",
+      "reaction"
+    ]
+  },
+  {
+    "index": 194,
+    "ticker": "PIN-194",
+    "file": "194.webp",
+    "phash": "e28529e9d2f2b58c",
+    "content_type": "image/webp",
+    "file_size_bytes": 29104,
+    "title": "Бабушка лезет на ворота: покажи",
+    "description": "Пожилая женщина карабкается по высокой решётке двери с требовательной подписью «покажи».",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 195,
+    "ticker": "PIN-195",
+    "file": "195.webp",
+    "phash": "d3c28c1973fd89a1",
+    "content_type": "image/webp",
+    "file_size_bytes": 35720,
+    "title": "Дональд Трамп на занятии балетом",
+    "description": "Сгенерированный нейросетью абсурдный портрет Дональда Трампа в балетном трико и пуантах посреди танцевального зала.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 196,
+    "ticker": "PIN-196",
+    "file": "196.webp",
+    "phash": "edd08a16932ad66d",
+    "content_type": "image/webp",
+    "file_size_bytes": 53116,
+    "title": "Устал снимать и вносить у банкомата",
+    "description": "Мужчина в куртке обессиленно откинулся прямо в терминале Сбербанка под вывеской «Снять и внести».",
+    "tags": [
+      "finance",
+      "life",
+      "absurd"
+    ]
+  },
+  {
+    "index": 197,
+    "ticker": "PIN-197",
+    "file": "197.webp",
+    "phash": "a637c9e8a6b3017c",
+    "content_type": "image/webp",
+    "file_size_bytes": 151718,
+    "title": "Медведь предлагает экскурсию по лесу",
+    "description": "Медведь у трассы опёрся на отбойник и в шутку зазывает водителей на экскурсию, чтобы подзаработать.",
+    "tags": [
+      "animals",
+      "work",
+      "absurd"
+    ]
+  },
+  {
+    "index": 198,
+    "ticker": "PIN-198",
+    "file": "198.webp",
+    "phash": "ff4784681ab16563",
+    "content_type": "image/webp",
+    "file_size_bytes": 18492,
+    "title": "Когда сказал, что хуже не будет",
+    "description": "Коварно потирающий руки смайлик изображает реакцию Вселенной на неосторожную фразу о том, что хуже уже быть не может.",
+    "tags": [
+      "life",
+      "reaction"
+    ]
+  },
+  {
+    "index": 199,
+    "ticker": "PIN-199",
+    "file": "199.webp",
+    "phash": "ad0f12f0fc8f5350",
+    "content_type": "image/webp",
+    "file_size_bytes": 55540,
+    "title": "Стишок про Даню и закрытую дверь",
+    "description": "Зловещий чёрно-белый кадр с мультяшным персонажем и абсурдным дворовым стишком про Даню, который не успел добежать до дома.",
+    "tags": [
+      "absurd",
+      "dark"
+    ]
+  },
+  {
+    "index": 200,
+    "ticker": "PIN-200",
+    "file": "200.webp",
+    "phash": "d8e027279e8b599c",
+    "content_type": "image/webp",
+    "file_size_bytes": 19748,
+    "title": "Ретро-портрет пухлого солдата с мейкапом",
+    "description": "Абсурдный фотошоп старинного военного портрета с округлым накрашенным лицом из популярного интернет-мема.",
+    "tags": [
+      "absurd",
+      "classic"
+    ]
+  },
+  {
+    "index": 201,
+    "ticker": "PIN-201",
+    "file": "201.webp",
+    "phash": "b346dd6316791712",
+    "content_type": "image/webp",
+    "file_size_bytes": 34750,
+    "title": "Грустный вайб с кружкой чая",
+    "description": "Мем о том, как люди без вредных привычек пытаются создать меланхоличную атмосферу с помощью обычной чашки чая.",
+    "tags": [
+      "life",
+      "reaction"
+    ]
+  },
+  {
+    "index": 202,
+    "ticker": "PIN-202",
+    "file": "202.webp",
+    "phash": "82d9bdb61c6869a6",
+    "content_type": "image/webp",
+    "file_size_bytes": 84752,
+    "title": "Рыбалка с дельфинами в пруду",
+    "description": "Рыбак у обычного камышового пруда и криво прифотошопленные дельфины на фоне, иллюстрирующие сомнительные рыбацкие байки.",
+    "tags": [
+      "absurd",
+      "classic",
+      "animals"
+    ]
+  },
+  {
+    "index": 203,
+    "ticker": "PIN-203",
+    "file": "203.webp",
+    "phash": "cca2a28cad339f5c",
+    "content_type": "image/webp",
+    "file_size_bytes": 48262,
+    "title": "Десятилетний наследник престола после смерти короля",
+    "description": "Комичный ракурс сверху на парня в фиолетовом облачении и высокой шапке как отсылка на юных монархов в истории.",
+    "tags": [
+      "classic",
+      "reaction"
+    ]
+  },
+  {
+    "index": 204,
+    "ticker": "PIN-204",
+    "file": "204.webp",
+    "phash": "eec5903b8d4272ab",
+    "content_type": "image/webp",
+    "file_size_bytes": 48716,
+    "title": "Плакат про правило использования контрацепции",
+    "description": "Стилизованный под советский агитплакат постер с мужчиной в костюме и жёстким каламбуром о том, как стоит себя вести.",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 205,
+    "ticker": "PIN-205",
+    "file": "205.webp",
+    "phash": "f0ecc3d71b9230a3",
+    "content_type": "image/webp",
+    "file_size_bytes": 19640,
+    "title": "Кот показывает «шака» с высунутым языком",
+    "description": "Милый пучеглазый кот со слегка высунутым языком и приклеенным эмодзи-жестом приветствия для дружелюбных реакций.",
+    "tags": [
+      "cats",
+      "reaction",
+      "wholesome"
+    ]
+  },
+  {
+    "index": 206,
+    "ticker": "PIN-206",
+    "file": "206.webp",
+    "phash": "898227b5e31af78c",
+    "content_type": "image/webp",
+    "file_size_bytes": 24050,
+    "title": "Бабушка с полным ртом огурцов",
+    "description": "Абсурдное искажённое селфи пожилой женщины с десятками зелёных огурцов во рту.",
+    "tags": [
+      "absurd"
+    ]
+  },
+  {
+    "index": 207,
+    "ticker": "PIN-207",
+    "file": "207.webp",
+    "phash": "b3e3cc3b11ce42c9",
+    "content_type": "image/webp",
+    "file_size_bytes": 25562,
+    "title": "Джефф Убийца прыгает с парашютом",
+    "description": "Абсурдный шитпост-коллаж с персонажем крипипасты Джеффом Убийцей в образе парашютиста и ироничной подписью.",
+    "tags": [
+      "absurd",
+      "dark"
+    ]
+  },
+  {
+    "index": 208,
+    "ticker": "PIN-208",
+    "file": "208.webp",
+    "phash": "998aa626e46d9bb4",
+    "content_type": "image/webp",
+    "file_size_bytes": 40072,
+    "title": "Волчья мудрость про отчисление",
+    "description": "Классическая пацанская цитата с волком, переделывающая известную поговорку на суровую студенческую реальность.",
+    "tags": [
+      "study",
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 209,
+    "ticker": "PIN-209",
+    "file": "209.webp",
+    "phash": "d1de0661d55a9365",
+    "content_type": "image/webp",
+    "file_size_bytes": 30420,
+    "title": "Немедленно сожги свой компьютер",
+    "description": "Популярный мем с молниями и светящимися глазами, призывающий срочно уничтожить свой ПК после увиденного в сети.",
+    "tags": [
+      "it",
+      "gaming",
+      "reaction"
+    ]
+  },
+  {
+    "index": 210,
+    "ticker": "PIN-210",
+    "file": "210.webp",
+    "phash": "99032ceb3626d5dc",
+    "content_type": "image/webp",
+    "file_size_bytes": 56236,
+    "title": "Коварная пена в ванной: показалось",
+    "description": "Пена в ванной сложилась в соблазнительный силуэт, но нижний кадр с испачканным пеной мужчиной и подписью «показалось» всё проясняет.",
+    "tags": [
+      "classic",
+      "life",
+      "reaction"
+    ]
+  },
+  {
+    "index": 211,
+    "ticker": "PIN-211",
+    "file": "211.webp",
+    "phash": "e14a852a9472ddaf",
+    "content_type": "image/webp",
+    "file_size_bytes": 29680,
+    "title": "Витя, где ням ням",
+    "description": "Абсурдный мем с лысой головой Дмитрия Нагиева, торчащей из белого проёма, и нелепым требованием еды.",
+    "tags": [
+      "absurd",
+      "reaction"
+    ]
+  },
+  {
+    "index": 212,
+    "ticker": "PIN-212",
+    "file": "212.webp",
+    "phash": "bc82f1690e9af0d3",
+    "content_type": "image/webp",
+    "file_size_bytes": 15398,
+    "title": "Слишком дерзкое приветствие пингвина",
+    "description": "Расплющенный пингвин Шкипер из «Мадагаскара» с ухмылкой и максимально грубым дружеским приветствием.",
+    "tags": [
+      "animals",
+      "reaction",
+      "absurd"
+    ]
+  },
+  {
+    "index": 213,
+    "ticker": "PIN-213",
+    "file": "213.webp",
+    "phash": "cbe1baceb418ccc4",
+    "content_type": "image/webp",
+    "file_size_bytes": 26060,
+    "title": "Мем из Pinterest #213",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 214,
+    "ticker": "PIN-214",
+    "file": "214.webp",
+    "phash": "c32d56d928d2cdca",
+    "content_type": "image/webp",
+    "file_size_bytes": 62476,
+    "title": "Мем из Pinterest #214",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 215,
+    "ticker": "PIN-215",
+    "file": "215.webp",
+    "phash": "92876c3790ebe98c",
+    "content_type": "image/webp",
+    "file_size_bytes": 24008,
+    "title": "Мем из Pinterest #215",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 216,
+    "ticker": "PIN-216",
+    "file": "216.webp",
+    "phash": "97a5e34b497035b1",
+    "content_type": "image/webp",
+    "file_size_bytes": 38578,
+    "title": "Мем из Pinterest #216",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 217,
+    "ticker": "PIN-217",
+    "file": "217.webp",
+    "phash": "81196d2daded9516",
+    "content_type": "image/webp",
+    "file_size_bytes": 59332,
+    "title": "Мем из Pinterest #217",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 218,
+    "ticker": "PIN-218",
+    "file": "218.webp",
+    "phash": "e0af9e56495629b4",
+    "content_type": "image/webp",
+    "file_size_bytes": 51998,
+    "title": "Мем из Pinterest #218",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 219,
+    "ticker": "PIN-219",
+    "file": "219.webp",
+    "phash": "def5c992b4086e38",
+    "content_type": "image/webp",
+    "file_size_bytes": 17950,
+    "title": "Мем из Pinterest #219",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 220,
+    "ticker": "PIN-220",
+    "file": "220.webp",
+    "phash": "e921d2959de44e6a",
+    "content_type": "image/webp",
+    "file_size_bytes": 21782,
+    "title": "Мем из Pinterest #220",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 221,
+    "ticker": "PIN-221",
+    "file": "221.webp",
+    "phash": "959532b1d3cd4c33",
+    "content_type": "image/webp",
+    "file_size_bytes": 41042,
+    "title": "Мем из Pinterest #221",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 222,
+    "ticker": "PIN-222",
+    "file": "222.webp",
+    "phash": "90c04f967a351b7b",
+    "content_type": "image/webp",
+    "file_size_bytes": 14966,
+    "title": "Мем из Pinterest #222",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 223,
+    "ticker": "PIN-223",
+    "file": "223.webp",
+    "phash": "852c87744bb4697d",
+    "content_type": "image/webp",
+    "file_size_bytes": 17284,
+    "title": "Мем из Pinterest #223",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 224,
+    "ticker": "PIN-224",
+    "file": "224.webp",
+    "phash": "b4c6c3999079cf34",
+    "content_type": "image/webp",
+    "file_size_bytes": 19384,
+    "title": "Мем из Pinterest #224",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 225,
+    "ticker": "PIN-225",
+    "file": "225.webp",
+    "phash": "8272b0cf0fe34e6c",
+    "content_type": "image/webp",
+    "file_size_bytes": 42012,
+    "title": "Мем из Pinterest #225",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 226,
+    "ticker": "PIN-226",
+    "file": "226.webp",
+    "phash": "b1aa6a894dd39c8e",
+    "content_type": "image/webp",
+    "file_size_bytes": 23342,
+    "title": "Мем из Pinterest #226",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 227,
+    "ticker": "PIN-227",
+    "file": "227.webp",
+    "phash": "dacf00239576ce96",
+    "content_type": "image/webp",
+    "file_size_bytes": 54262,
+    "title": "Мем из Pinterest #227",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 228,
+    "ticker": "PIN-228",
+    "file": "228.webp",
+    "phash": "948fe39ced266894",
+    "content_type": "image/webp",
+    "file_size_bytes": 94620,
+    "title": "Мем из Pinterest #228",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 229,
+    "ticker": "PIN-229",
+    "file": "229.webp",
+    "phash": "8b5a8d638ec9e23c",
+    "content_type": "image/webp",
+    "file_size_bytes": 57672,
+    "title": "Мем из Pinterest #229",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 230,
+    "ticker": "PIN-230",
+    "file": "230.webp",
+    "phash": "a22b947c79075f38",
+    "content_type": "image/webp",
+    "file_size_bytes": 70502,
+    "title": "Мем из Pinterest #230",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 231,
+    "ticker": "PIN-231",
+    "file": "231.webp",
+    "phash": "987466074767756a",
+    "content_type": "image/webp",
+    "file_size_bytes": 17342,
+    "title": "Мем из Pinterest #231",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 232,
+    "ticker": "PIN-232",
+    "file": "232.webp",
+    "phash": "a9499637e9b60969",
+    "content_type": "image/webp",
+    "file_size_bytes": 38820,
+    "title": "Мем из Pinterest #232",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 233,
+    "ticker": "PIN-233",
+    "file": "233.webp",
+    "phash": "b8e8c50f577e340c",
+    "content_type": "image/webp",
+    "file_size_bytes": 67680,
+    "title": "Мем из Pinterest #233",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 234,
+    "ticker": "PIN-234",
+    "file": "234.webp",
+    "phash": "e815c4eae6655974",
+    "content_type": "image/webp",
+    "file_size_bytes": 65986,
+    "title": "Мем из Pinterest #234",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 235,
+    "ticker": "PIN-235",
+    "file": "235.webp",
+    "phash": "9e6ea137d20ec8cc",
+    "content_type": "image/webp",
+    "file_size_bytes": 38972,
+    "title": "Мем из Pinterest #235",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 236,
+    "ticker": "PIN-236",
+    "file": "236.webp",
+    "phash": "9bde8ae14b070ecc",
+    "content_type": "image/webp",
+    "file_size_bytes": 18472,
+    "title": "Мем из Pinterest #236",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 237,
+    "ticker": "PIN-237",
+    "file": "237.webp",
+    "phash": "b8a68a7c936cce13",
+    "content_type": "image/webp",
+    "file_size_bytes": 47474,
+    "title": "Мем из Pinterest #237",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 238,
+    "ticker": "PIN-238",
+    "file": "238.webp",
+    "phash": "c5c3126d6c34c93f",
+    "content_type": "image/webp",
+    "file_size_bytes": 42264,
+    "title": "Мем из Pinterest #238",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 239,
+    "ticker": "PIN-239",
+    "file": "239.webp",
+    "phash": "b340c4be8fc839e5",
+    "content_type": "image/webp",
+    "file_size_bytes": 208110,
+    "title": "Мем из Pinterest #239",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 240,
+    "ticker": "PIN-240",
+    "file": "240.webp",
+    "phash": "fa85853f1365a117",
+    "content_type": "image/webp",
+    "file_size_bytes": 74036,
+    "title": "Мем из Pinterest #240",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 241,
+    "ticker": "PIN-241",
+    "file": "241.webp",
+    "phash": "c49f83edc00770e7",
+    "content_type": "image/webp",
+    "file_size_bytes": 53010,
+    "title": "Мем из Pinterest #241",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 242,
+    "ticker": "PIN-242",
+    "file": "242.webp",
+    "phash": "ead9942e67242cd9",
+    "content_type": "image/webp",
+    "file_size_bytes": 28602,
+    "title": "Мем из Pinterest #242",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 243,
+    "ticker": "PIN-243",
+    "file": "243.webp",
+    "phash": "8519e90696eb1d76",
+    "content_type": "image/webp",
+    "file_size_bytes": 47048,
+    "title": "Мем из Pinterest #243",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 244,
+    "ticker": "PIN-244",
+    "file": "244.webp",
+    "phash": "abca2686996387b5",
+    "content_type": "image/webp",
+    "file_size_bytes": 46420,
+    "title": "Мем из Pinterest #244",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 245,
+    "ticker": "PIN-245",
+    "file": "245.webp",
+    "phash": "cf005b4a351be39d",
+    "content_type": "image/webp",
+    "file_size_bytes": 41288,
+    "title": "Мем из Pinterest #245",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 246,
+    "ticker": "PIN-246",
+    "file": "246.webp",
+    "phash": "9cb74ce8615a634d",
+    "content_type": "image/webp",
+    "file_size_bytes": 73754,
+    "title": "Мем из Pinterest #246",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 247,
+    "ticker": "PIN-247",
+    "file": "247.webp",
+    "phash": "b668c993a0e59d1e",
+    "content_type": "image/webp",
+    "file_size_bytes": 74410,
+    "title": "Мем из Pinterest #247",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 248,
+    "ticker": "PIN-248",
+    "file": "248.webp",
+    "phash": "b44b923c4de4b4cb",
+    "content_type": "image/webp",
+    "file_size_bytes": 18776,
+    "title": "Мем из Pinterest #248",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 249,
+    "ticker": "PIN-249",
+    "file": "249.webp",
+    "phash": "eece2f8dc1c30394",
+    "content_type": "image/webp",
+    "file_size_bytes": 14364,
+    "title": "Мем из Pinterest #249",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 250,
+    "ticker": "PIN-250",
+    "file": "250.webp",
+    "phash": "8f1ef061ffe04780",
+    "content_type": "image/webp",
+    "file_size_bytes": 21450,
+    "title": "Мем из Pinterest #250",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 251,
+    "ticker": "PIN-251",
+    "file": "251.webp",
+    "phash": "b91ea16c7c741b70",
+    "content_type": "image/webp",
+    "file_size_bytes": 33240,
+    "title": "Мем из Pinterest #251",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 252,
+    "ticker": "PIN-252",
+    "file": "252.webp",
+    "phash": "81165b6f2c78b731",
+    "content_type": "image/webp",
+    "file_size_bytes": 66168,
+    "title": "Мем из Pinterest #252",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 253,
+    "ticker": "PIN-253",
+    "file": "253.webp",
+    "phash": "f5aaab152d1a160f",
+    "content_type": "image/webp",
+    "file_size_bytes": 28496,
+    "title": "Мем из Pinterest #253",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 254,
+    "ticker": "PIN-254",
+    "file": "254.webp",
+    "phash": "f86395af84078769",
+    "content_type": "image/webp",
+    "file_size_bytes": 60952,
+    "title": "Мем из Pinterest #254",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 255,
+    "ticker": "PIN-255",
+    "file": "255.webp",
+    "phash": "9e89b7126916b1d9",
+    "content_type": "image/webp",
+    "file_size_bytes": 35798,
+    "title": "Мем из Pinterest #255",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 256,
+    "ticker": "PIN-256",
+    "file": "256.webp",
+    "phash": "856fd1871e1a7a38",
+    "content_type": "image/webp",
+    "file_size_bytes": 21404,
+    "title": "Мем из Pinterest #256",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 257,
+    "ticker": "PIN-257",
+    "file": "257.webp",
+    "phash": "e4f3c21c491ad6c7",
+    "content_type": "image/webp",
+    "file_size_bytes": 54912,
+    "title": "Мем из Pinterest #257",
+    "description": "",
+    "tags": [
+      "classic",
+      "life"
+    ]
+  },
+  {
+    "index": 258,
+    "ticker": "PIN-258",
+    "file": "258.webp",
+    "phash": "817996d659a92ea5",
+    "content_type": "image/webp",
+    "file_size_bytes": 59412,
+    "title": "Мем из Pinterest #258",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 259,
+    "ticker": "PIN-259",
+    "file": "259.webp",
+    "phash": "84a86bce47963c76",
+    "content_type": "image/webp",
+    "file_size_bytes": 52914,
+    "title": "Мем из Pinterest #259",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 260,
+    "ticker": "PIN-260",
+    "file": "260.webp",
+    "phash": "cc51b38c8d9ca6b3",
+    "content_type": "image/webp",
+    "file_size_bytes": 13176,
+    "title": "Мем из Pinterest #260",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 261,
+    "ticker": "PIN-261",
+    "file": "261.webp",
+    "phash": "eca4930b267f8d52",
+    "content_type": "image/webp",
+    "file_size_bytes": 169776,
+    "title": "Мем из Pinterest #261",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 262,
+    "ticker": "PIN-262",
+    "file": "262.webp",
+    "phash": "8dfaf0ede0131625",
+    "content_type": "image/webp",
+    "file_size_bytes": 101010,
+    "title": "Мем из Pinterest #262",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 263,
+    "ticker": "PIN-263",
+    "file": "263.webp",
+    "phash": "cc70b41f2d2f5a52",
+    "content_type": "image/webp",
+    "file_size_bytes": 45000,
+    "title": "Мем из Pinterest #263",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 264,
+    "ticker": "PIN-264",
+    "file": "264.webp",
+    "phash": "c08f872198d3b7bc",
+    "content_type": "image/webp",
+    "file_size_bytes": 43358,
+    "title": "Мем из Pinterest #264",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 265,
+    "ticker": "PIN-265",
+    "file": "265.webp",
+    "phash": "ca0efce087dd4a0b",
+    "content_type": "image/webp",
+    "file_size_bytes": 226710,
+    "title": "Мем из Pinterest #265",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 266,
+    "ticker": "PIN-266",
+    "file": "266.webp",
+    "phash": "c7129247b76c682f",
+    "content_type": "image/webp",
+    "file_size_bytes": 73410,
+    "title": "Мем из Pinterest #266",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 267,
+    "ticker": "PIN-267",
+    "file": "267.webp",
+    "phash": "c04b1d68bad46cb7",
+    "content_type": "image/webp",
+    "file_size_bytes": 59896,
+    "title": "Мем из Pinterest #267",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 268,
+    "ticker": "PIN-268",
+    "file": "268.webp",
+    "phash": "d1034e6ad387bcca",
+    "content_type": "image/webp",
+    "file_size_bytes": 21972,
+    "title": "Мем из Pinterest #268",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 269,
+    "ticker": "PIN-269",
+    "file": "269.webp",
+    "phash": "ba88fa1ee27883f0",
+    "content_type": "image/webp",
+    "file_size_bytes": 53116,
+    "title": "Мем из Pinterest #269",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 270,
+    "ticker": "PIN-270",
+    "file": "270.webp",
+    "phash": "c73929267ac69b64",
+    "content_type": "image/webp",
+    "file_size_bytes": 15328,
+    "title": "Мем из Pinterest #270",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 271,
+    "ticker": "PIN-271",
+    "file": "271.webp",
+    "phash": "a0358e43e97b5555",
+    "content_type": "image/webp",
+    "file_size_bytes": 81336,
+    "title": "Мем из Pinterest #271",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 272,
+    "ticker": "PIN-272",
+    "file": "272.webp",
+    "phash": "c0c06a7b3b943d3b",
+    "content_type": "image/webp",
+    "file_size_bytes": 62452,
+    "title": "Мем из Pinterest #272",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 273,
+    "ticker": "PIN-273",
+    "file": "273.webp",
+    "phash": "84e9b3a6f85558cc",
+    "content_type": "image/webp",
+    "file_size_bytes": 120798,
+    "title": "Мем из Pinterest #273",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 274,
+    "ticker": "PIN-274",
+    "file": "274.webp",
+    "phash": "dd9b3328ce673094",
+    "content_type": "image/webp",
+    "file_size_bytes": 90270,
+    "title": "Мем из Pinterest #274",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 275,
+    "ticker": "PIN-275",
+    "file": "275.webp",
+    "phash": "e7ed9cd4c4909893",
+    "content_type": "image/webp",
+    "file_size_bytes": 55986,
+    "title": "Мем из Pinterest #275",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 276,
+    "ticker": "PIN-276",
+    "file": "276.webp",
+    "phash": "d7b430cfc5c8cc61",
+    "content_type": "image/webp",
+    "file_size_bytes": 39916,
+    "title": "Мем из Pinterest #276",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 277,
+    "ticker": "PIN-277",
+    "file": "277.webp",
+    "phash": "865b673c60277173",
+    "content_type": "image/webp",
+    "file_size_bytes": 99696,
+    "title": "Мем из Pinterest #277",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 278,
+    "ticker": "PIN-278",
+    "file": "278.webp",
+    "phash": "f3b3e7216614b330",
+    "content_type": "image/webp",
+    "file_size_bytes": 179088,
+    "title": "Мем из Pinterest #278",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 279,
+    "ticker": "PIN-279",
+    "file": "279.webp",
+    "phash": "95728b8e38ebe28c",
+    "content_type": "image/webp",
+    "file_size_bytes": 32714,
+    "title": "Мем из Pinterest #279",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 280,
+    "ticker": "PIN-280",
+    "file": "280.webp",
+    "phash": "bfdcc1373ac84185",
+    "content_type": "image/webp",
+    "file_size_bytes": 45130,
+    "title": "Мем из Pinterest #280",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 281,
+    "ticker": "PIN-281",
+    "file": "281.webp",
+    "phash": "87faf8ddd884c380",
+    "content_type": "image/webp",
+    "file_size_bytes": 39946,
+    "title": "Мем из Pinterest #281",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 282,
+    "ticker": "PIN-282",
+    "file": "282.webp",
+    "phash": "bdccc293c86c3339",
+    "content_type": "image/webp",
+    "file_size_bytes": 73166,
+    "title": "Мем из Pinterest #282",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 283,
+    "ticker": "PIN-283",
+    "file": "283.webp",
+    "phash": "dba63d59a692c684",
+    "content_type": "image/webp",
+    "file_size_bytes": 50594,
+    "title": "Мем из Pinterest #283",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 284,
+    "ticker": "PIN-284",
+    "file": "284.webp",
+    "phash": "93f0c40b0f8772cf",
+    "content_type": "image/webp",
+    "file_size_bytes": 46264,
+    "title": "Мем из Pinterest #284",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 285,
+    "ticker": "PIN-285",
+    "file": "285.webp",
+    "phash": "815d3632da499d9e",
+    "content_type": "image/webp",
+    "file_size_bytes": 21308,
+    "title": "Мем из Pinterest #285",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 286,
+    "ticker": "PIN-286",
+    "file": "286.webp",
+    "phash": "a803db6ece70732c",
+    "content_type": "image/webp",
+    "file_size_bytes": 88370,
+    "title": "Мем из Pinterest #286",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 287,
+    "ticker": "PIN-287",
+    "file": "287.webp",
+    "phash": "8caeb67c58a3159c",
+    "content_type": "image/webp",
+    "file_size_bytes": 51852,
+    "title": "Мем из Pinterest #287",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 288,
+    "ticker": "PIN-288",
+    "file": "288.webp",
+    "phash": "9f7c7883c906a731",
+    "content_type": "image/webp",
+    "file_size_bytes": 47312,
+    "title": "Мем из Pinterest #288",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 289,
+    "ticker": "PIN-289",
+    "file": "289.webp",
+    "phash": "848713136d743f2f",
+    "content_type": "image/webp",
+    "file_size_bytes": 108518,
+    "title": "Мем из Pinterest #289",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 290,
+    "ticker": "PIN-290",
+    "file": "290.webp",
+    "phash": "c0344f32377f6607",
+    "content_type": "image/webp",
+    "file_size_bytes": 39354,
+    "title": "Мем из Pinterest #290",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 291,
+    "ticker": "PIN-291",
+    "file": "291.webp",
+    "phash": "91e20fcf8cb23837",
+    "content_type": "image/webp",
+    "file_size_bytes": 46212,
+    "title": "Мем из Pinterest #291",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 292,
+    "ticker": "PIN-292",
+    "file": "292.webp",
+    "phash": "c4a97793991872e6",
+    "content_type": "image/webp",
+    "file_size_bytes": 42880,
+    "title": "Мем из Pinterest #292",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 293,
+    "ticker": "PIN-293",
+    "file": "293.webp",
+    "phash": "bceb471e633114e4",
+    "content_type": "image/webp",
+    "file_size_bytes": 56544,
+    "title": "Мем из Pinterest #293",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 294,
+    "ticker": "PIN-294",
+    "file": "294.webp",
+    "phash": "87936b4cdcea3232",
+    "content_type": "image/webp",
+    "file_size_bytes": 83950,
+    "title": "Мем из Pinterest #294",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 295,
+    "ticker": "PIN-295",
+    "file": "295.webp",
+    "phash": "d2c22535e4c3e5e3",
+    "content_type": "image/webp",
+    "file_size_bytes": 53406,
+    "title": "Мем из Pinterest #295",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 296,
+    "ticker": "PIN-296",
+    "file": "296.webp",
+    "phash": "daee4e0e4e6149c5",
+    "content_type": "image/webp",
+    "file_size_bytes": 54572,
+    "title": "Мем из Pinterest #296",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 297,
+    "ticker": "PIN-297",
+    "file": "297.webp",
+    "phash": "db5eb6869132d291",
+    "content_type": "image/webp",
+    "file_size_bytes": 53990,
+    "title": "Мем из Pinterest #297",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 298,
+    "ticker": "PIN-298",
+    "file": "298.webp",
+    "phash": "871c5c29363363de",
+    "content_type": "image/webp",
+    "file_size_bytes": 65686,
+    "title": "Мем из Pinterest #298",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 299,
+    "ticker": "PIN-299",
+    "file": "299.webp",
+    "phash": "c1783f173b4b8913",
+    "content_type": "image/webp",
+    "file_size_bytes": 36858,
+    "title": "Мем из Pinterest #299",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 300,
+    "ticker": "PIN-300",
+    "file": "300.webp",
+    "phash": "d9c6c438133f91f8",
+    "content_type": "image/webp",
+    "file_size_bytes": 57584,
+    "title": "Мем из Pinterest #300",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 301,
+    "ticker": "PIN-301",
+    "file": "301.webp",
+    "phash": "d71f1e282865716d",
+    "content_type": "image/webp",
+    "file_size_bytes": 39034,
+    "title": "Мем из Pinterest #301",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 302,
+    "ticker": "PIN-302",
+    "file": "302.webp",
+    "phash": "ea95b3a26860f6c6",
+    "content_type": "image/webp",
+    "file_size_bytes": 70150,
+    "title": "Мем из Pinterest #302",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 303,
+    "ticker": "PIN-303",
+    "file": "303.webp",
+    "phash": "b4fedf83c0a04725",
+    "content_type": "image/webp",
+    "file_size_bytes": 27530,
+    "title": "Мем из Pinterest #303",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 304,
+    "ticker": "PIN-304",
+    "file": "304.webp",
+    "phash": "8a33672327dc9327",
+    "content_type": "image/webp",
+    "file_size_bytes": 92308,
+    "title": "Мем из Pinterest #304",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 305,
+    "ticker": "PIN-305",
+    "file": "305.webp",
+    "phash": "ccb30c8b326d4b6e",
+    "content_type": "image/webp",
+    "file_size_bytes": 36316,
+    "title": "Мем из Pinterest #305",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 306,
+    "ticker": "PIN-306",
+    "file": "306.webp",
+    "phash": "9a65765152c7d1f0",
+    "content_type": "image/webp",
+    "file_size_bytes": 7218,
+    "title": "Мем из Pinterest #306",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 307,
+    "ticker": "PIN-307",
+    "file": "307.webp",
+    "phash": "c38319bc866c35b7",
+    "content_type": "image/webp",
+    "file_size_bytes": 22284,
+    "title": "Мем из Pinterest #307",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 308,
+    "ticker": "PIN-308",
+    "file": "308.webp",
+    "phash": "d3346d0ccdcbe330",
+    "content_type": "image/webp",
+    "file_size_bytes": 9678,
+    "title": "Мем из Pinterest #308",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 309,
+    "ticker": "PIN-309",
+    "file": "309.webp",
+    "phash": "e3cc4976f60c0da6",
+    "content_type": "image/webp",
+    "file_size_bytes": 33412,
+    "title": "Мем из Pinterest #309",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 310,
+    "ticker": "PIN-310",
+    "file": "310.webp",
+    "phash": "b3e4d8cb808637c7",
+    "content_type": "image/webp",
+    "file_size_bytes": 72418,
+    "title": "Мем из Pinterest #310",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 311,
+    "ticker": "PIN-311",
+    "file": "311.webp",
+    "phash": "a626cccbfdb8c811",
+    "content_type": "image/webp",
+    "file_size_bytes": 40192,
+    "title": "Мем из Pinterest #311",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  },
+  {
+    "index": 312,
+    "ticker": "PIN-312",
+    "file": "312.webp",
+    "phash": "cb8925ed37683499",
+    "content_type": "image/webp",
+    "file_size_bytes": 33092,
+    "title": "Мем из Pinterest #312",
+    "description": "",
+    "tags": [
+      "animals",
+      "classic"
+    ]
+  }
+]
