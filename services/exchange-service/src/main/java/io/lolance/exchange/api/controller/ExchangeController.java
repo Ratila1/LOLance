@@ -6,6 +6,8 @@ import io.lolance.exchange.application.core.TradingService;
 import io.lolance.exchange.domain.model.Player;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
 import io.lolance.exchange.infrastructure.security.PlayerPrincipal;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +34,8 @@ public class ExchangeController {
     }
 
     @GetMapping("/instruments/{ticker}")
-    public ExchangeDtos.InstrumentResponse instrument(@PathVariable String ticker) {
+    public ExchangeDtos.InstrumentResponse instrument(
+            @Parameter(schema = @Schema(pattern = "^[A-Z0-9]{2,8}$")) @PathVariable String ticker) {
         return tradingService.getInstrument(ticker);
     }
 
@@ -44,6 +47,7 @@ public class ExchangeController {
     @PostMapping("/orders")
     public ResponseEntity<ExchangeDtos.OrderResponse> placeOrder(
             @AuthenticationPrincipal PlayerPrincipal principal,
+            @Parameter(schema = @Schema(maxLength = 64))
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody ExchangeDtos.PlaceOrderRequest request
     ) {
@@ -69,9 +73,12 @@ public class ExchangeController {
     @GetMapping("/orders")
     public List<ExchangeDtos.OrderResponse> listOrders(
             @AuthenticationPrincipal PlayerPrincipal principal,
+            @Parameter(schema = @Schema(allowableValues = {"OPEN", "FILLED", "CANCELLED", "ALL"}))
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String ticker,
+            @Parameter(schema = @Schema(type = "integer", format = "int32", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") int page,
+            @Parameter(schema = @Schema(type = "integer", format = "int32", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") int size
     ) {
         Player player = requirePlayer(principal);
@@ -96,6 +103,7 @@ public class ExchangeController {
     @GetMapping("/orderbook/{ticker}")
     public ExchangeDtos.OrderBookResponse orderBook(
             @PathVariable String ticker,
+            @Parameter(schema = @Schema(type = "integer", format = "int32", minimum = "1", maximum = "100", defaultValue = "10"))
             @RequestParam(defaultValue = "10") int depth
     ) {
         return tradingService.getOrderBook(ticker, depth);
@@ -106,7 +114,9 @@ public class ExchangeController {
             @AuthenticationPrincipal PlayerPrincipal principal,
             @RequestParam(required = false) String ticker,
             @RequestParam(defaultValue = "false") boolean mine,
+            @Parameter(schema = @Schema(type = "integer", format = "int32", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") int page,
+            @Parameter(schema = @Schema(type = "integer", format = "int32", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") int size
     ) {
         Player player = requirePlayer(principal);

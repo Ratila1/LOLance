@@ -137,6 +137,28 @@ public class OrderRepository {
 
     public record Level(long priceMinor, long quantity) {}
 
+    /**
+     * Open quantity per ticker and side in one grouped query. Feeds the
+     * exchange_orderbook_depth gauge (see OrderBookDepthMetrics).
+     */
+    public List<TickerSideDepth> sumOpenQuantityByTickerAndSide() {
+        String sql = """
+                select ticker, side, sum(quantity - filled_quantity) as qty
+                from orders
+                where status in ('OPEN', 'PARTIALLY_FILLED')
+                group by ticker, side
+                """;
+        return dsl.resultQuery(sql).fetch(r -> {
+            Object qty = r.get("qty");
+            return new TickerSideDepth(
+                    r.get("ticker", String.class),
+                    OrderSide.valueOf(r.get("side", String.class)),
+                    qty instanceof Number n ? n.longValue() : 0L);
+        });
+    }
+
+    public record TickerSideDepth(String ticker, OrderSide side, long quantity) {}
+
     public List<Order> findOpenByTickerForUpdate(String ticker) {
         return dsl.selectFrom(ORDERS)
                 .where(ORDERS.TICKER.eq(ticker)

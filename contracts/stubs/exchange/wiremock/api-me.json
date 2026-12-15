@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/me"
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "playerId": "66666666-6666-6666-6666-666666666666",
+      "displayName": "Alice",
+      "kind": "HUMAN",
+      "email": "alice@example.com"
+    }
+  }
+}

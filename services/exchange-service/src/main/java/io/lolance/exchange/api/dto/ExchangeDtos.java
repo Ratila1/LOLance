@@ -4,6 +4,7 @@ import io.lolance.exchange.domain.enums.OrderSide;
 import io.lolance.exchange.domain.enums.OrderStatus;
 import io.lolance.exchange.domain.enums.OrderType;
 import io.lolance.exchange.domain.enums.TradeKind;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -20,18 +21,23 @@ public final class ExchangeDtos {
     private ExchangeDtos() {
     }
 
+    @Schema(name = "PlaceOrderRequest")
     public record PlaceOrderRequest(
             @NotBlank
             @Pattern(regexp = "^[A-Z0-9]{2,8}$", message = "ticker must match ^[A-Z0-9]{2,8}$")
             String ticker,
             @NotNull OrderSide side,
             @NotNull OrderType type,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             @Min(value = 1, message = "quantity must be >= 1")
             @Max(value = 10_000, message = "quantity must be <= 10000")
             long quantity,
+            @Schema(nullable = true, minimum = "1",
+                    description = "Required for LIMIT, must be omitted for MARKET.")
             @Max(value = 1_000_000_000_000L, message = "priceMinor must be <= 1000000000000")
             Long priceMinor
     ) {
+        @Schema(hidden = true)
         @AssertTrue(message = "priceMinor is required and must be >= 1 for LIMIT orders")
         public boolean isLimitPriceValid() {
             if (type != OrderType.LIMIT) {
@@ -40,6 +46,7 @@ public final class ExchangeDtos {
             return priceMinor != null && priceMinor >= 1;
         }
 
+        @Schema(hidden = true)
         @AssertTrue(message = "priceMinor must be omitted for MARKET orders")
         public boolean isMarketPriceValid() {
             if (type != OrderType.MARKET) {
@@ -49,21 +56,23 @@ public final class ExchangeDtos {
         }
     }
 
+    @Schema(name = "Order")
     public record OrderResponse(
             UUID orderId,
             String ticker,
             OrderSide side,
             OrderType type,
             long quantity,
-            Long priceMinor,
+            @Schema(nullable = true) Long priceMinor,
             long filledQuantity,
-            Long avgFillPriceMinor,
+            @Schema(nullable = true) Long avgFillPriceMinor,
             OrderStatus status,
             Instant createdAt,
             Instant updatedAt
     ) {
     }
 
+    @Schema(name = "Portfolio")
     public record PortfolioResponse(
             UUID playerId,
             String displayName,
@@ -73,6 +82,7 @@ public final class ExchangeDtos {
     ) {
     }
 
+    @Schema(name = "Position")
     public record PositionResponse(
             String ticker,
             long quantity,
@@ -81,24 +91,28 @@ public final class ExchangeDtos {
     ) {
     }
 
+    @Schema(name = "OrderBook")
     public record OrderBookResponse(
             String ticker,
-            Long lastPriceMinor,
+            @Schema(nullable = true) Long lastPriceMinor,
             List<LevelResponse> bids,
             List<LevelResponse> asks,
             Instant asOf
     ) {
     }
 
+    @Schema(name = "Level")
     public record LevelResponse(
             long priceMinor,
             long quantity
     ) {
     }
 
+    @Schema(name = "Instrument")
     public record InstrumentResponse(
             String ticker,
             UUID memeId,
+            @Schema(allowableValues = {"TRADING", "DELISTED"})
             String status,
             long lastPriceMinor,
             long totalShares,
@@ -106,6 +120,7 @@ public final class ExchangeDtos {
     ) {
     }
 
+    @Schema(name = "Trade")
     public record TradeResponse(
             UUID tradeId,
             String ticker,
@@ -119,9 +134,10 @@ public final class ExchangeDtos {
     ) {
     }
 
+    @Schema(name = "Quote")
     public record QuoteResponse(
             String ticker,
-            Long lastPriceMinor
+            @Schema(nullable = true) Long lastPriceMinor
     ) {
     }
 
@@ -134,16 +150,19 @@ public final class ExchangeDtos {
     ) {
     }
 
+    @Schema(name = "PlayerMe")
     public record PlayerMeResponse(
             UUID playerId,
             String displayName,
+            @Schema(allowableValues = {"HUMAN", "BOT", "MARKET_MAKER", "SYSTEM"})
             String kind,
-            String email
+            @Schema(nullable = true, format = "email") String email
     ) {
     }
 
     public record CreatePlayerRequest(
             @NotBlank @Size(min = 2, max = 64) String displayName,
+            @Schema(allowableValues = {"HUMAN", "BOT", "MARKET_MAKER", "SYSTEM"})
             @NotBlank String kind
     ) {
     }

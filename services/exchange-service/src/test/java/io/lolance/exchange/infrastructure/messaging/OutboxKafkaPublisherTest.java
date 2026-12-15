@@ -29,6 +29,7 @@ class OutboxKafkaPublisherTest {
     @BeforeEach
     void setUp() {
         repo = mock(OutboxRepository.class);
+        when(repo.stats()).thenReturn(new OutboxRepository.OutboxStats(0, null));
         kafka = mock(KafkaTemplate.class);
         pub = publisher(1);
     }

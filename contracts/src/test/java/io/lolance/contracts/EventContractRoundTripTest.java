@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,8 +14,16 @@ class EventContractRoundTripTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
 
-    private static Path fixture(String name) {
-        return Path.of("..", "fixtures", "events", name);
+    private static Path fixture(String name) throws NoSuchFileException {
+        Path dir = Path.of("").toAbsolutePath();
+        while (dir != null) {
+            Path candidate = dir.resolve("fixtures").resolve("events").resolve(name);
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+            dir = dir.getParent();
+        }
+        throw new NoSuchFileException(name);
     }
 
     @Test
@@ -143,33 +152,41 @@ class EventContractRoundTripTest {
         assertEquals(original, back);
     }
 
+    private static String readFixture(String name) throws java.io.IOException {
+        String text = Files.readString(fixture(name));
+        if (!text.isEmpty() && text.charAt(0) == 65279) {
+            text = text.substring(1);
+        }
+        return text;
+    }
+
     @Test
     void fixturesDeserializeToRecords() throws Exception {
-        OrderPlaced placed = mapper.readValue(Files.readString(fixture("order-placed.json")), OrderPlaced.class);
+        OrderPlaced placed = mapper.readValue(readFixture("order-placed.json"), OrderPlaced.class);
         assertEquals("OrderPlaced", placed.eventType());
         assertEquals(OrderStatus.OPEN, placed.status());
         assertEquals(Long.valueOf(120L), placed.priceMinor());
         assertEquals("ACCEPTED", placed.reason());
 
-        OrderPartiallyFilled partially = mapper.readValue(Files.readString(fixture("order-partially-filled.json")), OrderPartiallyFilled.class);
+        OrderPartiallyFilled partially = mapper.readValue(readFixture("order-partially-filled.json"), OrderPartiallyFilled.class);
         assertEquals(OrderStatus.PARTIALLY_FILLED, partially.status());
         assertEquals(4L, partially.filledQuantity());
         assertNull(partially.reason());
 
-        OrderCancelled cancelled = mapper.readValue(Files.readString(fixture("order-cancelled.json")), OrderCancelled.class);
+        OrderCancelled cancelled = mapper.readValue(readFixture("order-cancelled.json"), OrderCancelled.class);
         assertEquals(OrderStatus.CANCELLED, cancelled.status());
         assertEquals("USER_CANCEL", cancelled.reason());
 
-        OrderRejected rejected = mapper.readValue(Files.readString(fixture("order-rejected.json")), OrderRejected.class);
+        OrderRejected rejected = mapper.readValue(readFixture("order-rejected.json"), OrderRejected.class);
         assertNull(rejected.priceMinor());
         assertEquals(OrderStatus.REJECTED, rejected.status());
         assertEquals("MARKET_NO_LIQUIDITY", rejected.reason());
 
-        TradeExecuted trade = mapper.readValue(Files.readString(fixture("trade-executed.json")), TradeExecuted.class);
+        TradeExecuted trade = mapper.readValue(readFixture("trade-executed.json"), TradeExecuted.class);
         assertEquals(TradeKind.NORMAL, trade.kind());
         assertEquals(1L, trade.sequence());
 
-        PlayerRegistered player = mapper.readValue(Files.readString(fixture("player-registered.json")), PlayerRegistered.class);
+        PlayerRegistered player = mapper.readValue(readFixture("player-registered.json"), PlayerRegistered.class);
         assertEquals(PlayerKind.HUMAN, player.kind());
         assertEquals(1000000L, player.initialBalanceMinor());
     }

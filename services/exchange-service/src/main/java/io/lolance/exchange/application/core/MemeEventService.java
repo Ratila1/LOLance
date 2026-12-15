@@ -10,6 +10,7 @@ import io.lolance.exchange.domain.enums.PlayerKind;
 import io.lolance.exchange.domain.enums.PlayerStatus;
 import io.lolance.exchange.domain.enums.TradeKind;
 import io.lolance.exchange.domain.model.Account;
+import io.lolance.exchange.domain.model.ApiKey;
 import io.lolance.exchange.domain.model.Instrument;
 import io.lolance.exchange.domain.model.Order;
 import io.lolance.exchange.domain.model.OutboxMessage;
@@ -18,16 +19,19 @@ import io.lolance.exchange.domain.model.Position;
 import io.lolance.exchange.domain.model.Trade;
 import io.lolance.exchange.infrastructure.messaging.MemeDelistedEvent;
 import io.lolance.exchange.infrastructure.messaging.MemeListedEvent;
+import io.lolance.exchange.infrastructure.security.ApiKeyAuthenticationFilter;
 import io.lolance.exchange.infrastructure.persistence.AccountRepository;
+import io.lolance.exchange.infrastructure.persistence.ApiKeyRepository;
 import io.lolance.exchange.infrastructure.persistence.InstrumentRepository;
 import io.lolance.exchange.infrastructure.persistence.OrderRepository;
 import io.lolance.exchange.infrastructure.persistence.OutboxRepository;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
 import io.lolance.exchange.infrastructure.persistence.PositionRepository;
 import io.lolance.exchange.infrastructure.persistence.TradeRepository;
+import io.lolance.exchange.infrastructure.tracing.TraceContextPropagator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.jooq.DSLContext;
 import org.jooq.Record;
@@ -35,12 +39,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.security.SecureRandom;
 
 @Service
 public class MemeEventService {
@@ -49,10 +56,13 @@ public class MemeEventService {
     private static final String TOPIC_ORDERS = "orders";
     private static final String TOPIC_PLAYERS = "players";
     private static final long DEFAULT_TOTAL_SHARES = 10_000L;
+    private static final long INITIAL_BALANCE_MINOR = 100_000_000L;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final InstrumentRepository instrumentRepository;
     private final PlayerRepository playerRepository;
     private final AccountRepository accountRepository;
+    private final ApiKeyRepository apiKeyRepository;
     private final PositionRepository positionRepository;
     private final OrderRepository orderRepository;
     private final TradeRepository tradeRepository;
@@ -60,20 +70,26 @@ public class MemeEventService {
     private final ExchangeCoreService exchangeCoreService;
     private final ObjectMapper objectMapper;
     private final DSLContext dsl;
+    private final String bootstrapApiKey;
+    private final TraceContextPropagator traceContextPropagator;
 
     public MemeEventService(InstrumentRepository instrumentRepository,
                             PlayerRepository playerRepository,
                             AccountRepository accountRepository,
+                            ApiKeyRepository apiKeyRepository,
                             PositionRepository positionRepository,
                             OrderRepository orderRepository,
                             TradeRepository tradeRepository,
                             OutboxRepository outboxRepository,
                             ExchangeCoreService exchangeCoreService,
                             ObjectMapper objectMapper,
-                            DSLContext dsl) {
+                            DSLContext dsl,
+                            TraceContextPropagator traceContextPropagator,
+                            @Value("${exchange.bootstrap.market-maker-api-key:}") String bootstrapApiKey) {
         this.instrumentRepository = instrumentRepository;
         this.playerRepository = playerRepository;
         this.accountRepository = accountRepository;
+        this.apiKeyRepository = apiKeyRepository;
         this.positionRepository = positionRepository;
         this.orderRepository = orderRepository;
         this.tradeRepository = tradeRepository;
@@ -81,6 +97,8 @@ public class MemeEventService {
         this.exchangeCoreService = exchangeCoreService;
         this.objectMapper = objectMapper;
         this.dsl = dsl;
+        this.bootstrapApiKey = bootstrapApiKey;
+        this.traceContextPropagator = traceContextPropagator;
     }
 
     @Transactional
@@ -118,7 +136,7 @@ public class MemeEventService {
             throw new ApiException(HttpStatus.CONFLICT, "TICKER_ALREADY_EXISTS", "Ticker already exists for another meme: " + ticker);
         }
 
-        UUID mmPlayerId = ensureMarketMakerPlayer(now);
+        UUID mmPlayerId = ensureMarketMakerPlayer();
         // Give MM the full float for this instrument at initial price (bootstrap inventory).
         Position mmPos = positionRepository.findForUpdate(mmPlayerId, ticker)
                 .orElse(new Position(mmPlayerId, ticker, 0L, 0L, 0L));
@@ -247,12 +265,45 @@ public class MemeEventService {
         instrumentRepository.updateLastPrice(ticker, priceMinor);
     }
 
-    private UUID ensureMarketMakerPlayer(Instant now) {
-        return ensureSingletonPlayer(PlayerKind.MARKET_MAKER, "Market Maker", now);
+    public UUID ensureMarketMakerPlayer() {
+        return playerRepository.findFirstByKind(PlayerKind.MARKET_MAKER)
+                .map(Player::id)
+                .orElseGet(() -> createMarketMakerPlayer());
     }
 
     private UUID ensureSystemPlayer(Instant now) {
         return ensureSingletonPlayer(PlayerKind.SYSTEM, "System Treasury", now);
+    }
+
+    private UUID createMarketMakerPlayer() {
+        Instant now = Instant.now();
+        UUID playerId = UUID.randomUUID();
+        playerRepository.insert(new Player(playerId, "Market Maker", PlayerKind.MARKET_MAKER, PlayerStatus.ACTIVE, null, null, now, now));
+        exchangeCoreService.createAccount(playerId, INITIAL_BALANCE_MINOR);
+        registerBootstrapApiKey(playerId);
+        insertPlayerRegisteredEvent(playerId, "Market Maker", PlayerKind.MARKET_MAKER, INITIAL_BALANCE_MINOR, now);
+        return playerId;
+    }
+
+    private void registerBootstrapApiKey(UUID playerId) {
+        String configured = bootstrapApiKey;
+        if (configured != null && !configured.isBlank()) {
+            String keyHash = ApiKeyAuthenticationFilter.sha256Hex(configured);
+            String keyPrefix = configured.substring(0, Math.min(12, configured.length()));
+            Instant now = Instant.now();
+            apiKeyRepository.insert(new ApiKey(keyHash, keyPrefix, playerId, "market-maker-bootstrap",
+                    now, null, now.plus(Duration.ofDays(90)), false));
+            return;
+        }
+        log.warn("BOOTSTRAP_MM_API_KEY is empty; generated a random market-maker api key (raw key not logged)");
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        String rawKey = "lol_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String keyHash = ApiKeyAuthenticationFilter.sha256Hex(rawKey);
+        String keyPrefix = rawKey.substring(0, Math.min(12, rawKey.length()));
+        Instant now = Instant.now();
+        apiKeyRepository.insert(new ApiKey(keyHash, keyPrefix, playerId, "market-maker-bootstrap",
+                now, null, now.plus(Duration.ofDays(90)), false));
     }
 
     /**
@@ -339,7 +390,7 @@ public class MemeEventService {
             UUID eventId = UUID.randomUUID();
             payload.put("eventId", eventId.toString());
             String json = objectMapper.writeValueAsString(payload);
-            String traceContext = MDC.get("traceId");
+            String traceContext = traceContextPropagator.currentTraceparent();
             outboxRepository.insert(OutboxMessage.pending(eventId, topic, key, eventType, json, traceContext, now));
         } catch (JacksonException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to serialize outbox payload");

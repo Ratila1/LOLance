@@ -1,5 +1,6 @@
 package io.lolance.exchange.api.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -28,7 +29,7 @@ public final class AuthDtos {
 
     public record AuthResponse(
             String accessToken,
-            String tokenType,
+            @Schema(example = "Bearer") String tokenType,
             long expiresInSeconds,
             PlayerResponse player
     ) {
@@ -41,8 +42,8 @@ public final class AuthDtos {
     }
 
     public record PlayerResponse(
-            String playerId,
-            String email,
+            @Schema(format = "uuid") String playerId,
+            @Schema(nullable = true, format = "email") String email,
             String displayName,
             boolean emailVerified
     ) {

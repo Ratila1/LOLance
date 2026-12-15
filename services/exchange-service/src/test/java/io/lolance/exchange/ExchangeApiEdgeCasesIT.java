@@ -72,7 +72,7 @@ class ExchangeApiEdgeCasesIT {
 
     @Test
     void quotesAndReconcile() throws Exception {
-        Resp mm = postJson("/admin/players", Map.of("displayName", "MM", "kind", "MARKET_MAKER"),
+        Resp mm = postJson("/admin/players", Map.of("displayName", "MM", "kind", "BOT"),
                 Map.of("X-Admin-Token", "test-admin-token-test-token-1234567890"));
         assertThat(mm.status).isEqualTo(201);
         String mmId = (String) mm.map().get("playerId");

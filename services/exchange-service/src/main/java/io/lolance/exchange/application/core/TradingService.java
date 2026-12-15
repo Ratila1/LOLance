@@ -24,6 +24,7 @@ import io.lolance.exchange.infrastructure.persistence.OutboxRepository;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
 import io.lolance.exchange.infrastructure.persistence.PositionRepository;
 import io.lolance.exchange.infrastructure.persistence.TradeRepository;
+import io.lolance.exchange.infrastructure.tracing.TraceContextPropagator;
 import io.lolance.exchange.infrastructure.websocket.OrderBookWebSocketHandler;
 import io.lolance.exchange.infrastructure.websocket.TradeBroadcastPublisher;
 import io.micrometer.core.instrument.Counter;
@@ -31,7 +32,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -71,6 +71,7 @@ public class TradingService {
     private final TradeBroadcastPublisher broadcast;
     private final PlayerRepository playerRepository;
     private final MeterRegistry meterRegistry;
+    private final TraceContextPropagator traceContextPropagator;
     private final Counter idempotentReplaysTotal;
     // Striped locks: fixed array indexed by ticker hash — bounded memory
     // (no unbounded per-ticker map growth); unrelated tickers sharing a
@@ -98,8 +99,9 @@ public class TradingService {
                           TransactionTemplate tx,
                           ObjectMapper objectMapper,
                           TradeBroadcastPublisher broadcast,
-                          PlayerRepository playerRepository,
-                          MeterRegistry meterRegistry) {
+PlayerRepository playerRepository,
+                 MeterRegistry meterRegistry,
+                 TraceContextPropagator traceContextPropagator) {
         this.orderRepository = orderRepository;
         this.tradeRepository = tradeRepository;
         this.accountRepository = accountRepository;
@@ -112,6 +114,7 @@ public class TradingService {
         this.broadcast = broadcast;
         this.playerRepository = playerRepository;
         this.meterRegistry = meterRegistry;
+        this.traceContextPropagator = traceContextPropagator;
         this.idempotentReplaysTotal = Counter.builder("exchange_idempotent_replays_total")
                 .description("Total idempotent order placement replays")
                 .register(meterRegistry);
@@ -743,7 +746,7 @@ public class TradingService {
             UUID eventId = UUID.randomUUID();
             payload.put("eventId", eventId.toString());
             String json = objectMapper.writeValueAsString(payload);
-            String traceContext = MDC.get("traceId");
+            String traceContext = traceContextPropagator.currentTraceparent();
             outboxRepository.insert(new OutboxMessage(eventId, topic, key, eventType, json,
                     traceContext, now, null, 0, now, null, null, 0, null));
         } catch (JacksonException e) {

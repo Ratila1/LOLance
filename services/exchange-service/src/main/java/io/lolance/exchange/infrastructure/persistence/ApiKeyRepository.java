@@ -47,16 +47,33 @@ public class ApiKeyRepository {
                 .from(API_KEYS)
                 .where(API_KEYS.KEY_HASH.eq(keyHash).and(API_KEYS.REVOKED.isFalse())
                         .and(expiresField.isNull().or(expiresField.gt(now))))
-                .fetchOptional(r -> new ApiKey(
-                        r.get(API_KEYS.KEY_HASH),
-                        r.get(API_KEYS.KEY_PREFIX),
-                        r.get(API_KEYS.PLAYER_ID),
-                        r.get(API_KEYS.NAME),
-                        r.get(API_KEYS.CREATED_AT).toInstant(),
-                        r.get(API_KEYS.LAST_USED_AT) == null ? null : r.get(API_KEYS.LAST_USED_AT).toInstant(),
-                        r.get(expiresField) == null ? null : r.get(expiresField).toInstant(),
-                        r.get(API_KEYS.REVOKED)
-                ));
+                .fetchOptional(r -> mapForKeyLookup(r, expiresField));
+    }
+
+    /**
+     * Lookup that ignores revoked/expiry so the authentication filter can report
+     * a precise failure reason (bad_key vs revoked vs expired_token).
+     */
+    public Optional<ApiKey> findByHash(String keyHash) {
+        var expiresField = DSL.field("expires_at", OffsetDateTime.class);
+        return dsl.select(API_KEYS.KEY_HASH, API_KEYS.KEY_PREFIX, API_KEYS.PLAYER_ID, API_KEYS.NAME,
+                        API_KEYS.CREATED_AT, API_KEYS.LAST_USED_AT, API_KEYS.REVOKED, expiresField)
+                .from(API_KEYS)
+                .where(API_KEYS.KEY_HASH.eq(keyHash))
+                .fetchOptional(r -> mapForKeyLookup(r, expiresField));
+    }
+
+    private ApiKey mapForKeyLookup(org.jooq.Record r, org.jooq.Field<OffsetDateTime> expiresField) {
+        return new ApiKey(
+                r.get(API_KEYS.KEY_HASH),
+                r.get(API_KEYS.KEY_PREFIX),
+                r.get(API_KEYS.PLAYER_ID),
+                r.get(API_KEYS.NAME),
+                r.get(API_KEYS.CREATED_AT).toInstant(),
+                r.get(API_KEYS.LAST_USED_AT) == null ? null : r.get(API_KEYS.LAST_USED_AT).toInstant(),
+                r.get(expiresField) == null ? null : r.get(expiresField).toInstant(),
+                r.get(API_KEYS.REVOKED)
+        );
     }
 
     public void markUsed(String keyHash, Instant usedAt) {

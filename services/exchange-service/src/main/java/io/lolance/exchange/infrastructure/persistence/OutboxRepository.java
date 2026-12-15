@@ -157,10 +157,24 @@ public class OutboxRepository {
     }
 
     public long countPending() {
-        Long count = dsl.selectCount().from(OUTBOX)
+        return stats().pending();
+    }
+
+    /**
+     * Pending backlog and age of the oldest unpublished row in one round trip.
+     * The oldest row drives the publish-lag gauge (now - created_at).
+     */
+    public OutboxStats stats() {
+        var row = dsl.select(DSL.count(), DSL.min(OUTBOX.CREATED_AT))
+                .from(OUTBOX)
                 .where(OUTBOX.PUBLISHED_AT.isNull().and(DEAD_AT.isNull()))
-                .fetchOne(0, Long.class);
-        return count == null ? 0L : count;
+                .fetchOne();
+        long pending = row == null ? 0L : row.get(0, Integer.class).longValue();
+        OffsetDateTime oldest = row == null ? null : row.get(1, OffsetDateTime.class);
+        return new OutboxStats(pending, oldest == null ? null : oldest.toInstant());
+    }
+
+    public record OutboxStats(long pending, Instant oldestCreatedAt) {
     }
 
     private OutboxMessage mapRaw(Record r) {

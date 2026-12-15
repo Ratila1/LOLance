@@ -4,7 +4,9 @@ import io.lolance.exchange.domain.model.IdempotencyKey;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -38,5 +40,31 @@ public class IdempotencyKeyRepository {
                         r.getOrderId(),
                         r.getCreatedAt().toInstant()
                 ));
+    }
+
+    public List<IdempotencyKey> findExpired(Instant cutoff, int limit) {
+        return dsl.selectFrom(IDEMPOTENCY_KEYS)
+                .where(IDEMPOTENCY_KEYS.CREATED_AT.lt(cutoff.atOffset(ZoneOffset.UTC)))
+                .orderBy(IDEMPOTENCY_KEYS.CREATED_AT.asc())
+                .limit(limit)
+                .fetch(r -> new IdempotencyKey(
+                        r.getPlayerId(),
+                        r.getKey(),
+                        r.getRequestHash(),
+                        r.getOrderId(),
+                        r.getCreatedAt().toInstant()
+                ));
+    }
+
+    public int deleteExpired(Instant cutoff, int batchSize) {
+        List<IdempotencyKey> expired = findExpired(cutoff, batchSize);
+        int deleted = 0;
+        for (IdempotencyKey record : expired) {
+            deleted += dsl.deleteFrom(IDEMPOTENCY_KEYS)
+                    .where(IDEMPOTENCY_KEYS.PLAYER_ID.eq(record.playerId())
+                            .and(IDEMPOTENCY_KEYS.KEY.eq(record.key())))
+                    .execute();
+        }
+        return deleted;
     }
 }

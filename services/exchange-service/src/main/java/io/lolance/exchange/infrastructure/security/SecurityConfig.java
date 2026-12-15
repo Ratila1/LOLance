@@ -1,6 +1,7 @@
 package io.lolance.exchange.infrastructure.security;
 
 import jakarta.servlet.http.HttpServletResponse;
+import io.lolance.exchange.infrastructure.metrics.AuthMetrics;
 import org.slf4j.MDC;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,7 +30,8 @@ public class SecurityConfig {
                                             ApiKeyAuthenticationFilter apiKeyAuthenticationFilter,
                                             AdminTokenFilter adminTokenFilter,
                                             InternalTokenFilter internalTokenFilter,
-                                            CorsConfigurationSource corsConfigurationSource) throws Exception {
+                                            CorsConfigurationSource corsConfigurationSource,
+                                            AuthMetrics authMetrics) throws Exception {
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(csrf -> csrf.disable())
@@ -44,6 +46,8 @@ public class SecurityConfig {
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
+                            Object reason = request.getAttribute(ApiKeyAuthenticationFilter.AUTH_FAILURE_REASON);
+                            authMetrics.recordFailure(reason instanceof String value ? value : AuthMetrics.NO_KEY);
                             writeProblem(response, 401, "UNAUTHORIZED", "Authentication required", request.getRequestURI());
                         })
                         .accessDeniedHandler((request, response, accessDeniedException) -> {

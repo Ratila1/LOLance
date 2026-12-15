@@ -3,6 +3,7 @@ package io.lolance.exchange.api.admin;
 import io.lolance.exchange.api.error.ApiException;
 import io.lolance.exchange.application.core.ExchangeCoreService;
 import io.lolance.exchange.domain.model.Instrument;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -44,7 +45,9 @@ public class AdminInstrumentController {
     public record CreateInstrumentRequest(
             @NotBlank @Pattern(regexp = "^[A-Z0-9]{2,8}$") String ticker,
             @NotNull UUID memeId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             @Min(1) long initialPriceMinor,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             @Min(1) long totalShares,
             @NotNull UUID marketMakerPlayerId
     ) {}

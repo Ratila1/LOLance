@@ -11,7 +11,7 @@ import io.lolance.exchange.domain.model.OutboxMessage;
 import io.lolance.exchange.domain.model.Player;
 import io.lolance.exchange.infrastructure.persistence.OutboxRepository;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
-import org.slf4j.MDC;
+import io.lolance.exchange.infrastructure.tracing.TraceContextPropagator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,21 +29,24 @@ public class AdminPlayerService {
     private final PlayerRepository playerRepository;
     private final ExchangeCoreService exchangeCoreService;
     private final ApiKeyService apiKeyService;
-    private final OutboxRepository outboxRepository;
+private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
+    private final TraceContextPropagator traceContextPropagator;
     private final long initialBalanceMinor;
 
     public AdminPlayerService(PlayerRepository playerRepository,
                               ExchangeCoreService exchangeCoreService,
                               ApiKeyService apiKeyService,
-                              OutboxRepository outboxRepository,
+OutboxRepository outboxRepository,
                               ObjectMapper objectMapper,
+                              TraceContextPropagator traceContextPropagator,
                               @Value("${exchange.bootstrap.initial-balance-minor:1000000}") long initialBalanceMinor) {
         this.playerRepository = playerRepository;
         this.exchangeCoreService = exchangeCoreService;
         this.apiKeyService = apiKeyService;
-        this.outboxRepository = outboxRepository;
+this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
+        this.traceContextPropagator = traceContextPropagator;
         this.initialBalanceMinor = initialBalanceMinor;
     }
 
@@ -87,7 +90,7 @@ public class AdminPlayerService {
             payload.put("initialBalanceMinor", initialBalanceMinor);
             String json = objectMapper.writeValueAsString(payload);
             outboxRepository.insert(OutboxMessage.pending(eventId, TOPIC_PLAYERS,
-                    player.id().toString(), "PlayerRegistered", json, MDC.get("traceId"), now));
+                    player.id().toString(), "PlayerRegistered", json, traceContextPropagator.currentTraceparent(), now));
         } catch (JacksonException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to serialize PlayerRegistered event");
         }

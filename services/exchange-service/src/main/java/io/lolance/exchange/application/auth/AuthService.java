@@ -13,9 +13,9 @@ import io.lolance.exchange.infrastructure.persistence.EmailVerificationTokenRepo
 import io.lolance.exchange.infrastructure.persistence.OutboxRepository;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
 import io.lolance.exchange.infrastructure.security.JwtService;
+import io.lolance.exchange.infrastructure.tracing.TraceContextPropagator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,6 +59,7 @@ public class AuthService {
     private final MailService mailService;
     private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
+    private final TraceContextPropagator traceContextPropagator;
     private final long initialBalanceMinor;
     private final int maxFailedLoginAttempts;
     private final Duration lockoutDuration;
@@ -70,9 +71,10 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        MailService mailService,
-                       OutboxRepository outboxRepository,
-                       ObjectMapper objectMapper,
-                       @Value("${exchange.bootstrap.initial-balance-minor:1000000}") long initialBalanceMinor,
+OutboxRepository outboxRepository,
+                        ObjectMapper objectMapper,
+                        TraceContextPropagator traceContextPropagator,
+                        @Value("${exchange.bootstrap.initial-balance-minor:1000000}") long initialBalanceMinor,
                        @Value("${exchange.security.login.max-failed-attempts:5}") int maxFailedLoginAttempts,
                        @Value("${exchange.security.login.lockout-minutes:15}") long lockoutMinutes) {
         this.playerRepository = playerRepository;
@@ -84,6 +86,7 @@ public class AuthService {
         this.mailService = mailService;
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
+        this.traceContextPropagator = traceContextPropagator;
         this.initialBalanceMinor = initialBalanceMinor;
         this.maxFailedLoginAttempts = maxFailedLoginAttempts;
         this.lockoutDuration = Duration.ofMinutes(lockoutMinutes);
@@ -238,7 +241,7 @@ public class AuthService {
             payload.put("initialBalanceMinor", balance);
             String json = objectMapper.writeValueAsString(payload);
             outboxRepository.insert(OutboxMessage.pending(eventId, TOPIC_PLAYERS,
-                    player.id().toString(), "PlayerRegistered", json, MDC.get("traceId"), now));
+                    player.id().toString(), "PlayerRegistered", json, traceContextPropagator.currentTraceparent(), now));
         } catch (JacksonException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to serialize PlayerRegistered event");
         }

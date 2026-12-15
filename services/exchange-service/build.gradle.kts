@@ -53,6 +53,7 @@ dependencies {
 
     implementation("io.micrometer:micrometer-tracing-bridge-otel")
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0")
 
     jooqCodegen("org.postgresql:postgresql")
 
@@ -63,6 +64,7 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter:1.20.6")
     testImplementation("org.testcontainers:postgresql:1.20.6")
     testImplementation("org.testcontainers:kafka:1.20.6")
+    testImplementation("net.jqwik:jqwik:1.9.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -100,6 +102,10 @@ jooq {
 
 tasks.named("compileJava") {
     dependsOn(tasks.named("jooqCodegen"))
+}
+
+tasks.bootJar {
+    archiveFileName.set("exchange-service.jar")
 }
 
 tasks.withType<Test> {

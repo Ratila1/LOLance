@@ -8,7 +8,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -16,6 +15,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -31,7 +31,6 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @Component
 @ConditionalOnProperty(prefix = "exchange.outbox.publisher", name = "enabled", havingValue = "true", matchIfMissing = true)
-@ConditionalOnBean(KafkaTemplate.class)
 public class OutboxKafkaPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxKafkaPublisher.class);
@@ -56,6 +55,7 @@ public class OutboxKafkaPublisher {
     private final Counter publishFailureTotal;
     private final Counter dltTotal;
     private final AtomicLong pendingGauge = new AtomicLong(0);
+    private final AtomicLong lagMillis = new AtomicLong(0);
 
     public OutboxKafkaPublisher(OutboxRepository outboxRepository,
                                 KafkaTemplate<String, String> kafkaTemplate,
@@ -67,7 +67,12 @@ public class OutboxKafkaPublisher {
         this.publishSuccessTotal = Counter.builder("exchange_outbox_publish_success_total").register(meterRegistry);
         this.publishFailureTotal = Counter.builder("exchange_outbox_publish_failure_total").register(meterRegistry);
         this.dltTotal = Counter.builder("exchange_outbox_dlt_total").register(meterRegistry);
-        Gauge.builder("exchange_outbox_pending", pendingGauge, AtomicLong::get).register(meterRegistry);
+        Gauge.builder("exchange_outbox_pending", pendingGauge, AtomicLong::get)
+                .description("Unpublished, non-dead outbox rows")
+                .register(meterRegistry);
+        Gauge.builder("exchange_outbox_publish_lag_seconds", lagMillis, v -> v.get() / 1000.0)
+                .description("Age of the oldest unpublished outbox row in seconds")
+                .register(meterRegistry);
         validateBatchBudget(properties);
     }
 
@@ -87,7 +92,7 @@ public class OutboxKafkaPublisher {
         }
         try {
             List<OutboxMessage> batch = outboxRepository.claimBatch(properties.batchSize(), properties.leaseSeconds());
-            pendingGauge.set(outboxRepository.countPending());
+            updateBacklogGauges();
             if (batch.isEmpty()) {
                 return;
             }
@@ -118,8 +123,17 @@ public class OutboxKafkaPublisher {
         } catch (Exception e) {
             log.error("Error during outbox publishing cycle", e);
         } finally {
-            pendingGauge.set(outboxRepository.countPending());
+            updateBacklogGauges();
         }
+    }
+
+    private void updateBacklogGauges() {
+        OutboxRepository.OutboxStats stats = outboxRepository.stats();
+        pendingGauge.set(stats.pending());
+        long lag = stats.oldestCreatedAt() == null
+                ? 0L
+                : Math.max(0L, Duration.between(stats.oldestCreatedAt(), Instant.now()).toMillis());
+        lagMillis.set(lag);
     }
 
     private void publishMessage(OutboxMessage message) throws Exception {

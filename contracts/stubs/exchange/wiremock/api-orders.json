@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/orders"
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "orderId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        "ticker": "STONKS",
+        "side": "BUY",
+        "type": "LIMIT",
+        "quantity": 10,
+        "priceMinor": 120,
+        "filledQuantity": 4,
+        "avgFillPriceMinor": 115,
+        "status": "PARTIALLY_FILLED",
+        "createdAt": "2026-12-09T10:09:10Z",
+        "updatedAt": "2026-12-09T10:09:10Z"
+      }
+    ]
+  }
+}

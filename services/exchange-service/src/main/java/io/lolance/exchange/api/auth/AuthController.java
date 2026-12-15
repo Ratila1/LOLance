@@ -2,6 +2,8 @@ package io.lolance.exchange.api.auth;
 
 import io.lolance.exchange.api.dto.AuthDtos;
 import io.lolance.exchange.application.auth.AuthService;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
@@ -44,7 +46,8 @@ public class AuthController {
 
     @PostMapping("/resend-verification")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void resendVerification(@RequestParam String email) {
+    public void resendVerification(
+            @Parameter(schema = @Schema(format = "email")) @RequestParam String email) {
         authService.resendVerification(email);
     }
 }

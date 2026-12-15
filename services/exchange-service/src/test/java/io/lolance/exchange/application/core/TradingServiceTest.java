@@ -12,6 +12,7 @@ import io.lolance.exchange.domain.model.Order;
 import io.lolance.exchange.domain.model.Player;
 import io.lolance.exchange.domain.model.Position;
 import io.lolance.exchange.infrastructure.persistence.*;
+import io.lolance.exchange.infrastructure.tracing.TraceContextPropagator;
 import io.lolance.exchange.infrastructure.websocket.TradeBroadcastPublisher;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,14 +39,16 @@ class TradingServiceTest {
     TransactionTemplate tx = mock(TransactionTemplate.class);
     PlayerRepository playerRepository = mock(PlayerRepository.class);
     TradeBroadcastPublisher broadcast = mock(TradeBroadcastPublisher.class);
+    TraceContextPropagator traceContextPropagator;
     TradingService service;
 
     @BeforeEach
     void setUp() {
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null));
+        traceContextPropagator = new TraceContextPropagator(mock(io.micrometer.tracing.Tracer.class));
         service = new TradingService(orderRepository, tradeRepository, accountRepository, positionRepository,
                 instrumentRepository, idempotencyKeyRepository, outboxRepository, tx, new ObjectMapper(),
-                broadcast, playerRepository, new SimpleMeterRegistry());
+                broadcast, playerRepository, new SimpleMeterRegistry(), traceContextPropagator);
     }
 
     @Test

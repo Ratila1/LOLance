@@ -13,6 +13,7 @@ import io.lolance.exchange.infrastructure.persistence.OutboxRepository;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
 import io.lolance.exchange.infrastructure.security.ApiKeyAuthenticationFilter;
 import io.lolance.exchange.infrastructure.security.JwtService;
+import io.lolance.exchange.infrastructure.tracing.TraceContextPropagator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
@@ -44,11 +45,13 @@ class AuthServiceTest {
     private final JwtService jwtService = mock(JwtService.class);
     private final MailService mailService = mock(MailService.class);
     private final OutboxRepository outboxRepository = mock(OutboxRepository.class);
+    private final TraceContextPropagator traceContextPropagator =
+            new TraceContextPropagator(mock(io.micrometer.tracing.Tracer.class));
 
     private final AuthService service = new AuthService(
             playerRepository, credentialsRepository, tokenRepository, exchangeCoreService,
             passwordEncoder, jwtService, mailService, outboxRepository,
-            new tools.jackson.databind.ObjectMapper(), 1_000_000L, 5, 15L);
+            new tools.jackson.databind.ObjectMapper(), traceContextPropagator, 1_000_000L, 5, 15L);
 
     @Test
     void loginUnknownEmailRunsDummyMatchesAndReturnsUnified401() {

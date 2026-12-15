@@ -25,6 +25,9 @@ spring:
       enable-auto-commit: false
     listener:
       ack-mode: manual
+      observation-enabled: true
+    template:
+      observation-enabled: true
     producer:
       acks: all
       properties:
@@ -51,6 +54,27 @@ management:
     health:
       probes:
         enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    # 100% sampling: the outbox stores a W3C traceparent for every event and the
+    # Kafka consumer must continue the same trace. An unsampled span is a no-op,
+    # which would make trace_context null, so keep the default at 1.0.
+    sampling:
+      probability: ${TRACING_SAMPLE_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+# One JSON object per line (Elastic Common Schema). ECS includes trace.id/span.id
+# from Micrometer Tracing, so log lines correlate with Tempo traces.
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    io.lolance.exchange: ${LOG_LEVEL_EXCHANGE:INFO}
 
 exchange:
   kafka:
