@@ -1,6 +1,6 @@
 package com.idfinance.bff.exchange.service.impl;
 
-import com.idfinance.bff.exchange.client.ExchangeClient;
+import com.idfinance.bff.exchange.client.PlayerClient;
 import com.idfinance.bff.exchange.dto.auth.ApiKeyResponse;
 import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.exchange.dto.player.CreatePlayerRequest;
@@ -15,20 +15,20 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DefaultPlayerService implements PlayerService {
 
-    private final ExchangeClient exchangeClient;
+    private final PlayerClient playerClient;
 
     @Override
     public PlayerMeDto getMe(AuthContext auth) {
-        return exchangeClient.getMe(auth.normalizedBearer(), auth.apiKey());
+        return playerClient.getMe(auth.normalizedBearer(), auth.apiKey());
     }
 
     @Override
     public ApiKeyResponse createPlayer(String adminToken, CreatePlayerRequest request) {
-        return exchangeClient.createPlayer(adminToken, request);
+        return playerClient.createPlayer(adminToken, request);
     }
 
     @Override
     public ApiKeyResponse rotatePlayerApiKey(String adminToken, UUID playerId) {
-        return exchangeClient.rotatePlayerApiKey(adminToken, playerId);
+        return playerClient.rotatePlayerApiKey(adminToken, playerId);
     }
 }

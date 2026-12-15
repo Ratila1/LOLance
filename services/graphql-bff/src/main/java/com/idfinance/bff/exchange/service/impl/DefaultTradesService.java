@@ -1,7 +1,7 @@
 package com.idfinance.bff.exchange.service.impl;
 
 import com.idfinance.bff.core.validator.ExchangeRequestValidator;
-import com.idfinance.bff.exchange.client.ExchangeClient;
+import com.idfinance.bff.exchange.client.TradesClient;
 import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.exchange.dto.trade.TradeDto;
 import com.idfinance.bff.exchange.service.TradesService;
@@ -14,7 +14,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DefaultTradesService implements TradesService {
 
-    private final ExchangeClient exchangeClient;
+    private final TradesClient tradesClient;
     private final ExchangeRequestValidator validator;
 
     @Override
@@ -22,6 +22,6 @@ public class DefaultTradesService implements TradesService {
         if (ticker != null && !ticker.isBlank()) {
             validator.validateTicker(ticker);
         }
-        return exchangeClient.getTrades(auth.normalizedBearer(), auth.apiKey(), ticker, mine, page, size);
+        return tradesClient.getTrades(auth.normalizedBearer(), auth.apiKey(), ticker, mine, page, size);
     }
 }

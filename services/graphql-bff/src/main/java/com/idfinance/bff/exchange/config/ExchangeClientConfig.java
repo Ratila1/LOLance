@@ -1,7 +1,7 @@
 package com.idfinance.bff.exchange.config;
 
 import com.idfinance.bff.core.util.HttpClientBuilder;
-import com.idfinance.bff.exchange.client.ExchangeClient;
+import com.idfinance.bff.exchange.client.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -17,7 +17,37 @@ public class ExchangeClientConfig {
     private String exchangeServiceUrl;
 
     @Bean
-    public ExchangeClient exchangeClient() {
-        return httpClientBuilder.createHttpClient(exchangeServiceUrl, ExchangeClient.class);
+    public QuoteClient exchangeClient() {
+        return httpClientBuilder.createHttpClient(exchangeServiceUrl, QuoteClient.class);
+    }
+
+    @Bean
+    public AuthClient authClient() {
+        return httpClientBuilder.createHttpClient(exchangeServiceUrl, AuthClient.class);
+    }
+
+    @Bean
+    public InstrumentClient instrumentClient() {
+        return httpClientBuilder.createHttpClient(exchangeServiceUrl, InstrumentClient.class);
+    }
+
+    @Bean
+    public OrderClient orderClient() {
+        return httpClientBuilder.createHttpClient(exchangeServiceUrl, OrderClient.class);
+    }
+
+    @Bean
+    public PlayerClient playerClient() {
+        return httpClientBuilder.createHttpClient(exchangeServiceUrl, PlayerClient.class);
+    }
+
+    @Bean
+    public TradesClient tradesClient() {
+        return httpClientBuilder.createHttpClient(exchangeServiceUrl, TradesClient.class);
+    }
+
+    @Bean
+    public PortfolioClient portfolioClient() {
+        return httpClientBuilder.createHttpClient(exchangeServiceUrl, PortfolioClient.class);
     }
 }

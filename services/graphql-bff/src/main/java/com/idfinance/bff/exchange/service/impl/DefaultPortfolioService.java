@@ -1,6 +1,6 @@
 package com.idfinance.bff.exchange.service.impl;
 
-import com.idfinance.bff.exchange.client.ExchangeClient;
+import com.idfinance.bff.exchange.client.PortfolioClient;
 import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.exchange.dto.portfolio.PortfolioDto;
 import com.idfinance.bff.exchange.dto.portfolio.PortfolioReconcileEntryDto;
@@ -14,15 +14,15 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DefaultPortfolioService implements PortfolioService {
 
-    private final ExchangeClient exchangeClient;
+    private final PortfolioClient portfolioClient;
 
     @Override
     public PortfolioDto getPortfolio(AuthContext auth) {
-        return exchangeClient.getPortfolio(auth.normalizedBearer(), auth.apiKey());
+        return portfolioClient.getPortfolio(auth.normalizedBearer(), auth.apiKey());
     }
 
     @Override
     public List<PortfolioReconcileEntryDto> reconcilePortfolios(String internalToken) {
-        return exchangeClient.reconcilePortfolios(internalToken);
+        return portfolioClient.reconcilePortfolios(internalToken);
     }
 }

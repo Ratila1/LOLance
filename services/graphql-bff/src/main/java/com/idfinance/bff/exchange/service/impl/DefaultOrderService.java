@@ -3,7 +3,7 @@ package com.idfinance.bff.exchange.service.impl;
 import com.idfinance.bff.core.domain.OrderSide;
 import com.idfinance.bff.core.domain.OrderType;
 import com.idfinance.bff.core.validator.ExchangeRequestValidator;
-import com.idfinance.bff.exchange.client.ExchangeClient;
+import com.idfinance.bff.exchange.client.OrderClient;
 import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.exchange.dto.order.OrderBookDto;
 import com.idfinance.bff.exchange.dto.order.OrderDto;
@@ -21,13 +21,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DefaultOrderService implements OrderService {
 
-    private final ExchangeClient exchangeClient;
+    private final OrderClient orderClient;
     private final ExchangeRequestValidator validator;
 
     @Override
     public OrderBookDto getOrderBook(String ticker, int depth) {
         validator.validateTicker(ticker);
-        return exchangeClient.getOrderBook(ticker, depth);
+        return orderClient.getOrderBook(ticker, depth);
     }
 
     @Override
@@ -43,7 +43,7 @@ public class DefaultOrderService implements OrderService {
                 ),
                 idempotencyKey
         );
-        ResponseEntity<OrderDto> response = exchangeClient.placeOrder(
+        ResponseEntity<OrderDto> response = orderClient.placeOrder(
                 auth.normalizedBearer(),
                 auth.apiKey(),
                 idempotencyKey,
@@ -57,16 +57,16 @@ public class DefaultOrderService implements OrderService {
         if (ticker != null && !ticker.isBlank()) {
             validator.validateTicker(ticker);
         }
-        return exchangeClient.getMyOrders(auth.normalizedBearer(), auth.apiKey(), status, ticker, page, size);
+        return orderClient.getMyOrders(auth.normalizedBearer(), auth.apiKey(), status, ticker, page, size);
     }
 
     @Override
     public OrderDto getOrder(AuthContext auth, UUID orderId) {
-        return exchangeClient.getOrder(auth.normalizedBearer(), auth.apiKey(), orderId);
+        return orderClient.getOrder(auth.normalizedBearer(), auth.apiKey(), orderId);
     }
 
     @Override
     public OrderDto cancelOrder(AuthContext auth, UUID orderId) {
-        return exchangeClient.cancelOrder(auth.normalizedBearer(), auth.apiKey(), orderId);
+        return orderClient.cancelOrder(auth.normalizedBearer(), auth.apiKey(), orderId);
     }
 }

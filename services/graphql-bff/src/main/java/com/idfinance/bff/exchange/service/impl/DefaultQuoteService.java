@@ -1,6 +1,6 @@
 package com.idfinance.bff.exchange.service.impl;
 
-import com.idfinance.bff.exchange.client.ExchangeClient;
+import com.idfinance.bff.exchange.client.QuoteClient;
 import com.idfinance.bff.exchange.dto.quote.QuoteDto;
 import com.idfinance.bff.exchange.service.QuoteService;
 import lombok.RequiredArgsConstructor;
@@ -12,10 +12,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DefaultQuoteService implements QuoteService {
 
-    private final ExchangeClient exchangeClient;
+    private final QuoteClient quoteClient;
 
     @Override
     public List<QuoteDto> getQuotes() {
-        return exchangeClient.getQuotes();
+        return quoteClient.getQuotes();
     }
 }
