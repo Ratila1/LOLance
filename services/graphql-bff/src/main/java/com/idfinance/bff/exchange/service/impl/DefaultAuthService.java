@@ -15,15 +15,15 @@ public class DefaultAuthService implements AuthService {
     private final ExchangeRequestValidator validator;
 
     @Override
-    public AuthResponse login(String email, String password) {
-        validator.validateLogin(new LoginInput(email, password));
-        return authClient.login(new LoginRequest(email, password));
+    public AuthResponse login(LoginRequest request) {
+        validator.validateLogin(request);
+        return authClient.login(request);
     }
 
     @Override
-    public RegisterResponse register(String email, String password, String displayName) {
-        validator.validateRegister(new RegisterInput(email, password, displayName));
-        return authClient.register(new RegisterRequest(email, password, displayName));
+    public RegisterResponse register(RegisterRequest request) {
+        validator.validateRegister(request);
+        return authClient.register(request);
     }
 
     @Override

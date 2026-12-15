@@ -1,6 +1,5 @@
 package com.idfinance.bff.exchange.controller;
 
-import com.idfinance.bff.exchange.dto.instrument.CreateInstrumentInput;
 import com.idfinance.bff.exchange.dto.instrument.CreateInstrumentRequest;
 import com.idfinance.bff.exchange.dto.instrument.InstrumentDto;
 import com.idfinance.bff.exchange.service.InstrumentService;
@@ -32,17 +31,8 @@ public class InstrumentController {
     @MutationMapping
     public InstrumentDto registerInstrument(
             @ContextValue(name = "adminToken", required = false) String adminToken,
-            @Argument CreateInstrumentInput input
+            @Argument CreateInstrumentRequest input
     ) {
-        return instrumentService.registerInstrument(
-                adminToken,
-                new CreateInstrumentRequest(
-                        input.ticker(),
-                        input.memeId(),
-                        input.initialPriceMinor(),
-                        input.totalShares(),
-                        input.marketMakerPlayerId()
-                )
-        );
+        return instrumentService.registerInstrument(adminToken, input);
     }
 }

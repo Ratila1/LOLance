@@ -3,7 +3,6 @@ package com.idfinance.bff.exchange.controller;
 import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.exchange.dto.order.OrderBookDto;
 import com.idfinance.bff.exchange.dto.order.OrderDto;
-import com.idfinance.bff.exchange.dto.order.PlaceOrderInput;
 import com.idfinance.bff.exchange.dto.order.PlaceOrderRequest;
 import com.idfinance.bff.exchange.service.OrderService;
 import lombok.RequiredArgsConstructor;
@@ -51,16 +50,9 @@ public class OrderController {
     @MutationMapping
     public OrderDto placeOrder(
             @ContextValue(name = "authContext", required = false) AuthContext auth,
-            @Argument PlaceOrderInput input
+            @Argument PlaceOrderRequest input
     ) {
-        PlaceOrderRequest request = new PlaceOrderRequest(
-                input.ticker(),
-                input.side().name(),
-                input.type().name(),
-                input.quantity(),
-                input.priceMinor()
-        );
-        return orderService.placeOrder(safeAuth(auth), request, input.idempotencyKey());
+        return orderService.placeOrder(safeAuth(auth), input);
     }
 
     @MutationMapping

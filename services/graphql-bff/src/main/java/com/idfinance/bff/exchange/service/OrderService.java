@@ -11,7 +11,7 @@ import java.util.UUID;
 public interface OrderService {
     OrderBookDto getOrderBook(String ticker, int depth);
 
-    OrderDto placeOrder(AuthContext auth, PlaceOrderRequest request, String idempotencyKey);
+    OrderDto placeOrder(AuthContext auth, PlaceOrderRequest request);
 
     List<OrderDto> getMyOrders(AuthContext auth, String status, String ticker, int page, int size);
 

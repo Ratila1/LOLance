@@ -1,13 +1,10 @@
 package com.idfinance.bff.exchange.service.impl;
 
-import com.idfinance.bff.core.domain.OrderSide;
-import com.idfinance.bff.core.domain.OrderType;
 import com.idfinance.bff.core.validator.ExchangeRequestValidator;
 import com.idfinance.bff.exchange.client.OrderClient;
 import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.exchange.dto.order.OrderBookDto;
 import com.idfinance.bff.exchange.dto.order.OrderDto;
-import com.idfinance.bff.exchange.dto.order.PlaceOrderInput;
 import com.idfinance.bff.exchange.dto.order.PlaceOrderRequest;
 import com.idfinance.bff.exchange.service.OrderService;
 import lombok.RequiredArgsConstructor;
@@ -31,22 +28,12 @@ public class DefaultOrderService implements OrderService {
     }
 
     @Override
-    public OrderDto placeOrder(AuthContext auth, PlaceOrderRequest request, String idempotencyKey) {
-        validator.validatePlaceOrder(
-                new PlaceOrderInput(
-                        request.ticker(),
-                        OrderSide.valueOf(request.side()),
-                        OrderType.valueOf(request.type()),
-                        request.quantity(),
-                        request.priceMinor(),
-                        idempotencyKey
-                ),
-                idempotencyKey
-        );
+    public OrderDto placeOrder(AuthContext auth, PlaceOrderRequest request) {
+        validator.validatePlaceOrder(request);
         ResponseEntity<OrderDto> response = orderClient.placeOrder(
                 auth.normalizedBearer(),
                 auth.apiKey(),
-                idempotencyKey,
+                request.idempotencyKey(),
                 request
         );
         return response != null ? response.getBody() : null;

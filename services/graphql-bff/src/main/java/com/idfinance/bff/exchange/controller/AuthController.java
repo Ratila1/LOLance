@@ -17,8 +17,8 @@ public class AuthController {
     private final AuthService authService;
 
     @MutationMapping
-    public AuthResponse login(@Argument LoginInput input) {
-        return authService.login(input.email(), input.password());
+    public AuthResponse login(@Argument LoginRequest input) {
+        return authService.login(input);
     }
 
     @MutationMapping
@@ -27,8 +27,8 @@ public class AuthController {
     }
 
     @MutationMapping
-    public RegisterResponse register(@Argument RegisterInput input) {
-        return authService.register(input.email(), input.password(), input.displayName());
+    public RegisterResponse register(@Argument RegisterRequest input) {
+        return authService.register(input);
     }
 
     @MutationMapping

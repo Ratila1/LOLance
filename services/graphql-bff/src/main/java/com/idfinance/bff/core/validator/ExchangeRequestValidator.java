@@ -1,8 +1,9 @@
 package com.idfinance.bff.core.validator;
 
-import com.idfinance.bff.exchange.dto.auth.LoginInput;
-import com.idfinance.bff.exchange.dto.auth.RegisterInput;
-import com.idfinance.bff.exchange.dto.order.PlaceOrderInput;
+import com.idfinance.bff.core.domain.OrderType;
+import com.idfinance.bff.exchange.dto.auth.LoginRequest;
+import com.idfinance.bff.exchange.dto.auth.RegisterRequest;
+import com.idfinance.bff.exchange.dto.order.PlaceOrderRequest;
 import org.springframework.stereotype.Component;
 
 import java.util.regex.Pattern;
@@ -12,7 +13,7 @@ public class ExchangeRequestValidator {
 
     private static final Pattern TICKER_PATTERN = Pattern.compile("^[A-Z0-9]{2,8}$");
 
-    public void validateRegister(RegisterInput input) {
+    public void validateRegister(RegisterRequest input) {
         if (input == null || isBlank(input.email()) || isBlank(input.password()) || isBlank(input.displayName())) {
             throw new IllegalArgumentException("email, password, and displayName are required");
         }
@@ -24,7 +25,7 @@ public class ExchangeRequestValidator {
         }
     }
 
-    public void validateLogin(LoginInput input) {
+    public void validateLogin(LoginRequest input) {
         if (input == null || isBlank(input.email()) || isBlank(input.password())) {
             throw new IllegalArgumentException("email and password are required");
         }
@@ -36,7 +37,7 @@ public class ExchangeRequestValidator {
         }
     }
 
-    public void validatePlaceOrder(PlaceOrderInput input, String idempotencyKey) {
+    public void validatePlaceOrder(PlaceOrderRequest input) {
         if (input == null || input.side() == null || input.type() == null) {
             throw new IllegalArgumentException("ticker, side, type, and quantity are required");
         }
@@ -44,16 +45,14 @@ public class ExchangeRequestValidator {
         if (input.quantity() < 1 || input.quantity() > 10_000) {
             throw new IllegalArgumentException("quantity must be between 1 and 10000");
         }
-        if ("LIMIT".equals(input.type().name())) {
+        if (input.type() == OrderType.LIMIT) {
             if (input.priceMinor() == null || input.priceMinor() < 1) {
                 throw new IllegalArgumentException("priceMinor is required and must be greater than or equal to 1 for LIMIT orders");
             }
-        } else if ("MARKET".equals(input.type().name())) {
-            if (input.priceMinor() != null) {
-                throw new IllegalArgumentException("priceMinor must be null for MARKET orders");
-            }
+        } else if (input.priceMinor() != null) {
+            throw new IllegalArgumentException("priceMinor must be null for MARKET orders");
         }
-        if (idempotencyKey != null && idempotencyKey.length() > 64) {
+        if (input.idempotencyKey() != null && input.idempotencyKey().length() > 64) {
             throw new IllegalArgumentException("Idempotency-Key length must not exceed 64 characters");
         }
     }

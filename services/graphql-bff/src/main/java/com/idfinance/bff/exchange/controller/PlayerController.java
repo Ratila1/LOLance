@@ -2,7 +2,6 @@ package com.idfinance.bff.exchange.controller;
 
 import com.idfinance.bff.exchange.dto.auth.ApiKeyResponse;
 import com.idfinance.bff.exchange.dto.auth.AuthContext;
-import com.idfinance.bff.exchange.dto.player.CreatePlayerInput;
 import com.idfinance.bff.exchange.dto.player.CreatePlayerRequest;
 import com.idfinance.bff.exchange.dto.player.PlayerMeDto;
 import com.idfinance.bff.exchange.service.PlayerService;
@@ -34,12 +33,9 @@ public class PlayerController {
     @MutationMapping
     public ApiKeyResponse createPlayer(
             @ContextValue(name = "adminToken", required = false) String adminToken,
-            @Argument CreatePlayerInput input
+            @Argument CreatePlayerRequest input
     ) {
-        return playerService.createPlayer(
-                adminToken,
-                new CreatePlayerRequest(input.displayName(), input.kind().name())
-        );
+        return playerService.createPlayer(adminToken, input);
     }
 
     @MutationMapping

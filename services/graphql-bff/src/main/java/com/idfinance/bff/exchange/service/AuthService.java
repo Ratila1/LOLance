@@ -3,12 +3,14 @@ package com.idfinance.bff.exchange.service;
 import com.idfinance.bff.exchange.dto.auth.ApiKeyResponse;
 import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.exchange.dto.auth.AuthResponse;
+import com.idfinance.bff.exchange.dto.auth.LoginRequest;
+import com.idfinance.bff.exchange.dto.auth.RegisterRequest;
 import com.idfinance.bff.exchange.dto.auth.RegisterResponse;
 
 public interface AuthService {
-    AuthResponse login(String email, String password);
+    AuthResponse login(LoginRequest request);
 
-    RegisterResponse register(String email, String password, String displayName);
+    RegisterResponse register(RegisterRequest request);
 
     AuthResponse confirmEmail(String token);
 
