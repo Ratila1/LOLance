@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/trades"
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "tradeId": "55555555-5555-5555-5555-555555555555",
+        "ticker": "STONKS",
+        "sequence": 1,
+        "priceMinor": 120,
+        "quantity": 10,
+        "buyerId": "66666666-6666-6666-6666-666666666666",
+        "sellerId": "77777777-7777-7777-7777-777777777777",
+        "kind": "NORMAL",
+        "executedAt": "2026-12-09T10:10:00Z"
+      }
+    ]
+  }
+}

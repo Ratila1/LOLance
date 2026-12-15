@@ -11,6 +11,6 @@ public record MemeDelisted(
         String ticker,
         DelistReason reason,
         UUID newsId
-) implements MemexEvent {}
-
-enum DelistReason { BANNED, MANUAL }
+) implements MemexEvent {
+    public enum DelistReason { BANNED, MANUAL }
+}

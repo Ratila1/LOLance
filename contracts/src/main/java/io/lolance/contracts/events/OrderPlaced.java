@@ -10,10 +10,10 @@ public record OrderPlaced(
         UUID orderId,
         UUID playerId,
         String ticker,
-        Side side,
+        TradeExecuted.Side side,
         OrderType type,
         long quantity,
         Long priceMinor
-) implements MemexEvent {}
-
-enum OrderType { LIMIT, MARKET }
+) implements MemexEvent {
+    public enum OrderType { LIMIT, MARKET }
+}

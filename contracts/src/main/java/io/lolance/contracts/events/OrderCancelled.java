@@ -12,6 +12,6 @@ public record OrderCancelled(
         String ticker,
         long remainingQuantity,
         CancelReason reason
-) implements MemexEvent {}
-
-enum CancelReason { USER, DELISTED, MARKET_REMAINDER, SYSTEM }
+) implements MemexEvent {
+    public enum CancelReason { USER, DELISTED, MARKET_REMAINDER, SYSTEM }
+}

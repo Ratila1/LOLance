@@ -13,6 +13,6 @@ public record NewsPublished(
         NewsType newsType,
         String headline,
         Instant publishedAt
-) implements MemexEvent {}
-
-enum NewsType { BANNED, TRENDING, MENTIONED }
+) implements MemexEvent {
+    public enum NewsType { BANNED, TRENDING, MENTIONED }
+}

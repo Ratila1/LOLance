@@ -11,6 +11,6 @@ public record PlayerRegistered(
         String displayName,
         PlayerKind kind,
         long initialBalanceMinor
-) implements MemexEvent {}
-
-enum PlayerKind { HUMAN, BOT, MARKET_MAKER }
+) implements MemexEvent {
+    public enum PlayerKind { HUMAN, BOT, MARKET_MAKER }
+}

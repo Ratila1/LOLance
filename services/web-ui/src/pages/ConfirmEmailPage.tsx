@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHero } from '@/components/layout/PageHero'
 import { Ticker } from '@/components/layout/Ticker'
 import { useAuth } from '@/store/AuthContext'
@@ -7,7 +7,9 @@ import { ApiError } from '@/api/auth'
 
 export default function ConfirmEmailPage() {
   const [params] = useSearchParams()
-  const token = params.get('token') ?? ''
+  const location = useLocation()
+  const hashToken = new URLSearchParams(location.hash.replace(/^#/, '')).get('token')
+  const token = hashToken ?? params.get('token') ?? ''
   const { confirmEmail, isAuthenticated } = useAuth()
   const [status, setStatus] = useState<'idle' | 'loading' | 'ok' | 'error'>(token ? 'loading' : 'idle')
   const [error, setError] = useState<string | null>(null)

@@ -28,6 +28,10 @@ Thumbs.db
 # Temp
 /tmp/
 
+skills/
+kilo.json
+review.md
+
 # Python
 **/.venv/
 **/__pycache__/

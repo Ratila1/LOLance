@@ -12,6 +12,6 @@ public record HypeEvent(
         ReactionType reactionType,
         long count,
         String source
-) implements MemexEvent {}
-
-enum ReactionType { VIEW, LIKE, REPOST }
+) implements MemexEvent {
+    public enum ReactionType { VIEW, LIKE, REPOST }
+}

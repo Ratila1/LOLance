@@ -159,13 +159,13 @@ describe('SocialPage', () => {
   })
 
   it('automatically loads next batch when scrolling to bottom sentinel', async () => {
-    let observerCallback: IntersectionObserverCallback | null = null
+    const observerCallback: { current?: IntersectionObserverCallback } = {}
     class MockIntersectionObserver implements IntersectionObserver {
       readonly root = null
       readonly rootMargin = '0px'
       readonly thresholds = [0]
       constructor(cb: IntersectionObserverCallback) {
-        observerCallback = cb
+        observerCallback.current = cb
       }
       observe() {}
       unobserve() {}
@@ -216,8 +216,16 @@ describe('SocialPage', () => {
     expect(screen.queryByRole('button', { name: /Загрузить ещё/ })).not.toBeInTheDocument()
     const sentinel = await screen.findByTestId('social-load-more-sentinel')
 
-    observerCallback?.(
-      [{ isIntersecting: true, target: sentinel } as IntersectionObserverEntry],
+    observerCallback.current?.(
+      [{
+        boundingClientRect: sentinel.getBoundingClientRect(),
+        intersectionRatio: 1,
+        intersectionRect: sentinel.getBoundingClientRect(),
+        isIntersecting: true,
+        rootBounds: null,
+        target: sentinel,
+        time: performance.now(),
+      }],
       {} as IntersectionObserver,
     )
 
