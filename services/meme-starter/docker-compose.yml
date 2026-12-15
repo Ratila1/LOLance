@@ -1,0 +1,22 @@
+services:
+  meme-starter-db:
+    image: postgres:17-alpine
+    container_name: meme-starter-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${STARTER_DB_NAME:-meme_starter}
+      POSTGRES_USER: ${STARTER_DB_USER:-starter}
+      POSTGRES_PASSWORD: ${STARTER_DB_PASSWORD:-starter}
+    ports:
+      - "${STARTER_DB_PORT:-5433}:5432"
+    volumes:
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - meme_starter_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${STARTER_DB_USER:-starter} -d ${STARTER_DB_NAME:-meme_starter}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  meme_starter_pg_data:
