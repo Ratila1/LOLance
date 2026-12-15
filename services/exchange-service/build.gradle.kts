@@ -139,6 +139,7 @@ tasks.jacocoTestCoverageVerification {
     violationRules {
         rule {
             limit {
+                counter = "LINE"
                 // Measured 2026-12-14 after Phases 5-7: LINE coverage 2204/2666 = 0.8267.
                 // Threshold 0.80 with headroom below current coverage.
                 minimum = "0.80".toBigDecimal()

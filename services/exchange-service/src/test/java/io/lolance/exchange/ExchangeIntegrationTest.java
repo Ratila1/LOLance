@@ -32,6 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "exchange.security.api-key-env=test",
                 "exchange.mail.base-url=http://localhost:8081",
                 "exchange.bootstrap.initial-balance-minor=1000000",
+                "exchange.rate-limit.default-rps=100000",
+                "exchange.rate-limit.market-maker-rps=100000",
                 "spring.mail.host=localhost",
                 "spring.mail.port=1025"
         })
