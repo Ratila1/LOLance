@@ -1,21 +1,18 @@
-# Infrastructure for local development (PostgreSQL/Redis/Kafka/Mailpit).
+# Infrastructure for local development.
 # Usage: docker compose -f deploy/docker-compose.infra.yml up -d
-#
-# Kafka exposes two listeners: `kafka:29092` for containers on the compose
-# network and `localhost:9092` for tools running on the host (spec §5.2).
 
 services:
-  postgres:
+  exchange-postgres:
     image: postgres:17
-    container_name: postgres
+    container_name: exchange-postgres
     environment:
       POSTGRES_DB: exchange
       POSTGRES_USER: exchange
       POSTGRES_PASSWORD: exchange
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - exchange-postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U exchange -d exchange"]
       interval: 5s
@@ -34,31 +31,20 @@ services:
       timeout: 3s
       retries: 20
 
-  kafka:
-    image: apache/kafka:4.0.0
-    container_name: kafka
-    ports:
-      - "9092:9092"
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: rabbitmq
     environment:
-      KAFKA_NODE_ID: "1"
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
-      KAFKA_NUM_PARTITIONS: "3"
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      RABBITMQ_DEFAULT_USER: lolance
+      RABBITMQ_DEFAULT_PASS: lolance
+    ports:
+      - "5672:5672"
+      - "15672:15672"
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 >/dev/null 2>&1"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
-      retries: 20
+      retries: 10
 
   mailpit:
     image: axllent/mailpit:latest
@@ -83,5 +69,196 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  postgres:
+    image: postgres:17-alpine
+    container_name: lolance-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-memeservice}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - lolance_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-memeservice}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  meme-starter-db:
+    image: postgres:17-alpine
+    container_name: meme-starter-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${STARTER_DB_NAME:-meme_starter}
+      POSTGRES_USER: ${STARTER_DB_USER:-starter}
+      POSTGRES_PASSWORD: ${STARTER_DB_PASSWORD:-starter}
+    ports:
+      - "${STARTER_DB_PORT:-5433}:5432"
+    volumes:
+      - ../services/meme-starter/init:/docker-entrypoint-initdb.d:ro
+      - meme_starter_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${STARTER_DB_USER:-starter} -d ${STARTER_DB_NAME:-meme_starter}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:latest
+    container_name: kafka-kraft
+    ports:
+      - "9092:9092"
+      - "9094:9094"
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_LISTENERS: "INTERNAL://0.0.0.0:29092,PLAINTEXT://0.0.0.0:9094,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:29092,PLAINTEXT://kafka:9094,EXTERNAL://localhost:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+
+      KAFKA_NUM_PARTITIONS: "6"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "1"
+      KAFKA_MIN_INSYNC_REPLICAS: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+
+      CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-cluster.sh cluster-id --bootstrap-server localhost:9094 >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  kafka-init:
+    image: apache/kafka:latest
+    container_name: kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        BOOTSTRAP="kafka:9094"
+        TOPICS="trades orders memes hype news"
+
+        for topic in $$TOPICS; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" \
+            --create --if-not-exists \
+            --topic "$$topic" \
+            --partitions 6 \
+            --replication-factor 1
+
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" \
+            --create --if-not-exists \
+            --topic "$${topic}.DLT" \
+            --partitions 6 \
+            --replication-factor 1
+        done
+
+        echo "Topics created:"
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" --list
+
+  debezium-connect:
+    image: quay.io/debezium/connect:latest
+    container_name: debezium-connect
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    ports:
+      - "8083:8083"
+    environment:
+      BOOTSTRAP_SERVERS: "kafka:9094"
+      GROUP_ID: "debezium-connect-cluster"
+      CONFIG_STORAGE_TOPIC: "connect_configs"
+      OFFSET_STORAGE_TOPIC: "connect_offsets"
+      STATUS_STORAGE_TOPIC: "connect_statuses"
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      KEY_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
+      VALUE_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx1g"
+      DEBEZIUM_CONNECTOR_NAME: "${DEBEZIUM_CONNECTOR_NAME:-multi-table-outbox-connector}"
+      DEBEZIUM_TASKS_MAX: "${DEBEZIUM_TASKS_MAX:-1}"
+      POSTGRES_HOST: "${POSTGRES_HOST:-postgres}"
+      POSTGRES_PORT: "${POSTGRES_PORT:-5432}"
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
+      POSTGRES_DB: "${POSTGRES_DB:-memeservice}"
+      DEBEZIUM_TOPIC_PREFIX: "${DEBEZIUM_TOPIC_PREFIX:-outbox}"
+      DEBEZIUM_SCHEMA_INCLUDE: "${DEBEZIUM_SCHEMA_INCLUDE:-public}"
+      DEBEZIUM_TABLE_INCLUDE: "${DEBEZIUM_TABLE_INCLUDE:-public.outbox_trades,public.outbox_orders,public.outbox_events}"
+      DEBEZIUM_SLOT_NAME: "${DEBEZIUM_SLOT_NAME:-debezium_multi_outbox_slot}"
+      DEBEZIUM_PUBLICATION_NAME: "${DEBEZIUM_PUBLICATION_NAME:-debezium_multi_outbox_pub}"
+      OUTBOX_FIELD_ID: "${OUTBOX_FIELD_ID:-id}"
+      OUTBOX_FIELD_KEY: "${OUTBOX_FIELD_KEY:-event_key}"
+      OUTBOX_FIELD_TYPE: "${OUTBOX_FIELD_TYPE:-event_type}"
+      OUTBOX_FIELD_PAYLOAD: "${OUTBOX_FIELD_PAYLOAD:-payload}"
+      OUTBOX_ROUTE_BY_FIELD: "${OUTBOX_ROUTE_BY_FIELD:-topic}"
+      OUTBOX_ADDITIONAL_PLACEMENT: "${OUTBOX_ADDITIONAL_PLACEMENT:-id:header,event_type:header,event_key:header}"
+    volumes:
+      - debezium_data:/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8083/connectors >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  minio:
+    image: pgsty/minio:latest
+    container_name: lolance-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  minio-init:
+    image: pgsty/mc:latest
+    container_name: minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "${MINIO_ROOT_USER:-minioadmin}" "${MINIO_ROOT_PASSWORD:-minioadmin}"
+        mc mb --ignore-existing "local/${MINIO_BUCKET:-memes}"
+        echo "MinIO bucket '${MINIO_BUCKET:-memes}' is ready."
+
 volumes:
-  postgres-data:
+  exchange-postgres-data:
+  lolance_pg_data:
+  meme_starter_pg_data:
+  kafka_data:
+  debezium_data:
+  minio_data:

@@ -1,0 +1,32 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/memeservice}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    show-sql: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9094}
+
+meme:
+  public-base-url: ${MEME_PUBLIC_BASE_URL:http://localhost:8080}
+  storage:
+    type: ${MEME_STORAGE_TYPE:s3}
+    base-path: ${MEME_STORAGE_PATH:/data/memes}
+    s3:
+      endpoint: ${MINIO_ENDPOINT:http://minio:9000}
+      region: ${MINIO_REGION:us-east-1}
+      bucket: ${MINIO_BUCKET:memes}
+      access-key: ${MINIO_ROOT_USER:minioadmin}
+      secret-key: ${MINIO_ROOT_PASSWORD:minioadmin}
+      path-style-access: true
+  source:
+    base-url: ${MEME_SOURCE_URL:http://meme-source:8000}
+  starter-db:
+    url: ${STARTER_DB_URL:jdbc:postgresql://host.docker.internal:5433/meme_starter}
+    username: ${STARTER_DB_USER:starter}
+    password: ${STARTER_DB_PASSWORD:starter}
+  kafka:
+    enabled: ${MEME_KAFKA_ENABLED:true}
+  hype-news:
+    base-url: ${HYPE_NEWS_URL:http://hype-news:8092}

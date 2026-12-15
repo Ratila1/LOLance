@@ -1,4 +1,4 @@
-package io.lolance.contracts;
+package io.lolance.contracts.exchange;
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;

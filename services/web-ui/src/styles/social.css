@@ -1,0 +1,397 @@
+/* ==========================================================================
+   Страница «Соцсеть / Лента мемов» — необрутализм + редакционный поп-арт.
+   ========================================================================== */
+
+.social-main {
+  padding-block: clamp(24px, 3.2vw, 40px) clamp(40px, 5vw, 64px);
+  display: grid;
+  gap: 24px;
+}
+
+.social-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.social-search {
+  flex: 1 1 240px;
+  min-width: 200px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--color-paper);
+  border: var(--border-strong);
+  box-shadow: var(--shadow-hard-small);
+}
+
+.social-search input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  color: var(--color-plum);
+}
+
+.social-search input::placeholder {
+  color: var(--color-muted);
+}
+
+/* ---------- Главная карточка мема ---------- */
+.featured-meme {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(18px, 2.6vw, 32px);
+  align-items: center;
+}
+
+.featured-meme__media {
+  border: var(--border-strong);
+  background: var(--color-cream);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-height: 420px;
+}
+
+.featured-meme__media img {
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  display: block;
+}
+
+.featured-meme__body {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.featured-meme__title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.35rem, 2.4vw, 2rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+
+.featured-meme__desc {
+  color: var(--color-muted);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.featured-meme__author {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-muted);
+}
+
+/* ---------- Сетка ленты + сайдбар «В тренде» ---------- */
+.social-top-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.social-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.meme-feed-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.meme-feed-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.meme-feed-card__source {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-plum);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meme-feed-card__avatar {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--color-plum);
+  background: var(--color-lime);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  flex: none;
+}
+
+.meme-feed-card__media {
+  border: var(--border-strong);
+  background: var(--color-cream);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.meme-feed-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.meme-feed-card__title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  line-height: 1.15;
+}
+
+.meme-feed-card__desc {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.meme-feed-card__foot {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-line);
+}
+
+.meme-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--color-muted);
+}
+
+.meme-share-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--color-plum);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- Сайдбар «В тренде» ---------- */
+.trending-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.trending-sidebar__cta {
+  margin-top: auto;
+}
+
+.trending-list {
+  display: grid;
+  min-width: 0;
+  width: 100%;
+}
+
+.trending-list__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--color-line-strong);
+  font-size: 0.86rem;
+  min-width: 0;
+}
+
+.trending-list__item:last-child {
+  border-bottom: 0;
+}
+
+.trending-list__name {
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+.trending-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* ---------- Модальное окно деталей / публикации ---------- */
+.social-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(32, 22, 55, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.social-modal {
+  width: min(720px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--color-paper);
+  border: var(--border-strong);
+  box-shadow: var(--shadow-hard-large);
+  padding: clamp(18px, 2.5vw, 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.social-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.social-modal__media {
+  border: var(--border-strong);
+  background: var(--color-cream);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.social-modal__media img {
+  max-width: 100%;
+  max-height: 420px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.social-modal__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.social-comment-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.social-comment-form input {
+  padding: 9px 12px;
+  border: var(--border-strong);
+  background: var(--color-paper);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  color: var(--color-plum);
+}
+
+.social-comment-form__author {
+  flex: 1 1 130px;
+}
+
+.social-comment-form__text {
+  flex: 2 1 240px;
+}
+
+.social-form {
+  display: grid;
+  gap: 12px;
+}
+
+.social-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.social-form input,
+.social-form textarea {
+  padding: 10px 12px;
+  border: var(--border-strong);
+  background: var(--color-paper);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  color: var(--color-plum);
+}
+
+.social-status-banner {
+  padding: 10px 14px;
+  border: var(--border-strong);
+  background: var(--color-lavender-soft);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 960px) {
+  .featured-meme {
+    grid-template-columns: 1fr;
+  }
+  .social-top-row,
+  .social-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .social-top-row,
+  .social-cards {
+    grid-template-columns: 1fr;
+  }
+  .social-modal__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

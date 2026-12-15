@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import ConfirmEmailPage from './pages/ConfirmEmailPage'
 import ProfilePage from './pages/ProfilePage'
+import SocialPage from './pages/SocialPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import HistoryPage from './pages/exchange/HistoryPage'
 import MarketPage from './pages/exchange/MarketPage'
@@ -31,7 +32,7 @@ export default function App() {
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
             <Route path="confirm-email" element={<ConfirmEmailPage />} />
-            <Route path="social" element={<PlaceholderPage label="Соцсеть / Скоро" title="Лента мемов" lead="Посты, реакции, обсуждения и общий вайб появятся здесь." tone="pink" />} />
+            <Route path="social" element={<SocialPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="wallet" element={<PlaceholderPage label="Кошелёк" title="Кошелёк" lead="Биллы, игровые оплаты и история будут здесь." />} />
             <Route path="*" element={<PlaceholderPage label="404" title="Не найдено" lead="Такой страницы нет." />} />
