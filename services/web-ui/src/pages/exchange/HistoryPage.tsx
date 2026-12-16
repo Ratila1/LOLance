@@ -2,21 +2,28 @@ import { useState } from 'react'
 import { CardLabel, ExchangeShell, InfoCard, StatTiles } from '@/components/exchange/parts'
 import { ButtonLink } from '@/components/ui/Button'
 import { Reveal } from '@/components/ui/Reveal'
-import { getMeme } from '@/data/memes'
+import { useAuth } from '@/store/AuthContext'
 import { useExchange } from '@/store/ExchangeContext'
 import { formatPrice, plural } from '@/utils/format'
 
 export default function HistoryPage() {
-  const { state } = useExchange()
+  const { isAuthenticated } = useAuth()
+  const { trades, isLive } = useExchange()
   const [kind, setKind] = useState('all')
-  const all = state.trades
-  const buys = all.filter((t) => t.side === 'buy').length
-  const sells = all.length - buys
-  const rows = all.filter((t) => kind === 'all' || t.side === kind)
+  const buys = trades.filter((t) => t.side === 'buy').length
+  const sells = trades.length - buys
+  const rows = trades.filter((t) => kind === 'all' || t.side === kind)
   const deals = (n: number) => `${n} ${plural(n, ['сделка', 'сделки', 'сделок'])}`
 
   return (
     <ExchangeShell label="06 / Биржа" title="История сделок" lead="Все исполненные покупки и продажи в одном месте.">
+      {isLive && !isAuthenticated && (
+        <div className="social-status-banner" style={{ marginBottom: 16 }}>
+          <span>Войдите в аккаунт, чтобы увидеть историю своих сделок. </span>
+          <ButtonLink to="/login" size="sm" variant="primary">Войти</ButtonLink>
+        </div>
+      )}
+
       <div className="exchange-grid">
         <div className="stack">
           <Reveal>
@@ -36,7 +43,7 @@ export default function HistoryPage() {
                 <tbody>
                   {rows.map((t) => (
                     <tr key={t.id} className="row-in">
-                      <td className="strong">{t.date} · {getMeme(t.ticker)!.ticker}</td>
+                      <td className="strong">{t.date} · {t.ticker}</td>
                       <td>{t.side === 'buy' ? 'Покупка' : 'Продажа'}</td>
                       <td className="col-num">{t.qty}</td>
                       <td className="price">{formatPrice(t.total)}</td>
@@ -49,7 +56,7 @@ export default function HistoryPage() {
           </Reveal>
           <Reveal delay={80}>
             <StatTiles tiles={[
-              { label: 'За 7 дней', value: deals(all.length), lime: true },
+              { label: 'За 7 дней', value: deals(trades.length), lime: true },
               { label: 'Покупки', value: String(buys) },
               { label: 'Продажи', value: String(sells) },
             ]} />
@@ -57,7 +64,7 @@ export default function HistoryPage() {
         </div>
         <div className="stack">
           <InfoCard label="Сводка" title="Итоги за 7 дней" delay={60}>
-            <p className="aside-big">{deals(all.length)}</p>
+            <p className="aside-big">{deals(trades.length)}</p>
             <p className="aside-text">{buys} {plural(buys, ['покупка', 'покупки', 'покупок'])} · {sells} {plural(sells, ['продажа', 'продажи', 'продаж'])}</p>
             <div className="aside-action"><ButtonLink to="/exchange/portfolio" variant="primary" icon="arrow-up-right">Открыть портфель</ButtonLink></div>
           </InfoCard>

@@ -1,7 +1,36 @@
-import { FEED_POSTS } from '@/data/memes'
+import { useEffect, useState } from 'react'
+import { fetchMemes } from '@/api/memes'
+import { FEED_POSTS, type FeedPost } from '@/data/memes'
 import { ButtonLink } from '../ui/Button'
 
 export function FeedCard() {
+  const [posts, setPosts] = useState<FeedPost[]>(FEED_POSTS)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchMemes({ page: 0, size: 2, sort: 'viralityScore,desc', signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted || res.content.length === 0) return
+        setPosts(
+          res.content.map((m, idx) => ({
+            id: m.id,
+            kicker: `Мем · ${m.ticker}`,
+            title: m.title,
+            text: m.description || `Индекс виральности ${m.viralityScore.toFixed(1)}`,
+            reactions: m.likesCount ?? Math.max(12, Math.round(m.viralityScore * 2.6)),
+            comments: m.commentsCount ?? Math.max(2, Math.round(m.viralityScore * 0.2)),
+            image: m.imageUrl,
+            imageAlt: m.title,
+            tone: idx % 2 === 1 ? 'pink' : 'paper',
+          })),
+        )
+      })
+      .catch(() => {
+        // fallback to FEED_POSTS
+      })
+    return () => controller.abort()
+  }, [])
+
   return (
     <section className="card card--pink" aria-labelledby="feed-title">
       <div className="section-head">
@@ -15,7 +44,7 @@ export function FeedCard() {
       </div>
 
       <ul className="post-list">
-        {FEED_POSTS.map((p) => (
+        {posts.map((p) => (
           <li key={p.id}>
             <article className={`post${p.tone === 'pink' ? ' post--pink' : ''}`}>
               <img className="post__thumb" src={p.image} alt={p.imageAlt} width={78} height={78} loading="lazy" />

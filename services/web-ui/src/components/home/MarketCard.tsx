@@ -1,10 +1,13 @@
-import { MEMES } from '@/data/memes'
+import { useExchange } from '@/store/ExchangeContext'
 import { changeDirection, formatChange, formatPrice } from '@/utils/format'
 import { ButtonLink } from '../ui/Button'
 import { MemeTile } from '../ui/MemeTile'
 import { Sparkline } from '../ui/Sparkline'
 
 export function MarketCard() {
+  const { instruments, isLive } = useExchange()
+  const topRows = instruments.slice(0, 4)
+
   return (
     <section className="card" aria-labelledby="market-title">
       <div className="section-head">
@@ -16,7 +19,7 @@ export function MarketCard() {
       </div>
 
       <table className="data-table market-table" style={{ marginTop: 16 }}>
-        <caption className="sr-only">Котировки мемов за 24 часа (демо)</caption>
+        <caption className="sr-only">Котировки мемов за 24 часа</caption>
         <thead>
           <tr>
             <th scope="col">Мем</th>
@@ -26,13 +29,13 @@ export function MarketCard() {
           </tr>
         </thead>
         <tbody>
-          {MEMES.map((m) => {
+          {topRows.map((m) => {
             const dir = changeDirection(m.change24h)
             return (
               <tr key={m.id}>
                 <td>
                   <div className="meme-cell">
-                    <MemeTile id={m.id} />
+                    <MemeTile id={m.id} imageUrl={m.imageUrl} />
                     <div>
                       <div className="meme-name">{m.name}</div>
                       <div className="meme-ticker">{m.ticker}</div>
@@ -47,7 +50,9 @@ export function MarketCard() {
           })}
         </tbody>
       </table>
-      <p className="table-note">Демо-котировки · М — виртуальная валюта</p>
+      <p className="table-note">
+        {isLive ? 'Данные биржи · М — виртуальная валюта' : 'Демо-котировки · М — виртуальная валюта'}
+      </p>
     </section>
   )
 }

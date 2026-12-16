@@ -5,7 +5,7 @@ import { PageHero } from '../layout/PageHero'
 import { Ticker } from '../layout/Ticker'
 import { Reveal } from '../ui/Reveal'
 import { MemeTile } from '../ui/MemeTile'
-import type { Meme } from '@/data/memes'
+import { useExchange } from '@/store/ExchangeContext'
 
 /** Вкладки раздела «Биржа». */
 export function ExchangeTabs() {
@@ -35,10 +35,11 @@ interface ShellProps { label: string; title: string; lead: string; tone?: 'laven
 
 /** Общий каркас страниц биржи: полоса-заголовок, табло, вкладки. */
 export function ExchangeShell({ label, title, lead, tone = 'lavender', children }: ShellProps) {
+  const { isLive } = useExchange()
   return (
     <>
       <PageHero label={label} title={title} lead={lead} tone={tone} />
-      <Ticker compact demo />
+      <Ticker compact demo={!isLive} />
       <div className="container exchange-body">
         <ExchangeTabs />
         {children}
@@ -82,10 +83,16 @@ export function StatTiles({ tiles }: { tiles: Tile[] }) {
   )
 }
 
-export function MemeCell({ meme, withTicker = true }: { meme: Meme; withTicker?: boolean }) {
+export function MemeCell({
+  meme,
+  withTicker = true,
+}: {
+  meme: { id: string; name: string; ticker: string; imageUrl?: string }
+  withTicker?: boolean
+}) {
   return (
     <div className="meme-cell">
-      <MemeTile id={meme.id} />
+      <MemeTile id={meme.id} imageUrl={meme.imageUrl} />
       <div>
         <div className="meme-name">{meme.name}</div>
         {withTicker && <div className="meme-ticker">{meme.ticker}</div>}
