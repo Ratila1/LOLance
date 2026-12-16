@@ -42,6 +42,7 @@ class MemeCatalogIntegrationTest extends BaseIntegrationTest {
 
         MemeResponse created = restClient.post()
             .uri("/api/v1/memes")
+            .header("X-Internal-Token", TEST_INTERNAL_TOKEN)
             .body(request)
             .retrieve()
             .body(MemeResponse.class);
@@ -87,10 +88,16 @@ class MemeCatalogIntegrationTest extends BaseIntegrationTest {
             1024L,
             Set.of("animals")
         );
-        restClient.post().uri("/api/v1/memes").body(request).retrieve().toBodilessEntity();
+        restClient.post()
+            .uri("/api/v1/memes")
+            .header("X-Internal-Token", TEST_INTERNAL_TOKEN)
+            .body(request)
+            .retrieve()
+            .toBodilessEntity();
 
         ResponseEntity<Void> reactionResp = restClient.post()
             .uri("/api/memes/CAPY/reactions")
+            .header("X-Internal-Token", TEST_INTERNAL_TOKEN)
             .body(new SpecReactionRequest(ReactionType.LIKE, 42, "crowd-simulator"))
             .retrieve()
             .toBodilessEntity();
@@ -98,6 +105,7 @@ class MemeCatalogIntegrationTest extends BaseIntegrationTest {
 
         ResponseEntity<Void> delistResp = restClient.post()
             .uri("/admin/memes/CAPY/delist")
+            .header("X-Admin-Token", TEST_ADMIN_TOKEN)
             .retrieve()
             .toBodilessEntity();
         assertThat(delistResp.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
@@ -108,6 +116,7 @@ class MemeCatalogIntegrationTest extends BaseIntegrationTest {
 
         assertThatThrownBy(() -> restClient.post()
             .uri("/api/memes/CAPY/reactions")
+            .header("X-Internal-Token", TEST_INTERNAL_TOKEN)
             .body(new SpecReactionRequest(ReactionType.VIEW, 10, "crowd-simulator"))
             .retrieve()
             .toBodilessEntity())
