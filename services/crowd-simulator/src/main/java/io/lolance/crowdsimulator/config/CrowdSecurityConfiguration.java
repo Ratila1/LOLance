@@ -1,4 +1,4 @@
-package io.lolance.crowdsimulator;
+package io.lolance.crowdsimulator.config;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
@@ -19,6 +19,10 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 @Configuration(proxyBeanMethods = false)
 class CrowdSecurityConfiguration {
+    /**
+     * Leaves health and API documentation open and protects administrative requests with the configured
+     * token.
+     */
     @Bean
     SecurityFilterChain security(HttpSecurity http, @Value("${ADMIN_TOKEN:}") String secret) throws Exception {
         byte[] expected = secret.getBytes(UTF_8);

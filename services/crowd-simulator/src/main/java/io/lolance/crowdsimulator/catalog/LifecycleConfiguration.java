@@ -1,4 +1,4 @@
-package io.lolance.crowdsimulator;
+package io.lolance.crowdsimulator.catalog;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.health.contributor.Health;
@@ -11,6 +11,7 @@ import org.springframework.util.backoff.FixedBackOff;
 
 @Configuration(proxyBeanMethods = false)
 class LifecycleConfiguration {
+    /** Reports readiness only after the assigned Kafka partitions have been replayed. */
     @Bean
     HealthIndicator catalog(MemeRegistry registry) {
         return () -> registry.ready() ? Health.up().build() : Health.outOfService().build();

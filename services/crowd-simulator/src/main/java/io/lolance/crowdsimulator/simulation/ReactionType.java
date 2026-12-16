@@ -1,4 +1,4 @@
-package io.lolance.crowdsimulator;
+package io.lolance.crowdsimulator.simulation;
 
 public enum ReactionType {
     LIKE,

@@ -1,5 +1,6 @@
 package io.lolance.crowdsimulator;
 
+import io.lolance.crowdsimulator.catalog.MemeRegistry;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;

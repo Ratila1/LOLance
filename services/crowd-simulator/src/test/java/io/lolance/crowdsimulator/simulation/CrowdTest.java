@@ -1,5 +1,6 @@
-package io.lolance.crowdsimulator;
+package io.lolance.crowdsimulator.simulation;
 
+import io.lolance.crowdsimulator.catalog.MemeRegistry;
 import java.time.Instant;
 import java.util.Random;
 import org.junit.jupiter.api.Test;

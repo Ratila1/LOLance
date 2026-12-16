@@ -1,4 +1,4 @@
-package io.lolance.crowdsimulator;
+package io.lolance.crowdsimulator.api;
 
 import java.util.UUID;
 import org.slf4j.MDC;
@@ -12,6 +12,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 class ApiErrors extends ResponseEntityExceptionHandler {
+    /** Adds a trace ID and stable error code to Spring MVC problem responses. */
     @Override
     protected ResponseEntity<Object> createResponseEntity(Object body, HttpHeaders headers,
                                                           HttpStatusCode status, WebRequest request) {

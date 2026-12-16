@@ -1,4 +1,4 @@
-package io.lolance.crowdsimulator;
+package io.lolance.crowdsimulator.catalog;
 
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -29,6 +29,7 @@ public class MemeLifecycleListener {
         this.json = json;
     }
 
+    /** Applies a Kafka batch before checking whether the catalog has finished replaying. */
     @KafkaListener(topics = "memes", containerFactory = "lifecycleFactory")
     public void onEvents(ConsumerRecords<String, String> records, Consumer<?, ?> consumer) throws Exception {
         for (var record : records) {
@@ -37,12 +38,14 @@ public class MemeLifecycleListener {
         registry.checkReplay(consumer);
     }
 
+    /** Checks replay progress when Kafka has no visible records left to deliver. */
     @EventListener
     void onIdle(ListenerContainerIdleEvent idle) {
         // Compaction can leave gaps after the last visible record.
         registry.checkReplay(idle.getConsumer());
     }
 
+    /** Applies listing events and sends malformed records to the dead-letter topic before returning. */
     void onMemeEvent(ConsumerRecord<String, String> record) throws Exception {
         String ticker = record.key();
         var header = record.headers().lastHeader("event-type");
@@ -63,6 +66,7 @@ public class MemeLifecycleListener {
         }
     }
 
+    /** Checks that the payload is a JSON object and that any ticker in it agrees with the Kafka key. */
     private boolean validPayload(String value, String ticker) {
         if (value == null) {
             return false;

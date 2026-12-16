@@ -1,5 +1,6 @@
-package io.lolance.crowdsimulator;
+package io.lolance.crowdsimulator.simulation;
 
+import io.lolance.crowdsimulator.catalog.MemeRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -14,10 +15,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
-class CrowdSimulation {
-    record Settings(@NotNull @DecimalMin("0") @DecimalMax("100") Double baseRate,
+public class CrowdSimulation {
+    public record Settings(@NotNull @DecimalMin("0") @DecimalMax("100") Double baseRate,
                     @NotNull @DecimalMin("0") @DecimalMax("1") Double viralProbabilityPerMin) {
-        Settings {
+        public Settings {
             if (baseRate == null || !(baseRate >= 0 && baseRate <= 100)
                     || viralProbabilityPerMin == null
                     || !(viralProbabilityPerMin >= 0 && viralProbabilityPerMin <= 1)) {
@@ -26,7 +27,7 @@ class CrowdSimulation {
         }
     }
 
-    record State(boolean ready, Settings settings, Map<String, Double> multipliers) {}
+    public record State(boolean ready, Settings settings, Map<String, Double> multipliers) {}
 
     private final MemeRegistry registry;
     private final CrowdReactionGenerator generator;
@@ -55,51 +56,64 @@ class CrowdSimulation {
         metrics.gauge("crowd.catalog.ready", registry, memes -> memes.ready() ? 1 : 0);
     }
 
+    /**
+     * Generates one tick of activity. Randomizing the first ticker distributes drops when the queue is
+     * full.
+     */
     @Scheduled(fixedRateString = "${crowd.tick-ms}")
     void tick() {
         Instant now = clock.instant();
-        double rate = settings.baseRate() * tickMillis / 1000.0;
-        var active = registry.snapshot();
-        if (rate == 0 || active.isEmpty()) {
+        double tickRate = settings.baseRate() * tickMillis / 1000.0;
+        var activeMemes = registry.snapshot();
+        if (tickRate == 0 || activeMemes.isEmpty()) {
             return;
         }
         // Rotate the first ticker so overload does not always starve the same memes.
-        int start = ThreadLocalRandom.current().nextInt(active.size());
-        for (int i = 0; i < active.size(); i++) {
-            var meme = active.get((start + i) % active.size());
-            double views = meme.viewsPerSecond() * rate * meme.factor(now, fadeSeconds);
-            generator.generate(meme.ticker(), views).forEach(client::enqueue);
+        int start = ThreadLocalRandom.current().nextInt(activeMemes.size());
+        for (int i = 0; i < activeMemes.size(); i++) {
+            enqueueReactions(activeMemes.get((start + i) % activeMemes.size()), now, tickRate);
         }
     }
 
+    /** Converts the per-second baseline to expected views for this tick. */
+    private void enqueueReactions(MemeRegistry.Meme meme, Instant now, double tickRate) {
+        double expectedViews = meme.viewsPerSecond() * tickRate * meme.factor(now, fadeSeconds);
+        generator.generate(meme.ticker(), expectedViews).forEach(client::enqueue);
+    }
+
+    /** Runs the once-per-minute chance of boosting a randomly selected active meme. */
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
     void randomSurge() {
         var random = ThreadLocalRandom.current();
         if (random.nextDouble() >= settings.viralProbabilityPerMin()) {
             return;
         }
-        var active = registry.snapshot();
-        if (!active.isEmpty()) {
-            String ticker = active.get(random.nextInt(active.size())).ticker();
+        var activeMemes = registry.snapshot();
+        if (!activeMemes.isEmpty()) {
+            String ticker = activeMemes.get(random.nextInt(activeMemes.size())).ticker();
             boost(ticker, random.nextInt(20, 51), 60);
         }
     }
 
-    boolean boost(String ticker, int multiplier, int durationSec) {
+    /** Sets the boost end time. The multiplier fades back to one after that time. */
+    public boolean boost(String ticker, int multiplier, int durationSec) {
         return registry.boost(ticker, new MemeRegistry.Surge(multiplier, clock.instant().plusSeconds(durationSec)));
     }
 
-    void configure(Settings replacement) {
+    /** Makes the new settings visible to subsequent simulation ticks. */
+    public void configure(Settings replacement) {
         settings = replacement;
     }
 
-    State state() {
+    /** Takes a snapshot of the current settings and active multipliers. */
+    public State state() {
         Instant now = clock.instant();
         Map<String, Double> factors = new TreeMap<>();
         registry.snapshot().forEach(meme -> factors.put(meme.ticker(), meme.factor(now, fadeSeconds)));
         return new State(registry.ready(), settings, factors);
     }
 
+    /** Counts both full-strength and fading boosts for the gauge. */
     private long activeSurges() {
         Instant now = clock.instant();
         return registry.snapshot().stream().filter(meme -> meme.factor(now, fadeSeconds) > 1).count();

@@ -1,5 +1,6 @@
-package io.lolance.crowdsimulator;
+package io.lolance.crowdsimulator.simulation;
 
+import io.lolance.crowdsimulator.catalog.MemeRegistry;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
@@ -23,13 +24,13 @@ import org.springframework.web.client.RestClientException;
 
 @Component
 class MemeReactionClient {
-    private record Pending(ReactionBatch batch, long created) {}
+    private record Pending(ReactionBatch batch, long enqueuedAtNanos) {}
     private record Payload(ReactionType type, int count, String source) {}
 
     private final ArrayBlockingQueue<Pending> queue;
     private final ExecutorService executor;
     private final int workers;
-    private final long maxAge;
+    private final long maxAgeNanos;
     private final RestClient client;
     private final MemeRegistry registry;
     private final Map<ReactionType, Counter> sent = new EnumMap<>(ReactionType.class);
@@ -45,7 +46,7 @@ class MemeReactionClient {
         this.registry = registry;
         this.metrics = metrics;
         this.workers = workers;
-        this.maxAge = TimeUnit.MILLISECONDS.toNanos(maxAgeMs);
+        this.maxAgeNanos = TimeUnit.MILLISECONDS.toNanos(maxAgeMs);
         this.queue = new ArrayBlockingQueue<>(capacity);
         executor = Executors.newVirtualThreadPerTaskExecutor();
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
@@ -61,6 +62,7 @@ class MemeReactionClient {
         metrics.gauge("crowd.queue.size", queue, ArrayBlockingQueue::size);
     }
 
+    /** Starts the configured number of workers draining the same bounded queue. */
     @PostConstruct
     void start() {
         for (int i = 0; i < workers; i++) {
@@ -68,21 +70,24 @@ class MemeReactionClient {
         }
     }
 
+    /** Interrupts workers on shutdown. */
     @PreDestroy
     void stop() {
         executor.shutdownNow();
     }
 
+    /** Offers a batch to the bounded queue without blocking the simulation tick. */
     void enqueue(ReactionBatch batch) {
         if (!queue.offer(new Pending(batch, System.nanoTime()))) {
             dropped("full");
         }
     }
 
+    /** Delivers queued batches until shutdown interrupts the worker. */
     private void drain() {
         while (!Thread.currentThread().isInterrupted()) {
             try {
-                deliver(queue.take());
+                deliverBatch(queue.take());
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             } catch (RuntimeException error) {
@@ -93,10 +98,14 @@ class MemeReactionClient {
         }
     }
 
-    private void deliver(Pending pending) throws InterruptedException {
+    /**
+     * Retries throttling and connection failures while the batch is fresh. A read timeout may follow
+     * acceptance, so it ends delivery.
+     */
+    private void deliverBatch(Pending pending) throws InterruptedException {
         var batch = pending.batch();
         for (int attempt = 0; attempt < 3; attempt++) {
-            if (System.nanoTime() - pending.created() > maxAge || !registry.contains(batch.ticker())) {
+            if (System.nanoTime() - pending.enqueuedAtNanos() > maxAgeNanos || !registry.contains(batch.ticker())) {
                 dropped("expired");
                 return;
             }
