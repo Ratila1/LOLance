@@ -1,30 +1,16 @@
 # Наблюдаемость (локальный стенд)
 
-Prometheus + Grafana + OpenTelemetry Collector + Tempo для exchange-service:
-метрики, дашборд, алерты, трейсы. Docker Compose-файл:
-`deploy/docker-compose.observability.yml`.
+Prometheus, Grafana, OpenTelemetry Collector и Tempo входят в общий локальный стенд. [Настройка локального стенда](../README.md).
 
-## Запуск
-
-```bash
-# только инфра + наблюдаемость (сервис exchange уже должен быть в той же сети)
-docker compose -f deploy/docker-compose.infra.yml \
-               -f deploy/docker-compose.observability.yml up -d
-
-# полный стенд + наблюдаемость
-docker compose -f deploy/docker-compose.yml \
-               -f deploy/docker-compose.observability.yml up -d
+```powershell
+cd deploy
+docker compose up -d prometheus grafana otel-collector tempo
 ```
-
-Оба compose-файла должны подниматься в одном проекте (по умолчанию —
-`deploy`, имя берётся из каталога первого файла). Тогда Prometheus видит
-сервисы по DNS-именам `exchange:8081` и `market-maker:8093` (спека §5.2).
-
 | Что | Адрес |
 |---|---|
 | Prometheus | http://localhost:9090 |
 | Prometheus targets | http://localhost:9090/targets |
-| Grafana | http://localhost:3000 (`admin` / `admin`, переопределяется `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`) |
+| Grafana | http://localhost:3000 (`GRAFANA_ADMIN_USER` и `GRAFANA_ADMIN_PASSWORD` из `.env`) |
 | Дашборд | http://localhost:3000/d/exchange-service |
 | Tempo (API/UI) | http://localhost:3200 |
 | OTLP gRPC | `localhost:4317` |
@@ -35,7 +21,7 @@ docker compose -f deploy/docker-compose.yml \
 
 ```
 deploy/
-  docker-compose.observability.yml          # prometheus, grafana, otel-collector, tempo
+  docker-compose.yml          # prometheus, grafana, otel-collector, tempo
   observability/
     README.md                               # этот файл
     prometheus/prometheus.yml               # scrape: exchange:8081, market-maker:8093, сам prometheus
@@ -136,7 +122,7 @@ compose-файл не входит (в спеке §5.1 он есть в инф�
 * Tempo — 24 часа (`compactor.compaction.block_retention`), volume `tempo-data`;
 * Grafana — volume `grafana-data` (админ, состояние UI).
 
-Сброс: `docker compose -f deploy/docker-compose.observability.yml down -v`
+Остановить только наблюдаемость из каталога deploy можно командой `docker compose stop prometheus grafana otel-collector tempo`.
 (удалит и volumes — история метрик/трейсов пропадёт).
 
 ## Проверка конфигов
@@ -144,7 +130,7 @@ compose-файл не входит (в спеке §5.1 он есть в инф�
 ```bash
 # YAML/JSON
 pwsh -c "Get-Content deploy/observability/grafana/dashboards/exchange.json | ConvertFrom-Json | Out-Null"
-docker compose -f deploy/docker-compose.observability.yml config > $null
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml config --quiet
 
 # Prometheus: правила и конфиг
 curl -s http://localhost:9090/-/ready

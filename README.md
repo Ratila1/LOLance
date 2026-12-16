@@ -36,14 +36,13 @@ fix/                # ветки/работа по фиксам (папка дл
 - `dev` — интеграционная ветка, **прямые пуши запрещены**, только PR из `feature/*` и `fix/*`.
 - Рабочие ветки: `feature/<service>-<short-name>`, `fix/<service>-<short-name>`.
 
-## Быстрый старт (M0 skeleton)
+## Быстрый старт
 
-```bash
-# инфраструктура (когда будет готов deploy/docker-compose.infra.yml)
-docker compose -f deploy/docker-compose.infra.yml up -d
+Команды выполняются из каталога `deploy`. [Настройки и карта портов](deploy/README.md).
 
-# весь стенд (цель)
-docker compose -f deploy/docker-compose.yml up -d
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up -d --build --wait --wait-timeout 240
 ```
 
 ## Стек

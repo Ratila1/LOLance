@@ -54,8 +54,10 @@ async def test_sync_once_ingests_and_handles_duplicates():
                 },
             )
         if url in ("https://img.test/500.png", "https://img.test/dup.png"):
+            assert "X-Internal-Token" not in request.headers
             return httpx.Response(200, content=png)
         if url == "http://memeservice.test/api/v1/memes/ingest":
+            assert request.headers["X-Internal-Token"] == "test-internal-token"
             body = json.loads(request.content.decode("utf-8"))
             ingest_calls.append(body)
             if body["externalId"] == "500":
@@ -65,6 +67,7 @@ async def test_sync_once_ingests_and_handles_duplicates():
 
     settings = Settings(
         memeservice_url="http://memeservice.test",
+        internal_token="test-internal-token",
         enable_scheduler=False,
         telegram_channels=["memachh"],
         reddit_subreddits=["memes"],
