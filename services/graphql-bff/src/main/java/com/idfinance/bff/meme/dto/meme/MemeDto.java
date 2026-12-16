@@ -24,11 +24,16 @@ public record MemeDto(
         long viewsCount,
         long likesCount,
         long repostsCount,
-        long commentsCount,
+        Long commentsCount,
         double forecastScore,
         ForecastDirection forecastDirection,
         Set<String> tags,
         String createdAt,
         String updatedAt
 ) {
+    public MemeDto {
+        if (commentsCount == null) {
+            commentsCount = 0L;
+        }
+    }
 }

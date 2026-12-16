@@ -163,7 +163,7 @@ class DefaultMemeServiceTest {
                 "STONKS", "Title", null, "img/path", "image/png", 0L, null);
         MemeDto created = new MemeDto(
                 UUID.randomUUID(), "STONKS", "Title", null, null, null, null, null, null,
-                0, null, null, 0, 64, 1, 1, 0, null, null, null, null);
+                0, null, null, 0, 64, 1, 1L, 0, null, null, null, null);
         when(memeClient.createMeme("admin-token", "internal-token", request)).thenReturn(created);
 
         assertThat(service.createMeme("admin-token", "internal-token", request)).isSameAs(created);

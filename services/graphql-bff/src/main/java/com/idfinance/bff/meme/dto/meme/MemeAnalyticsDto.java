@@ -12,11 +12,16 @@ public record MemeAnalyticsDto(
         long viewsCount,
         long likesCount,
         long repostsCount,
-        long commentsCount,
+        Long commentsCount,
         double viralityScore,
         TrendPhase trendPhase,
         double forecastScore,
         ForecastDirection forecastDirection,
         List<ViralitySnapshotDto> history
 ) {
+    public MemeAnalyticsDto {
+        if (commentsCount == null) {
+            commentsCount = 0L;
+        }
+    }
 }
