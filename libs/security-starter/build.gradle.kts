@@ -6,7 +6,7 @@ plugins {
 }
 
 dependencies {
-    implementation(platform("org.springframework.boot:spring-boot-dependencies:4.0.0-M3"))
+    implementation(platform("org.springframework.boot:spring-boot-dependencies:4.0.9"))
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("com.github.ben-manes.caffeine:caffeine:3.1.8")

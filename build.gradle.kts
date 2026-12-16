@@ -11,8 +11,8 @@ buildscript {
 
 plugins {
     id("java")
-    id("org.springframework.boot") version "4.0.0-M3" apply false
-    id("io.spring.dependency-management") version "1.1.6" apply false
+    id("org.springframework.boot") version "4.0.9" apply false
+    id("io.spring.dependency-management") version "1.1.7" apply false
     id("org.flywaydb.flyway") version "11.3.0" apply false
     id("nu.studer.jooq") version "10.2.1" apply false
     id("com.diffplug.eclipse.apt") version "3.44.0" apply false

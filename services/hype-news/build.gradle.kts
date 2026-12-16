@@ -2,7 +2,7 @@ import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
     id("java")
-    id("org.springframework.boot") version "4.0.0-M3"
+    id("org.springframework.boot")
 }
 
 group = "io.lolance"
