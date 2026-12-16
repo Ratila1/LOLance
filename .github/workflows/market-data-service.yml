@@ -19,4 +19,6 @@ jobs:
           distribution: temurin
           java-version: '25'
       - run: bash gradlew --no-daemon :market-data-service:build
+      - name: Verify the Docker input
+        run: test -s services/market-data-service/build/libs/market-data-service.jar
       - run: docker build -t lolance/market-data-service:ci services/market-data-service
