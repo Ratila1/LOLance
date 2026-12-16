@@ -53,6 +53,10 @@ class KafkaMemeEventPublisherTest {
         assertThat(record.key()).isEqualTo("STONKS");
         assertThat(new String(record.headers().lastHeader("event-type").value(), StandardCharsets.UTF_8))
             .isEqualTo("MemeDelisted");
+        assertThat(new String(record.headers().lastHeader("event-id").value(), StandardCharsets.UTF_8))
+            .isNotBlank();
+        assertThat(new String(record.headers().lastHeader("traceparent").value(), StandardCharsets.UTF_8))
+            .matches("00-[0-9a-f]{32}-[0-9a-f]{16}-01");
         assertThat(new String(record.headers().lastHeader("schema-version").value(), StandardCharsets.UTF_8))
             .isEqualTo("1");
         assertThat(record.value()).contains("\"ticker\":\"STONKS\"").contains("\"reason\":\"BANNED\"");

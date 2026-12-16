@@ -30,3 +30,8 @@ meme:
     enabled: ${MEME_KAFKA_ENABLED:true}
   hype-news:
     base-url: ${HYPE_NEWS_URL:http://hype-news:8092}
+
+management:
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318/v1/traces}
