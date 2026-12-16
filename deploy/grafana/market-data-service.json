@@ -1,0 +1,115 @@
+{
+  "title": "LOLance / market-data-service",
+  "uid": "lolance-market-data-service",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "События в секунду",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(market_data_events_consumed_total[1m])) by (topic)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Вставки ClickHouse",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(clickhouse_insert_batches_total[1m])) by (table)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Открытые SSE",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "market_data_sse_open"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Пропущенные обновления SSE",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(market_data_sse_dropped_total[1m])"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Ошибки Redis",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(market_data_redis_errors_total[1m])"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Расхождения по игрокам",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "market_data_reconcile_diff_players"
+        }
+      ]
+    }
+  ]
+}

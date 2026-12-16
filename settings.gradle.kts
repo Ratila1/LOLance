@@ -1,5 +1,7 @@
 rootProject.name = "lolance"
 
+include("market-data-service")
+project(":market-data-service").projectDir = file("services/market-data-service")
 include("contracts")
 project(":contracts").projectDir = file("contracts")
 

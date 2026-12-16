@@ -1,0 +1,24 @@
+name: market-data-service
+on:
+  pull_request:
+    paths:
+      - 'services/market-data-service/**'
+      - 'settings.gradle.kts'
+      - '.github/workflows/market-data-service.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash gradlew --no-daemon :market-data-service:build
+      - name: Verify the Docker input
+        run: test -s services/market-data-service/build/libs/market-data-service.jar
+      - run: docker build -t lolance/market-data-service:ci services/market-data-service
