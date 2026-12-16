@@ -139,6 +139,6 @@ describe('exchange pages', () => {
     renderAt('/exchange')
     expect(await screen.findByText('Лягушонок Пепе')).toBeInTheDocument()
     expect(screen.getByText('150,00 М')).toBeInTheDocument()
-    expect(screen.getByText('Биржа')).toBeInTheDocument()
+    expect(screen.getByText('Биржа', { selector: '.stat-tile__value' })).toBeInTheDocument()
   })
 })
