@@ -1,0 +1,53 @@
+package com.idfinance.bff.core.util;
+
+import com.idfinance.bff.core.exception.ExchangeApiException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import reactor.core.publisher.Mono;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+
+@Component
+@RequiredArgsConstructor
+public class ApiExceptionResolver {
+    private final ObjectMapper objectMapper;
+
+    public Mono<Throwable> toExchangeApiException(ClientResponse response) {
+        int status = response.statusCode().value();
+        var headers = response.headers().asHttpHeaders();
+        return response.bodyToMono(String.class)
+                .defaultIfEmpty("")
+                .map(body -> parseProblem(status, body, headers));
+    }
+
+    private ExchangeApiException parseProblem(int status, String body, HttpHeaders headers) {
+        if (body == null || body.isBlank()) {
+            return new ExchangeApiException(status, null, "HTTP " + status, null, null, headers);
+        }
+        try {
+            JsonNode node = objectMapper.readTree(body);
+            String title = textOrNull(node, "title");
+            String detail = textOrNull(node, "detail");
+            String code = textOrNull(node, "code");
+            String traceId = textOrNull(node, "traceId");
+            return new ExchangeApiException(
+                    status,
+                    code,
+                    title != null ? title : "HTTP " + status,
+                    detail,
+                    traceId,
+                    headers
+            );
+        } catch (Exception ignored) {
+            return new ExchangeApiException(status, null, "HTTP " + status, body, null, headers);
+        }
+    }
+
+    private static String textOrNull(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return (value != null && !value.isNull()) ? value.asString() : null;
+    }
+}

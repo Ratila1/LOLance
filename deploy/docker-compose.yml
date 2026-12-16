@@ -1,8 +1,91 @@
-# Full stack: infra + services (M0 skeleton).
-# Goal: docker compose up brings everything up from scratch.
-# Usage: docker compose -f deploy/docker-compose.yml up -d
+# Full stack: infra + services.
+# Usage: docker compose -f deploy/docker-compose.yml up -d --build
+#
+# Optional observability stack (Prometheus/Grafana/OTel/Tempo):
+#   docker compose -f deploy/docker-compose.yml \
+#                  -f deploy/docker-compose.observability.yml up -d
 
 include:
   - docker-compose.infra.yml
 
-services: {}
+services:
+  exchange:
+    build:
+      context: ../services/exchange-service
+      dockerfile: Dockerfile
+    image: meme-exchange-exchange:latest
+    container_name: exchange-exchange
+    environment:
+      DB_URL: jdbc:postgresql://exchange-postgres:5432/exchange
+      DB_USER: exchange
+      DB_PASSWORD: exchange
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      KAFKA_BOOTSTRAP: kafka:29092
+      INTERNAL_TOKEN: local-compose-internal-token-change-me-32-bytes
+      ADMIN_TOKEN: local-compose-admin-token-change-me-32-bytes
+      JWT_SECRET: change-me-jwt-secret-32-bytes-minimum-32
+      JWT_ISSUER: lolance-exchange
+      JWT_TTL_SECONDS: "3600"
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_FROM: no-reply@lolance.local
+      SERVER_PORT: "8081"
+      BOOTSTRAP_MM_API_KEY: change-me-bootstrap-mm-key
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8081:8081"
+    depends_on:
+      exchange-postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+  notification:
+    build:
+      context: ..
+      dockerfile: services/notification-service/Dockerfile
+    ports:
+      - "8084:8084"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9094
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USERNAME=lolance
+      - RABBITMQ_PASSWORD=lolance
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/notification
+      - SPRING_DATASOURCE_USERNAME=lolance
+      - SPRING_DATASOURCE_PASSWORD=lolance
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_BOT_USERNAME=${TELEGRAM_BOT_USERNAME}
+      - EXCHANGE_URL=http://exchange:8081
+      - MARKET_DATA_URL=http://market-data:8083
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+      - ADMIN_TOKEN=${ADMIN_TOKEN}
+      - NOTIFICATION_DIGEST_ZONE=Europe/Minsk
+      - NOTIFICATION_SENDER=telegram
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8084/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s

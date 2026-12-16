@@ -1,0 +1,48 @@
+# Grafana datasources for the local LOLance stand.
+# Provisioned on start: Prometheus (default), Tempo (traces), Loki (logs).
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s
+      # Keep the metric/label autocomplete cheap on a laptop.
+      manageAlerts: true
+
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: false
+    jsonData:
+      tracesToMetrics:
+        datasourceUid: prometheus
+        tags:
+          - key: service.name
+            value: exchange-service
+        queries:
+          - name: Match p99
+            query: histogram_quantile(0.99, sum by (le) (rate(exchange_match_duration_seconds_bucket[$__rate_interval])))
+      serviceMap:
+        datasourceUid: prometheus
+      nodeGraph:
+        enabled: true
+      lokiSearch:
+        datasourceUid: loki
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      maxLines: 1000

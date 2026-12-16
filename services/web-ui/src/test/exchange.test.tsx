@@ -1,0 +1,75 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import App from '@/App'
+import {
+  availableUnits, cancelOrder, initialState, placeOrder, portfolioValue, reservedCash, validateOrder,
+} from '@/store/exchangeLogic'
+
+describe('exchange logic', () => {
+  it('matches design numbers', () => {
+    expect(portfolioValue(initialState)).toBe(2858.4)
+    expect(reservedCash(initialState)).toBe(804)
+    expect(availableUnits(initialState, 'cat')).toBe(5)
+  })
+  it('executes a market buy', () => {
+    const { state, executed } = placeOrder(initialState, { ticker: 'capy', side: 'buy', type: 'market', qty: 5 }, '10.12')
+    expect(executed).toBe(true)
+    expect(state.cash).toBe(1838)
+    expect(state.holdings.capy).toBe(17)
+    expect(state.trades[0]).toMatchObject({ date: '10.12', total: 642 })
+  })
+  it('queues a limit order and releases reserve on cancel', () => {
+    const { state } = placeOrder(initialState, { ticker: 'wait', side: 'buy', type: 'limit', qty: 2, limitPrice: 50 }, '10.12')
+    expect(state.cash).toBe(2380)
+    expect(state.orders).toHaveLength(4)
+    expect(cancelOrder(state, state.orders[3].id).cash).toBe(2480)
+  })
+  it('validates input', () => {
+    expect(validateOrder(initialState, { ticker: 'capy', side: 'buy', type: 'market', qty: 0 })).toMatch(/целое/)
+    expect(validateOrder(initialState, { ticker: 'capy', side: 'buy', type: 'market', qty: 100 })).toMatch(/Недостаточно средств/)
+    expect(validateOrder(initialState, { ticker: 'cat', side: 'sell', type: 'market', qty: 6 })).toMatch(/Недостаточно мемов/)
+    expect(validateOrder(initialState, { ticker: 'capy', side: 'buy', type: 'limit', qty: 1 })).toMatch(/лимитную/)
+  })
+})
+
+const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+
+describe('exchange pages', () => {
+  it('shows the marquee ticker with a hidden duplicate group', () => {
+    const { container } = renderAt('/exchange')
+    expect(container.querySelectorAll('.ticker__group')).toHaveLength(2)
+    expect(container.querySelector('.ticker__group[aria-hidden="true"]')).toBeTruthy()
+  })
+  it('market search filters rows', async () => {
+    renderAt('/exchange')
+    await userEvent.type(screen.getByPlaceholderText('Поиск мема'), 'кот')
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
+    expect(screen.getByText('1 мем · Демо-котировки')).toBeInTheDocument()
+  })
+  it('trade form executes demo order and updates balance', async () => {
+    renderAt('/exchange/trade')
+    expect(screen.getByText('642,00 М', { selector: 'output' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Купить CAPY/ }))
+    expect(screen.getByText(/Демо-сделка исполнена/)).toBeInTheDocument()
+    expect(screen.getAllByText('1 838,00 М').length).toBeGreaterThan(0)
+  })
+  it('trade form shows an error for too many units', async () => {
+    renderAt('/exchange/trade')
+    const qty = screen.getByLabelText('Количество')
+    await userEvent.clear(qty)
+    await userEvent.type(qty, '999')
+    await userEvent.click(screen.getByRole('button', { name: /Купить CAPY/ }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Недостаточно средств')
+  })
+  it('orders page cancels an order', async () => {
+    renderAt('/exchange/orders')
+    expect(screen.getAllByRole('button', { name: /Отменить/ })).toHaveLength(3)
+    await userEvent.click(screen.getByRole('button', { name: /Отменить заявку: CAPY/ }))
+    expect(screen.getAllByRole('button', { name: /Отменить/ })).toHaveLength(2)
+  })
+  it('unknown meme redirects to market', () => {
+    renderAt('/exchange/meme/nope')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Рынок мемов')
+  })
+})

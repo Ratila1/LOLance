@@ -1,0 +1,30 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/orders",
+    "body": {
+      "ticker": "STONKS",
+      "side": "BUY",
+      "type": "LIMIT",
+      "quantity": 10,
+      "priceMinor": 120
+    }
+  },
+  "response": {
+    "status": 201,
+    "contentType": "application/json",
+    "body": {
+      "orderId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      "ticker": "STONKS",
+      "side": "BUY",
+      "type": "LIMIT",
+      "quantity": 10,
+      "priceMinor": 120,
+      "filledQuantity": 0,
+      "avgFillPriceMinor": null,
+      "status": "OPEN",
+      "createdAt": "2026-12-09T10:09:00Z",
+      "updatedAt": "2026-12-09T10:09:00Z"
+    }
+  }
+}

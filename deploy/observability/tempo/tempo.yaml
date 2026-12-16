@@ -1,0 +1,31 @@
+# Minimal single-binary Tempo for local development.
+# - traces arrive from the OTel collector over OTLP gRPC on :4317
+# - Tempo UI / API is on :3200 (Grafana datasource http://tempo:3200)
+# - storage is local disk (volume tempo-data), no object storage needed
+server:
+  http_listen_port: 3200
+  grpc_listen_port: 9095
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+compactor:
+  compaction:
+    block_retention: 24h
+
+usage_report:
+  reporting_enabled: false
