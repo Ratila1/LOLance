@@ -1,4 +1,4 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.config;
 
 import io.netty.handler.timeout.WriteTimeoutHandler;
 import java.security.MessageDigest;

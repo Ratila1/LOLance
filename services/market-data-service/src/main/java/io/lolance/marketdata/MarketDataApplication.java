@@ -1,5 +1,6 @@
 package io.lolance.marketdata;
 
+import io.lolance.marketdata.projection.MarketProjection;
 import java.time.Clock;
 
 import org.springframework.boot.SpringApplication;

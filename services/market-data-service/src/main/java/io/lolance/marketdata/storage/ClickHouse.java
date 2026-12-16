@@ -1,4 +1,4 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.storage;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-class ClickHouse {
+public class ClickHouse {
     private final WebClient client;
     private final String database;
     private final ObjectMapper json;
@@ -43,6 +43,7 @@ class ClickHouse {
                 .build();
     }
 
+    /** Applies the bundled schema before ingestion starts. */
     @PostConstruct
     void initialize() throws IOException {
         execute("CREATE DATABASE IF NOT EXISTS " + database, "default").block();
@@ -55,6 +56,7 @@ class ClickHouse {
         }
     }
 
+    /** Runs SQL with bounded execution time and waits for ClickHouse to finish. */
     private Mono<String> execute(String sql, String db) {
         return client.post().uri("/?database={db}&wait_end_of_query=1&output_format_json_quote_64bit_integers=0"
                         + "&max_execution_time=10&max_threads=4", db)
@@ -62,7 +64,8 @@ class ClickHouse {
                 .retrieve().bodyToMono(String.class).defaultIfEmpty("").timeout(Duration.ofSeconds(15));
     }
 
-    void insert(String table, List<Map<String, Object>> rows) {
+    /** Writes one batch and records success metrics only after ClickHouse acknowledges it. */
+    public void insert(String table, List<Map<String, Object>> rows) {
         String body = rows.stream().map(json::writeValueAsString).collect(Collectors.joining("\n"));
         metrics.timer("market.data.clickhouse.insert", "table", table)
                 .record(() -> execute("INSERT INTO " + table + " FORMAT JSONEachRow\n" + body, database).block());
@@ -71,7 +74,8 @@ class ClickHouse {
         metrics.counter("clickhouse.insert.batches", "table", table).increment();
     }
 
-    Mono<List<JsonNode>> query(String sql) {
+    /** Decodes ClickHouse's newline-separated JSON response away from the HTTP event loop. */
+    public Mono<List<JsonNode>> query(String sql) {
         return execute(sql + " FORMAT JSONEachRow", database)
                 .publishOn(Schedulers.boundedElastic())
                 .map(body -> body.lines().filter(line -> !line.isBlank()).map(json::readTree).toList());

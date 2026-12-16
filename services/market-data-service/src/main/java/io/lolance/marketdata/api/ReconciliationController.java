@@ -1,5 +1,7 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.api;
 
+import io.lolance.marketdata.projection.MarketProjection;
+import io.lolance.marketdata.projection.MarketSnapshot;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,6 +39,7 @@ class ReconciliationController {
         metrics.gauge("market.data.reconcile.diff.players", differentPlayers);
     }
 
+    /** Fetches the exchange snapshot, falling back to the alternate path only on 404. */
     @PostMapping("/admin/leaderboard/reconcile")
     Mono<Result> reconcile() {
         return fetch("/internal/reconcile/portfolios")
@@ -48,11 +51,13 @@ class ReconciliationController {
                 .onErrorMap(error -> new IllegalStateException("Exchange snapshot unavailable", error));
     }
 
+    /** Reads one Exchange snapshot and treats an empty HTTP body as an error. */
     private Mono<JsonNode> fetch(String path) {
         return exchange.get().uri(path).retrieve().bodyToMono(JsonNode.class)
                 .switchIfEmpty(Mono.error(new IllegalStateException("Empty exchange snapshot")));
     }
 
+    /** Checks balances and available positions and identifies players missing on either side. */
     static Result compare(MarketSnapshot snapshot, JsonNode response) {
         JsonNode rows = response.isArray() ? response : response.get("items");
         if (rows == null || !rows.isArray()) {

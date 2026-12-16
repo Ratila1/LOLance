@@ -1,4 +1,4 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.projection;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
@@ -28,8 +28,8 @@ import reactor.util.retry.Retry;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
-class MarketStream {
-    record Update(String origin, String ticker, String type, String payload) {}
+public class MarketStream {
+    public record Update(String origin, String ticker, String type, String payload) {}
     record PriceTick(String ticker, long priceMinor, double change1mPct, Instant ts) {}
     record HypeTick(String ticker, double index15m, double velocity, String trend,
                     HypeCalculator.Totals totals, Instant ts) {}
@@ -58,6 +58,7 @@ class MarketStream {
         metrics.gauge("market.data.sse.open", connections);
     }
 
+    /** Subscribes to updates from other instances and reconnects to Redis after failures. */
     @PostConstruct
     void start() {
         subscription = redis.listenToPattern("quotes:*")
@@ -69,6 +70,7 @@ class MarketStream {
                 .subscribe();
     }
 
+    /** Accepts only price and hype updates with a ticker and payload. */
     private Update decode(String body) {
         try {
             var update = json.readValue(body, Update.class);
@@ -91,11 +93,13 @@ class MarketStream {
         updates.tryEmitComplete();
     }
 
+    /** Serializes writes to the shared sink because Redis and local updates arrive on different threads. */
     private synchronized void emit(Update update) {
         updates.tryEmitNext(update);
     }
 
-    Flux<ServerSentEvent<String>> stream(Set<String> tickers) {
+    /** Streams ticker updates and heartbeats. Slow clients drop their oldest queued events. */
+    public Flux<ServerSentEvent<String>> stream(Set<String> tickers) {
         return Flux.defer(() -> {
             if (connections.incrementAndGet() > maxConnections) {
                 connections.decrementAndGet();
@@ -113,6 +117,7 @@ class MarketStream {
         });
     }
 
+    /** Sends local price and hype changes immediately and bounds concurrent Redis writes. */
     void publish(MarketSnapshot previous, MarketSnapshot next) {
         var writes = new ArrayList<Mono<?>>();
         var active = new HashSet<>(next.prices().keySet());
@@ -155,12 +160,14 @@ class MarketStream {
                 .subscribe(unused -> {}, error -> metrics.counter("market.data.redis.errors").increment());
     }
 
+    /** Emits locally first so connected clients can still receive updates during a Redis outage. */
     private Mono<Long> broadcast(String ticker, String type, Object value) {
         var update = new Update(origin, ticker, type, json.writeValueAsString(value));
         emit(update);
         return redis.convertAndSend("quotes:" + ticker, json.writeValueAsString(update));
     }
 
+    /** Builds a temporary sorted set and renames it once complete so readers see a full ranking. */
     private Mono<?> leaderboard(MarketSnapshot next) {
         String key = "lb:portfolio";
         if (next.leaderboard().isEmpty()) {

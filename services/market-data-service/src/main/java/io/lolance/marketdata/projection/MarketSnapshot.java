@@ -1,4 +1,4 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.projection;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -12,12 +12,12 @@ import java.util.TreeMap;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
-record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String, HypeCalculator.History> histories,
+public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String, HypeCalculator.History> histories,
                       Map<UUID, Portfolio> accounts, List<Entry> leaderboard, Set<String> delisted) {
-    record Quote(String ticker, long lastPriceMinor, double change1mPct, double change15mPct,
+    public record Quote(String ticker, long lastPriceMinor, double change1mPct, double change15mPct,
                  long volume15m, Instant asOf) {}
-    record Price(Quote quote, double change5m, double change1h, long sequence) {
-        double change(String window) {
+    public record Price(Quote quote, double change5m, double change1h, long sequence) {
+        public double change(String window) {
             return switch (window) {
                 case "1m" -> quote.change1mPct();
                 case "5m" -> change5m;
@@ -27,19 +27,35 @@ record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String, HypeC
             };
         }
     }
-    record Portfolio(UUID playerId, String displayName, long cashMinor, Map<String, Long> positions) {}
-    record Entry(int rank, UUID playerId, String displayName, long portfolioValueMinor,
+    public record Portfolio(UUID playerId, String displayName, long cashMinor, Map<String, Long> positions) {}
+    public record Entry(int rank, UUID playerId, String displayName, long portfolioValueMinor,
                  long cashMinor, long positionsValueMinor) {}
 
+    /** Uses the initial price when the requested window has no reference trade. */
     private static double change(long price, long reference, long fallback) {
         long base = reference > 0 ? reference : fallback;
         return base == 0 ? 0 : (price - base) * 100.0 / base;
     }
 
+    /**
+     * Builds one view of prices and portfolios. Delisted prices stay available for valuation until the
+     * leaderboard is calculated.
+     */
     static MarketSnapshot build(Instant now, List<JsonNode> instruments, List<JsonNode> trades,
                                 Map<String, HypeCalculator.History> histories, List<JsonNode> balances) {
         Map<String, Price> prices = new TreeMap<>();
         Set<String> removed = new HashSet<>();
+        applyListings(instruments, prices, removed);
+        applyTrades(trades, prices);
+        var accounts = readPortfolios(balances);
+        var entries = rankPortfolios(accounts, prices);
+        removed.forEach(prices::remove);
+        return new MarketSnapshot(now, Map.copyOf(prices), histories, Map.copyOf(accounts),
+                List.copyOf(entries), Set.copyOf(removed));
+    }
+
+    /** Seeds quotes from listing prices and remembers tickers to hide from the public quote list. */
+    private static void applyListings(List<JsonNode> instruments, Map<String, Price> prices, Set<String> removed) {
         for (var item : instruments) {
             String ticker = item.get("ticker").asString();
             if (item.get("active").asInt() == 0) {
@@ -50,6 +66,13 @@ record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String, HypeC
                 prices.put(ticker, new Price(quote, 0, 0, -1));
             }
         }
+    }
+
+    /**
+     * Replaces listing quotes with the latest completed trades and computes changes against the
+     * reference prices.
+     */
+    private static void applyTrades(List<JsonNode> trades, Map<String, Price> prices) {
         for (var row : trades) {
             String ticker = row.get("ticker").asString();
             long price = row.get("price").asLong();
@@ -61,6 +84,13 @@ record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String, HypeC
             prices.put(ticker, new Price(quote, change(price, row.get("p5").asLong(), initial),
                     change(price, row.get("p60").asLong(), initial), row.get("seq").asLong()));
         }
+    }
+
+    /**
+     * Starts each account at its registered balance and applies the cash and share changes from trade
+     * aggregates.
+     */
+    private static Map<UUID, Portfolio> readPortfolios(List<JsonNode> balances) {
         Map<UUID, Portfolio> accounts = new HashMap<>();
         for (var row : balances) {
             UUID id = UUID.fromString(row.get("playerId").asString());
@@ -73,6 +103,11 @@ record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String, HypeC
             accounts.put(id, new Portfolio(id, account.displayName(),
                     Math.addExact(account.cashMinor(), row.get("delta").asLong()), account.positions()));
         }
+        return accounts;
+    }
+
+    /** Values positions at the latest price and uses player ID to break ties. */
+    private static List<Entry> rankPortfolios(Map<UUID, Portfolio> accounts, Map<String, Price> prices) {
         List<Entry> entries = new ArrayList<>();
         for (var account : accounts.values()) {
             long value = 0;
@@ -92,12 +127,11 @@ record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String, HypeC
             entries.set(i, new Entry(i + 1, entry.playerId(), entry.displayName(),
                     entry.portfolioValueMinor(), entry.cashMinor(), entry.positionsValueMinor()));
         }
-        removed.forEach(prices::remove);
-        return new MarketSnapshot(now, Map.copyOf(prices), histories, Map.copyOf(accounts),
-                List.copyOf(entries), Set.copyOf(removed));
+        return entries;
     }
 
-    HypeCalculator.History history(String ticker) {
+    /** Returns a zero-filled minute history for tickers without reactions. */
+    public HypeCalculator.History history(String ticker) {
         var current = histories.get(ticker);
         return current != null ? current : HypeCalculator.History.empty(asOf.toEpochMilli() / 60_000);
     }

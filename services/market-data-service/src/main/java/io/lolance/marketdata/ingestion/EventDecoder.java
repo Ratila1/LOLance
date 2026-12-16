@@ -1,10 +1,10 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.ingestion;
 
+import io.lolance.marketdata.TickerFormat;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -14,7 +14,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 @Component
 class EventDecoder {
-    static final Pattern TICKER = Pattern.compile("[A-Z0-9]{2,8}");
     private static final Map<String, String> TOPICS = Map.of(
             "TradeExecuted", "trades", "HypeEvent", "hype", "PlayerRegistered", "players",
             "MemeListed", "memes", "MemeDelisted", "memes");
@@ -27,6 +26,10 @@ class EventDecoder {
         this.json = json;
     }
 
+    /**
+     * Validates the Kafka envelope and maps supported events to ClickHouse rows. Returns null for an
+     * unsupported event type.
+     */
     Row decode(ConsumerRecord<String, String> record) {
         var header = record.headers().lastHeader("event-type");
         String type = header == null || header.value() == null ? "" : new String(header.value(), UTF_8);
@@ -45,17 +48,11 @@ class EventDecoder {
             throw new IllegalArgumentException("Invalid topic or schema version");
         }
         if (type.equals("PlayerRegistered")) {
-            UUID id = uuid(node, "playerId");
-            if (!id.toString().equalsIgnoreCase(record.key())) {
-                throw new IllegalArgumentException("Invalid player key");
-            }
-            return new Row("players", null, Map.of("playerId", id, "displayName", text(node, "displayName", 200),
-                    "kind", choice(node, "kind", Set.of("HUMAN", "BOT", "MARKET_MAKER", "SYSTEM")),
-                    "initialBalanceMinor", number(node, "initialBalanceMinor", 0), "revision", record.offset()));
+            return decodePlayer(record, node);
         }
 
         String ticker = text(node, "ticker", 8);
-        if (!TICKER.matcher(ticker).matches() || !ticker.equals(record.key())) {
+        if (!TickerFormat.isValid(ticker) || !ticker.equals(record.key())) {
             throw new IllegalArgumentException("Invalid ticker key");
         }
         String timestamp = type.equals("TradeExecuted") && node.has("executedAt") ? "executedAt" : "occurredAt";
@@ -64,32 +61,55 @@ class EventDecoder {
             throw new IllegalArgumentException("Invalid event time");
         }
         return switch (type) {
-            case "TradeExecuted" -> {
-                UUID tradeId = uuid(node, "tradeId");
-                long price = number(node, "priceMinor", 1);
-                long quantity = number(node, "quantity", 1);
-                Math.multiplyExact(price, quantity);
-                yield new Row("trades_raw", ticker + "/" + tradeId, Map.of(
-                        "tradeId", tradeId, "ticker", ticker, "sequence", number(node, "sequence", 0),
-                        "priceMinor", price, "quantity", quantity, "buyerId", uuid(node, "buyerId"),
-                        "sellerId", uuid(node, "sellerId"), "timeMs", time,
-                        "kind", choice(node, "kind", Set.of("MATCH", "DELISTING_SETTLEMENT"))));
-            }
-            case "HypeEvent" -> {
-                UUID id = uuid(node, "eventId");
-                yield new Row("hype_raw", id.toString(), Map.of(
-                        "eventId", id, "ticker", ticker, "timeMs", time, "count", number(node, "count", 1),
-                        "source", text(node, "source", 128),
-                        "reactionType", choice(node, "reactionType", Set.of("VIEW", "LIKE", "REPOST"))));
-            }
-            case "MemeListed", "MemeDelisted" -> {
-                boolean listed = type.equals("MemeListed");
-                yield new Row("instruments", null, Map.of("ticker", ticker, "active", listed ? 1 : 0,
-                        "initialPriceMinor", listed ? number(node, "initialPriceMinor", 1) : 0,
-                        "timeMs", time, "revision", record.offset()));
-            }
+            case "TradeExecuted" -> decodeTrade(node, ticker, time);
+            case "HypeEvent" -> decodeHype(node, ticker, time);
+            case "MemeListed", "MemeDelisted" -> decodeInstrument(node, ticker, type, time, record.offset());
             default -> throw new IllegalArgumentException("Unsupported event");
         };
+    }
+
+    /**
+     * Uses the Kafka key to verify the player ID before recording the starting balance for the
+     * leaderboard.
+     */
+    private Row decodePlayer(ConsumerRecord<String, String> record, JsonNode node) {
+        UUID id = uuid(node, "playerId");
+        if (!id.toString().equalsIgnoreCase(record.key())) {
+            throw new IllegalArgumentException("Invalid player key");
+        }
+        return new Row("players", null, Map.of("playerId", id, "displayName", text(node, "displayName", 200),
+                "kind", choice(node, "kind", Set.of("HUMAN", "BOT", "MARKET_MAKER", "SYSTEM")),
+                "initialBalanceMinor", number(node, "initialBalanceMinor", 0), "revision", record.offset()));
+    }
+
+    /** Checks that the trade value fits in a long before storing the price and quantity. */
+    private Row decodeTrade(JsonNode node, String ticker, long time) {
+        UUID tradeId = uuid(node, "tradeId");
+        long price = number(node, "priceMinor", 1);
+        long quantity = number(node, "quantity", 1);
+        Math.multiplyExact(price, quantity);
+        return new Row("trades_raw", ticker + "/" + tradeId, Map.of(
+                "tradeId", tradeId, "ticker", ticker, "sequence", number(node, "sequence", 0),
+                "priceMinor", price, "quantity", quantity, "buyerId", uuid(node, "buyerId"),
+                "sellerId", uuid(node, "sellerId"), "timeMs", time,
+                "kind", choice(node, "kind", Set.of("MATCH", "DELISTING_SETTLEMENT"))));
+    }
+
+    /** Stores the reaction count and its source for hype aggregation. */
+    private Row decodeHype(JsonNode node, String ticker, long time) {
+        UUID id = uuid(node, "eventId");
+        return new Row("hype_raw", id.toString(), Map.of(
+                "eventId", id, "ticker", ticker, "timeMs", time, "count", number(node, "count", 1),
+                "source", text(node, "source", 128),
+                "reactionType", choice(node, "reactionType", Set.of("VIEW", "LIKE", "REPOST"))));
+    }
+
+    /** Records the listing state and retains the Kafka offset as its storage revision. */
+    private Row decodeInstrument(JsonNode node, String ticker, String type, long time, long offset) {
+        boolean listed = type.equals("MemeListed");
+        return new Row("instruments", null, Map.of("ticker", ticker, "active", listed ? 1 : 0,
+                "initialPriceMinor", listed ? number(node, "initialPriceMinor", 1) : 0,
+                "timeMs", time, "revision", offset));
     }
 
     private static UUID uuid(JsonNode node, String field) {

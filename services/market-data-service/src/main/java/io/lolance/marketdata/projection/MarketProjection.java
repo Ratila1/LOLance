@@ -1,5 +1,7 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.projection;
 
+import io.lolance.marketdata.ingestion.MarketIngestion;
+import io.lolance.marketdata.storage.MarketQueries;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -13,7 +15,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 @Service
-class MarketProjection {
+public class MarketProjection {
     private static final Logger LOG = LoggerFactory.getLogger(MarketProjection.class);
     private final MarketQueries queries;
     private final MarketIngestion ingestion;
@@ -38,12 +40,14 @@ class MarketProjection {
         this.metrics = metrics;
     }
 
-    boolean fresh() {
+    /** Checks whether the last successful snapshot is still within the readiness window. */
+    public boolean fresh() {
         var snapshot = current;
         return snapshot != null && snapshot.asOf().plusSeconds(30).isAfter(clock.instant());
     }
 
-    MarketSnapshot current() {
+    /** Supplies a snapshot only while it is recent enough to serve. */
+    public MarketSnapshot current() {
         var snapshot = current;
         if (snapshot == null || !fresh()) {
             throw new IllegalStateException("Market data unavailable");
@@ -51,6 +55,10 @@ class MarketProjection {
         return snapshot;
     }
 
+    /**
+     * Updates changed parts of the snapshot and periodically reloads all inputs. Failed refreshes leave
+     * the previous snapshot available.
+     */
     @Scheduled(fixedDelay = 1000)
     void refresh() {
         Instant now = clock.instant();

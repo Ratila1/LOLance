@@ -1,4 +1,4 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.projection;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -10,13 +10,13 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 @Component
-class HypeCalculator {
-    record Totals(long views, long likes, long reposts) {}
-    record Hype(String ticker, String window, double index, long eventsCount, double ratePerMin,
+public class HypeCalculator {
+    public record Totals(long views, long likes, long reposts) {}
+    public record Hype(String ticker, String window, double index, long eventsCount, double ratePerMin,
                 double velocity, String trend, Totals totals, Instant computedAt) {}
-    record Point(Instant t, double value) {}
-    record Series(String ticker, String step, List<Point> points) {}
-    record History(long minute, Totals totals, double[] weights, long[] counts) {
+    public record Point(Instant t, double value) {}
+    public record Series(String ticker, String step, List<Point> points) {}
+    public record History(long minute, Totals totals, double[] weights, long[] counts) {
         static History empty(long minute) {
             return new History(minute, new Totals(0, 0, 0), new double[60], new long[60]);
         }
@@ -50,7 +50,8 @@ class HypeCalculator {
         this.minRate = minRate;
     }
 
-    static int minutes(String window) {
+    /** Resolves the supported window strings into minute counts. */
+    public static int minutes(String window) {
         return switch (window) {
             case "1m" -> 1;
             case "5m" -> 5;
@@ -60,6 +61,7 @@ class HypeCalculator {
         };
     }
 
+    /** Keeps lifetime reaction totals and stores the most recent 60 minutes for scoring. */
     Map<String, History> histories(List<JsonNode> rows, long minute) {
         Map<String, History> result = new HashMap<>();
         for (var row : rows) {
@@ -80,7 +82,11 @@ class HypeCalculator {
         return Map.copyOf(result);
     }
 
-    Hype calculate(String ticker, String window, History history, Instant now) {
+    /**
+     * Weights recent reactions more heavily and compares the current minute against the 15-minute
+     * average.
+     */
+    public Hype calculate(String ticker, String window, History history, Instant now) {
         int length = minutes(window);
         long count = 0;
         double index = 0;
@@ -110,7 +116,8 @@ class HypeCalculator {
         return new Hype(ticker, window, index, count, weighted / length, velocity, trend, history.totals(), now);
     }
 
-    Series series(String ticker, History history, String window, String step) {
+    /** Groups minute weights into chart points, oldest first. */
+    public Series series(String ticker, History history, String window, String step) {
         int length = minutes(window);
         int width = minutes(step);
         if (width > length) {

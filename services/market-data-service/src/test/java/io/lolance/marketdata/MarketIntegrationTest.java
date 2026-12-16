@@ -1,5 +1,8 @@
 package io.lolance.marketdata;
 
+import io.lolance.marketdata.ingestion.MarketIngestion;
+import io.lolance.marketdata.projection.MarketStream;
+import io.lolance.marketdata.storage.ClickHouse;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;

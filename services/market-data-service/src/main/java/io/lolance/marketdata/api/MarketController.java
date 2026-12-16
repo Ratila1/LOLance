@@ -1,5 +1,11 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.api;
 
+import io.lolance.marketdata.TickerFormat;
+import io.lolance.marketdata.projection.HypeCalculator;
+import io.lolance.marketdata.projection.MarketProjection;
+import io.lolance.marketdata.projection.MarketSnapshot;
+import io.lolance.marketdata.projection.MarketStream;
+import io.lolance.marketdata.storage.MarketQueries;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -38,17 +44,20 @@ class MarketController {
         this.stream = stream;
     }
 
+    /** Lists the current public quotes in ticker order. */
     @GetMapping("/quotes")
     List<MarketSnapshot.Quote> quotes() {
         return projection.current().prices().values().stream().map(MarketSnapshot.Price::quote)
                 .sorted(Comparator.comparing(MarketSnapshot.Quote::ticker)).toList();
     }
 
+    /** Opens a live feed for the requested tickers or all tickers when no filter is supplied. */
     @GetMapping(value = "/quotes/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     Flux<ServerSentEvent<String>> stream(@RequestParam(required = false) String tickers) {
-        return stream.stream(tickers == null ? Set.of() : tickers(tickers));
+        return stream.stream(tickers == null ? Set.of() : parseTickers(tickers));
     }
 
+    /** Uses open-ended bounds when either side of the candle range is omitted. */
     @GetMapping("/candles/{ticker}")
     Mono<List<JsonNode>> candles(@PathVariable String ticker, @RequestParam(defaultValue = "1m") String interval,
                                  @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
@@ -57,6 +66,7 @@ class MarketController {
                 to == null ? Instant.ofEpochMilli(Long.MAX_VALUE) : to, limit);
     }
 
+    /** Calculates the requested hype window from the current market snapshot. */
     @GetMapping("/hype/{ticker}")
     HypeCalculator.Hype hype(@PathVariable String ticker, @RequestParam(defaultValue = "15m") String window) {
         validate(ticker);
@@ -64,14 +74,16 @@ class MarketController {
         return calculator.calculate(ticker, window, snapshot.history(ticker), snapshot.asOf());
     }
 
+    /** Calculates the requested tickers against the same snapshot timestamp. */
     @GetMapping("/hype")
     HypeBatch batch(@RequestParam String tickers, @RequestParam(defaultValue = "15m") String window) {
         var snapshot = projection.current();
-        return new HypeBatch(tickers(tickers).stream()
+        return new HypeBatch(parseTickers(tickers).stream()
                 .map(ticker -> calculator.calculate(ticker, window, snapshot.history(ticker), snapshot.asOf()))
                 .toList());
     }
 
+    /** Returns historical hype points for the requested ticker and step. */
     @GetMapping("/hype/{ticker}/series")
     HypeCalculator.Series series(@PathVariable String ticker, @RequestParam(defaultValue = "1h") String window,
                                  @RequestParam(defaultValue = "1m") String step) {
@@ -79,6 +91,7 @@ class MarketController {
         return calculator.series(ticker, projection.current().history(ticker), window, step);
     }
 
+    /** Ranks public quotes by the requested metric, breaks ties by ticker and applies pagination. */
     @GetMapping("/analytics/top-movers")
     Movers top(@RequestParam(defaultValue = "15m") String window,
                @RequestParam(defaultValue = "price") String by, @RequestParam(defaultValue = "10") int limit,
@@ -101,6 +114,7 @@ class MarketController {
         return new Movers(window, rows);
     }
 
+    /** Returns the first entries from the snapshot's already ranked portfolios. */
     @GetMapping("/leaderboard")
     Leaderboard leaderboard(@RequestParam(defaultValue = "50") int limit) {
         checkPage(limit, 0);
@@ -114,7 +128,8 @@ class MarketController {
         }
     }
 
-    private static Set<String> tickers(String input) {
+    /** Validates the comma-separated list and removes duplicates while preserving request order. */
+    private static Set<String> parseTickers(String input) {
         String[] parts = input.split(",", -1);
         if (parts.length > 100) {
             throw new IllegalArgumentException("Too many tickers");
@@ -124,7 +139,7 @@ class MarketController {
     }
 
     private static void validate(String ticker) {
-        if (!EventDecoder.TICKER.matcher(ticker).matches()) {
+        if (!TickerFormat.isValid(ticker)) {
             throw new IllegalArgumentException("Invalid ticker");
         }
     }

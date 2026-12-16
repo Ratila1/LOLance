@@ -1,5 +1,6 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.storage;
 
+import io.lolance.marketdata.TickerFormat;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -7,14 +8,15 @@ import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 
 @Component
-class MarketQueries {
+public class MarketQueries {
     private final ClickHouse store;
 
     MarketQueries(ClickHouse store) {
         this.store = store;
     }
 
-    Mono<List<JsonNode>> quotes(Instant now) {
+    /** Reads the latest match and reference prices used for price changes. */
+    public Mono<List<JsonNode>> quotes(Instant now) {
         long millis = now.toEpochMilli();
         return store.query("""
                 SELECT ticker, argMax(priceMinor, sequence) AS price, max(sequence) AS seq,
@@ -28,7 +30,8 @@ class MarketQueries {
                 """.formatted(millis));
     }
 
-    Mono<List<JsonNode>> reactions(long minute) {
+    /** Keeps minute buckets for the last hour and folds earlier reactions into lifetime totals. */
+    public Mono<List<JsonNode>> reactions(long minute) {
         // Older minutes contribute to lifetime totals as a single row per ticker.
         return store.query("""
                 SELECT ticker, if(timeMs < %d, -1, intDiv(timeMs, 60000)) AS minute,
@@ -39,11 +42,13 @@ class MarketQueries {
                 """.formatted((minute - 59) * 60_000));
     }
 
-    Mono<List<JsonNode>> instruments() {
+    /** Reads the latest listing state, including delistings needed by the projection. */
+    public Mono<List<JsonNode>> instruments() {
         return store.query("SELECT ticker, initialPriceMinor, timeMs, active FROM instruments FINAL");
     }
 
-    Mono<List<JsonNode>> portfolios() {
+    /** Aggregates buyers and sellers separately and includes registered players with no trades. */
+    public Mono<List<JsonNode>> portfolios() {
         return store.query("""
                 SELECT playerId, displayName, initialBalanceMinor, ticker, shares, delta
                 FROM (SELECT * FROM players FINAL WHERE kind IN ('BOT','HUMAN')) AS p
@@ -57,9 +62,10 @@ class MarketQueries {
                 """);
     }
 
-    Mono<List<JsonNode>> candles(String ticker, String interval, Instant from, Instant to, int limit) {
+    /** Returns the newest candles in chronological order after validating SQL inputs. */
+    public Mono<List<JsonNode>> candles(String ticker, String interval, Instant from, Instant to, int limit) {
         // Only a whitelisted view name and ticker can reach the SQL text.
-        if (!EventDecoder.TICKER.matcher(ticker).matches() || !List.of("1m","5m","1h").contains(interval)
+        if (!TickerFormat.isValid(ticker) || !List.of("1m","5m","1h").contains(interval)
                 || limit < 1 || limit > 1000 || !from.isBefore(to)) {
             throw new IllegalArgumentException("Invalid candle range");
         }

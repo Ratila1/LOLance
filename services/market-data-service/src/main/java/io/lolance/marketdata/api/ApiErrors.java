@@ -1,4 +1,4 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.api;
 
 import java.util.UUID;
 import org.springframework.http.ProblemDetail;

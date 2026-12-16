@@ -1,4 +1,4 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.projection;
 
 import java.time.Instant;
 import java.util.List;

@@ -1,5 +1,6 @@
-package io.lolance.marketdata;
+package io.lolance.marketdata.ingestion;
 
+import io.lolance.marketdata.storage.ClickHouse;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -7,6 +8,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -18,14 +20,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.backoff.FixedBackOff;
 
 @Component
-class MarketIngestion {
+public class MarketIngestion {
     private final EventDecoder decoder;
     private final ClickHouse store;
     private final KafkaTemplate<String, String> kafka;
     private final MeterRegistry metrics;
-    private final LinkedHashMap<String, Boolean> recent = new LinkedHashMap<>(1024, 0.75f, true);
-    private final Map<String, Long> sequences = new HashMap<>();
-    record Revision(long trades, long hype, long players, long memes) {}
+    private final LinkedHashMap<String, Boolean> recentEventIds = new LinkedHashMap<>(1024, 0.75f, true);
+    private final Map<String, Long> lastSequenceByTicker = new HashMap<>();
+    public record Revision(long trades, long hype, long players, long memes) {}
     private volatile Revision revision = new Revision(0, 0, 0, 0);
 
     MarketIngestion(EventDecoder decoder, ClickHouse store, KafkaTemplate<String, String> kafka,
@@ -36,20 +38,23 @@ class MarketIngestion {
         this.metrics = metrics;
     }
 
+    /** Retries failed Kafka batches so a storage error cannot skip their offsets. */
     @Bean
     static DefaultErrorHandler marketRetry() {
         // Only infrastructure failures reach this handler. No offset may skip a failed insert.
         return new DefaultErrorHandler(new FixedBackOff(1000L, FixedBackOff.UNLIMITED_ATTEMPTS));
     }
 
-    Revision revision() {
+    /** Returns the counters used to detect changes since the last snapshot. */
+    public Revision revision() {
         return revision;
     }
 
+    /** Decodes a Kafka batch, writes rows by table and advances revisions only after the writes succeed. */
     @KafkaListener(topics = {"trades", "hype", "players", "memes"}, concurrency = "1")
     void ingest(List<ConsumerRecord<String, String>> batch) throws Exception {
-        var grouped = new LinkedHashMap<String, List<Map<String, Object>>>();
-        var seen = new HashSet<String>();
+        var rowsByTable = new LinkedHashMap<String, List<Map<String, Object>>>();
+        var batchEventIds = new HashSet<String>();
         for (var record : batch) {
             EventDecoder.Row row;
             try {
@@ -62,39 +67,50 @@ class MarketIngestion {
                 continue;
             }
             String id = row.identity();
-            if (id != null && (recent.get(id) != null || !seen.add(id))) {
+            if (id != null && (recentEventIds.get(id) != null || !batchEventIds.add(id))) {
                 metrics.counter("market.data.dedup.skipped").increment();
                 continue;
             }
-            grouped.computeIfAbsent(row.table(), key -> new ArrayList<>()).add(row.values());
+            rowsByTable.computeIfAbsent(row.table(), key -> new ArrayList<>()).add(row.values());
         }
-        for (var group : grouped.entrySet()) {
+        for (var group : rowsByTable.entrySet()) {
             store.insert(group.getKey(), group.getValue());
         }
-        revision = new Revision(revision.trades() + (grouped.containsKey("trades_raw") ? 1 : 0),
-                revision.hype() + (grouped.containsKey("hype_raw") ? 1 : 0),
-                revision.players() + (grouped.containsKey("players") ? 1 : 0),
-                revision.memes() + (grouped.containsKey("instruments") ? 1 : 0));
-        for (var trade : grouped.getOrDefault("trades_raw", List.of())) {
-            String ticker = (String) trade.get("ticker");
-            long sequence = (long) trade.get("sequence");
-            if (sequence <= sequences.getOrDefault(ticker, -1L)) {
-                metrics.counter("market.data.out.of.order").increment();
-            } else {
-                sequences.put(ticker, sequence);
-            }
-        }
-        for (String id : seen) {
-            recent.put(id, true);
-            if (recent.size() > 100_000) {
-                recent.pollFirstEntry();
-            }
-        }
+        revision = new Revision(revision.trades() + (rowsByTable.containsKey("trades_raw") ? 1 : 0),
+                revision.hype() + (rowsByTable.containsKey("hype_raw") ? 1 : 0),
+                revision.players() + (rowsByTable.containsKey("players") ? 1 : 0),
+                revision.memes() + (rowsByTable.containsKey("instruments") ? 1 : 0));
+        recordTradeSequences(rowsByTable.getOrDefault("trades_raw", List.of()));
+        rememberStoredEvents(batchEventIds);
         for (var record : batch) {
             metrics.counter("market.data.events.consumed", "topic", record.topic()).increment();
         }
     }
 
+    /** Counts out-of-order trades without dropping them from storage. */
+    private void recordTradeSequences(List<Map<String, Object>> trades) {
+        for (var trade : trades) {
+            String ticker = (String) trade.get("ticker");
+            long sequence = (long) trade.get("sequence");
+            if (sequence <= lastSequenceByTicker.getOrDefault(ticker, -1L)) {
+                metrics.counter("market.data.out.of.order").increment();
+            } else {
+                lastSequenceByTicker.put(ticker, sequence);
+            }
+        }
+    }
+
+    /** Remembers stored event IDs in a bounded cache to skip recent duplicate deliveries. */
+    private void rememberStoredEvents(Set<String> batchEventIds) {
+        for (String id : batchEventIds) {
+            recentEventIds.put(id, true);
+            if (recentEventIds.size() > 100_000) {
+                recentEventIds.pollFirstEntry();
+            }
+        }
+    }
+
+    /** Waits for the dead-letter write before letting the listener continue. */
     private void reject(ConsumerRecord<String, String> record) throws Exception {
         var rejected = new ProducerRecord<String, String>(record.topic() + ".DLT", record.key(), record.value());
         record.headers().forEach(rejected.headers()::add);
