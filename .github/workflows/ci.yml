@@ -173,9 +173,6 @@ jobs:
 
   memeservice:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: services/memeservice
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up JDK 25
@@ -183,11 +180,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: services/memeservice/pom.xml
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Build and test memeservice
         # Integration tests start PostgreSQL via Testcontainers.
-        run: mvn -B -ntp verify
+        run: chmod +x ./gradlew && ./gradlew :memeservice:check
 
   meme-source:
     runs-on: ubuntu-latest
