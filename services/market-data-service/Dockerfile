@@ -1,12 +1,6 @@
-FROM gradle:9.5.1-jdk25 AS build
-WORKDIR /home/gradle/src
-COPY --chown=gradle:gradle build.gradle.kts ./
-COPY --chown=gradle:gradle src ./src
-RUN gradle --no-daemon bootJar -x test
-
 FROM eclipse-temurin:25-jre-alpine AS layers
 WORKDIR /builder
-COPY --from=build /home/gradle/src/build/libs/market-data-service.jar application.jar
+COPY build/libs/market-data-service.jar application.jar
 RUN java -Djarmode=tools -jar application.jar extract --layers --destination extracted
 
 FROM eclipse-temurin:25-jre-alpine
