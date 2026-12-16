@@ -1,0 +1,38 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import App from '@/App'
+
+const renderAt = (path = '/') => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+
+describe('HomePage', () => {
+  it('renders hero, ticker, market and feed', () => {
+    renderAt()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Мемы тоже\s*растут!/)
+    expect(screen.getByRole('link', { name: /Открыть биржу/ })).toHaveAttribute('href', '/exchange')
+    expect(screen.getByRole('link', { name: 'Смотреть ленту' })).toHaveAttribute('href', '/social')
+    expect(screen.getByRole('region', { name: /Сводка за 24 часа/ })).toHaveTextContent('CAPY')
+    const table = screen.getByRole('table')
+    expect(within(table).getAllByRole('row')).toHaveLength(5)
+    expect(screen.getByText('Это фиаско')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Лента\s*сообщества/ })).toBeInTheDocument()
+    expect(screen.getByText('Виртуальные сделки. Без реальных денег.')).toBeInTheDocument()
+  })
+
+  it('marks current nav item and toggles mobile menu', async () => {
+    renderAt()
+    const main = screen.getByRole('navigation', { name: 'Основная навигация' })
+    expect(within(main).getByRole('link', { name: 'Главная' })).toHaveAttribute('aria-current', 'page')
+    const toggle = screen.getByRole('button', { name: 'Открыть меню' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(toggle)
+    expect(screen.getByRole('button', { name: 'Закрыть меню' })).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Открыть меню' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('renders placeholder route', () => {
+    renderAt('/exchange')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Рынок мемов')
+  })
+})

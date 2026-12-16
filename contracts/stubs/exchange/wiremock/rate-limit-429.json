@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPattern": "/api/.*"
+  },
+  "response": {
+    "status": 429,
+    "contentType": "application/problem+json",
+    "headers": {
+      "Retry-After": "1",
+      "X-RateLimit-Limit": "10",
+      "X-RateLimit-Remaining": "0"
+    },
+    "body": {
+      "type": "about:blank",
+      "title": "Too Many Requests",
+      "status": 429,
+      "detail": "Rate limit exceeded",
+      "code": "RATE_LIMITED"
+    }
+  }
+}

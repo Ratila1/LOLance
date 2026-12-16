@@ -1,0 +1,827 @@
+openapi: 3.0.3
+info:
+  title: LOLance Meme Service API
+  version: 0.1.0
+  description: |
+    Контракт HTTP API для `meme-service` (актуальная реализация контроллеров `SpecMemeController` и `MemeController`).
+    Включает ручки по спеке (`/api/memes/**`, `/api/news`, `/admin/**`) и ручки каталога/аналитики для Web UI (`/api/v1/memes/**`).
+servers:
+  - url: http://localhost:8080
+    description: Local dev
+
+tags:
+  - name: Spec API
+    description: Эндпоинты для BFF, crowd-simulator и админки
+  - name: Memes v1
+    description: Каталог, поиск, аналитика, комментарии и картинки для Web UI
+
+paths:
+  /api/memes/{idOrTicker}:
+    get:
+      tags: [Spec API]
+      summary: Получить мем по UUID или тикеру
+      parameters:
+        - $ref: '#/components/parameters/IdOrTicker'
+      responses:
+        '200':
+          description: Мем найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemeResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/memes/batch:
+    get:
+      tags: [Spec API]
+      summary: Батч-получение мемов по списку тикеров
+      parameters:
+        - name: tickers
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: false
+      responses:
+        '200':
+          description: Список найденных мемов (отсутствующие тикеры пропускаются)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemeResponse'
+
+  /api/memes/{idOrTicker}/reactions:
+    post:
+      tags: [Spec API]
+      summary: Отправить пачку реакций (публикует HypeEvent в Kafka)
+      parameters:
+        - $ref: '#/components/parameters/IdOrTicker'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpecReactionRequest'
+      responses:
+        '202':
+          description: Принято в обработку
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/news:
+    get:
+      tags: [Spec API]
+      summary: Получить новости HypeNews (с опциональной фильтрацией по тикеру)
+      parameters:
+        - name: ticker
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Страница новостей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageNewsResponse'
+
+  /admin/sync/news:
+    post:
+      tags: [Spec API]
+      summary: Форсировать синхронизацию новостей из HypeNews
+      responses:
+        '200':
+          description: Количество синхронизированных новостей
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+
+  /admin/sync/starter:
+    post:
+      tags: [Spec API]
+      summary: Форсировать импорт стартовых мемов из meme-starter-db
+      responses:
+        '200':
+          description: Количество импортированных мемов
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+
+  /admin/memes/{idOrTicker}/delist:
+    post:
+      tags: [Spec API]
+      summary: Ручной делистинг мема
+      parameters:
+        - $ref: '#/components/parameters/IdOrTicker'
+      responses:
+        '204':
+          description: Мем делистнут
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/memes:
+    get:
+      tags: [Memes v1]
+      summary: Лента мемов (Web UI)
+      parameters:
+        - name: tags
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Страница мемов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageMemeResponse'
+    post:
+      tags: [Memes v1]
+      summary: Создать мем вручную
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMemeRequest'
+      responses:
+        '201':
+          description: Мем создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/memes/search:
+    get:
+      tags: [Memes v1]
+      summary: Поиск мемов по тексту, тегам и дате
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: tags
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Результаты поиска
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageMemeResponse'
+
+  /api/v1/memes/{id}:
+    get:
+      tags: [Memes v1]
+      summary: Получить мем по UUID
+      parameters:
+        - $ref: '#/components/parameters/MemeUuid'
+      responses:
+        '200':
+          description: Мем найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemeResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Memes v1]
+      summary: Архивировать мем
+      parameters:
+        - $ref: '#/components/parameters/MemeUuid'
+      responses:
+        '204':
+          description: Мем архивирован
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/memes/{id}/detail:
+    get:
+      tags: [Memes v1]
+      summary: Детальная карточка мема с историей вирусности
+      parameters:
+        - $ref: '#/components/parameters/MemeUuid'
+        - name: historyLimit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: Детали мема
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemeDetailResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/memes/{id}/analytics:
+    get:
+      tags: [Memes v1]
+      summary: Аналитика и прогноз вирусности мема
+      parameters:
+        - $ref: '#/components/parameters/MemeUuid'
+        - name: historyLimit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: Аналитика мема
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemeAnalyticsResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/memes/{id}/comments:
+    get:
+      tags: [Memes v1]
+      summary: Комментарии к мему
+      parameters:
+        - $ref: '#/components/parameters/MemeUuid'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Страница комментариев
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageMemeCommentResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Memes v1]
+      summary: Добавить комментарий к мему
+      parameters:
+        - $ref: '#/components/parameters/MemeUuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMemeCommentRequest'
+      responses:
+        '201':
+          description: Комментарий создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemeCommentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/memes/{id}/reactions:
+    post:
+      tags: [Memes v1]
+      summary: Записать реакции (Web UI) и пересчитать аналитику
+      parameters:
+        - $ref: '#/components/parameters/MemeUuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemeReactionRequest'
+      responses:
+        '200':
+          description: Обновлённая аналитика
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemeAnalyticsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/memes/{id}/virality:
+    get:
+      tags: [Memes v1]
+      summary: История снимков вирусности
+      parameters:
+        - $ref: '#/components/parameters/MemeUuid'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 500
+      responses:
+        '200':
+          description: Список снимков
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ViralitySnapshotResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/memes/{id}/image:
+    get:
+      tags: [Memes v1]
+      summary: Получить изображение мема (из MinIO S3 или локального хранилища)
+      parameters:
+        - $ref: '#/components/parameters/MemeUuid'
+      responses:
+        '200':
+          description: Бинарное содержимое изображения
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  parameters:
+    IdOrTicker:
+      name: idOrTicker
+      in: path
+      required: true
+      description: UUID мема или его тикер (например, STONKS)
+      schema:
+        type: string
+    MemeUuid:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 0
+        minimum: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+    Sort:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+
+  responses:
+    BadRequest:
+      description: Ошибка валидации или неверный аргумент (RFC 9457 ProblemDetail)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: Ресурс не найден (RFC 9457 ProblemDetail)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Conflict:
+      description: Конфликт — дубликат или мем делистнут (RFC 9457 ProblemDetail)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    MemeSource:
+      type: string
+      enum:
+        - TELEGRAM_MEMACHH
+        - TELEGRAM_ITHUMOR
+        - TELEGRAM_TWITT_OTA
+        - TELEGRAM_RETRA
+        - PINTEREST
+        - STARTER
+        - MANUAL
+
+    TrendPhase:
+      type: string
+      enum: [RISING, PEAK, COOLING, STABLE]
+
+    MemeStatus:
+      type: string
+      enum: [ACTIVE, ARCHIVED]
+
+    ForecastDirection:
+      type: string
+      enum: [UP, DOWN, STABLE]
+
+    ReactionType:
+      type: string
+      enum: [VIEW, LIKE, REPOST]
+
+    NewsType:
+      type: string
+      enum: [BANNED, TRENDING, MENTIONED]
+
+    MemeResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        ticker:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        imageUrl:
+          type: string
+        contentType:
+          type: string
+        fileSizeBytes:
+          type: integer
+          format: int64
+          nullable: true
+        source:
+          $ref: '#/components/schemas/MemeSource'
+        sourceChannel:
+          type: string
+          nullable: true
+        viralityScore:
+          type: number
+          format: double
+        trendPhase:
+          $ref: '#/components/schemas/TrendPhase'
+        status:
+          $ref: '#/components/schemas/MemeStatus'
+        viewsCount:
+          type: integer
+          format: int64
+        likesCount:
+          type: integer
+          format: int64
+        repostsCount:
+          type: integer
+          format: int64
+        commentsCount:
+          type: integer
+          format: int64
+        forecastScore:
+          type: number
+          format: double
+        forecastDirection:
+          $ref: '#/components/schemas/ForecastDirection'
+        tags:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ViralitySnapshotResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        viralityScore:
+          type: number
+          format: double
+        velocity:
+          type: number
+          format: double
+        syntheticViews:
+          type: integer
+          format: int64
+        syntheticReactions:
+          type: integer
+          format: int64
+        phase:
+          $ref: '#/components/schemas/TrendPhase'
+        recordedAt:
+          type: string
+          format: date-time
+
+    MemeDetailResponse:
+      type: object
+      properties:
+        meme:
+          $ref: '#/components/schemas/MemeResponse'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/ViralitySnapshotResponse'
+
+    MemeAnalyticsResponse:
+      type: object
+      properties:
+        memeId:
+          type: string
+          format: uuid
+        ticker:
+          type: string
+        viewsCount:
+          type: integer
+          format: int64
+        likesCount:
+          type: integer
+          format: int64
+        repostsCount:
+          type: integer
+          format: int64
+        commentsCount:
+          type: integer
+          format: int64
+        viralityScore:
+          type: number
+          format: double
+        trendPhase:
+          $ref: '#/components/schemas/TrendPhase'
+        forecastScore:
+          type: number
+          format: double
+        forecastDirection:
+          $ref: '#/components/schemas/ForecastDirection'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/ViralitySnapshotResponse'
+
+    MemeCommentResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        author:
+          type: string
+        text:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateMemeCommentRequest:
+      type: object
+      required: [author, text]
+      properties:
+        author:
+          type: string
+          maxLength: 64
+        text:
+          type: string
+          maxLength: 2000
+
+    CreateMemeRequest:
+      type: object
+      required: [ticker, title, imagePath, contentType]
+      properties:
+        ticker:
+          type: string
+          maxLength: 16
+        title:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        imagePath:
+          type: string
+          maxLength: 512
+        contentType:
+          type: string
+          maxLength: 64
+        fileSizeBytes:
+          type: integer
+          format: int64
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+            maxLength: 64
+
+    SpecReactionRequest:
+      type: object
+      required: [type, count]
+      properties:
+        type:
+          $ref: '#/components/schemas/ReactionType'
+        count:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000
+        source:
+          type: string
+          nullable: true
+
+    MemeReactionRequest:
+      type: object
+      properties:
+        views:
+          type: integer
+          format: int64
+          minimum: 0
+        likes:
+          type: integer
+          format: int64
+          minimum: 0
+        reposts:
+          type: integer
+          format: int64
+          minimum: 0
+
+    NewsResponse:
+      type: object
+      properties:
+        newsId:
+          type: string
+          format: uuid
+        externalMemeId:
+          type: string
+          nullable: true
+        memeId:
+          type: string
+          format: uuid
+          nullable: true
+        ticker:
+          type: string
+          nullable: true
+        newsType:
+          $ref: '#/components/schemas/NewsType'
+        headline:
+          type: string
+        description:
+          type: string
+          nullable: true
+        publishedAt:
+          type: string
+          format: date-time
+
+    ProblemDetail:
+      type: object
+      description: RFC 9457 Problem Details
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+          example: Not Found
+        status:
+          type: integer
+          example: 404
+        detail:
+          type: string
+          example: "Meme not found: STONKS"
+        instance:
+          type: string
+          example: /api/memes/STONKS
+        code:
+          type: string
+          enum:
+            - MEME_NOT_FOUND
+            - NOT_FOUND
+            - DUPLICATE_MEME
+            - MEME_DELISTED
+            - STORAGE_ERROR
+            - VALIDATION
+            - METHOD_NOT_ALLOWED
+            - INTERNAL_ERROR
+        traceId:
+          type: string
+          example: ""
+
+    PageMemeResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemeResponse'
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        number:
+          type: integer
+        size:
+          type: integer
+
+    PageMemeCommentResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemeCommentResponse'
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        number:
+          type: integer
+        size:
+          type: integer
+
+    PageNewsResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsResponse'
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        number:
+          type: integer
+        size:
+          type: integer

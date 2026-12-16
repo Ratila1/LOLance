@@ -1,0 +1,1 @@
+{"eventId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaab","eventType":"OrderCancelled","schemaVersion":1,"occurredAt":"2026-12-09T10:09:30Z","orderId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","playerId":"66666666-6666-6666-6666-666666666666","ticker":"STONKS","side":"BUY","type":"LIMIT","quantity":10,"priceMinor":120,"filledQuantity":0,"status":"CANCELLED","reason":"USER_CANCEL"}

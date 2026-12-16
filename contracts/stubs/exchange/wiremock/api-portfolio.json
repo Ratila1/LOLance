@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/portfolio"
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "playerId": "66666666-6666-6666-6666-666666666666",
+      "displayName": "Alice",
+      "balanceMinor": 987000,
+      "reservedMinor": 13000,
+      "positions": [
+        {
+          "ticker": "STONKS",
+          "quantity": 40,
+          "reservedQuantity": 0,
+          "avgPriceMinor": 1240
+        }
+      ]
+    }
+  }
+}
