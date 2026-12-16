@@ -132,7 +132,7 @@ still holds the position after it stops quoting.
 **Exactly one instance may run per exchange player.** The bot owns the player behind `MM_API_KEY`,
 and `GET /api/orders` returns every order of that player. Two replicas therefore see each other's
 orders, cancel and replace them, and fight over the book forever; they also double the request rate
-against the exchange's per-player limit (50 rps for `MARKET_MAKER`). `deploy/docker-compose.market-maker.yml`
+against the exchange's per-player limit (50 rps for `MARKET_MAKER`). `deploy/docker-compose.yml`
 pins `replicas: 1`. Scaling this service requires a shared lease (a row in Postgres or a Redis key)
 before the second replica may start the cycle.
 
@@ -173,16 +173,11 @@ The image runs as the non-root `app` user with `-XX:+UseG1GC -XX:MaxRAMPercentag
 
 ### Compose entry
 
-`deploy/docker-compose.yml` is owned by the infra task, so the service is added by an overlay file
-(`deploy/docker-compose.market-maker.yml`):
+Use the unified stack in `deploy/docker-compose.yml`. It pins one replica and configures the shared market-maker API key.
 
 ```powershell
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.market-maker.yml up -d market-maker
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build market-maker
 ```
-
-The overlay sets only the values that differ from `application.yml` (URLs and `MM_API_KEY`), pins
-`replicas: 1`, adds a readiness healthcheck, resource limits and `restart: unless-stopped`.
-
 ## Tests
 
 - `QuotingStrategyTest` — fair-price formula (zero/positive/extreme hype), traded price preferred over

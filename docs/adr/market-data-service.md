@@ -1,10 +1,9 @@
 # Рыночные данные
 
-Запуск из корня требует Java 25, Docker и переменные ADMIN_TOKEN, INTERNAL_TOKEN, CLICKHOUSE_PASSWORD. Для биржи укажите EXCHANGE_URL. Процесс на порту 8083, описание API на /swagger-ui.html.
+Для запуска подготовьте deploy/.env по [инструкции стенда](../../deploy/README.md). Выполните команду из корня репозитория.
 
 ```powershell
-.\gradlew.bat :market-data-service:build
-docker compose -f deploy/compose.kafka.yml -f deploy/compose.market.yml up --build
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build market-data-service
 ```
 
 ## История и повторы

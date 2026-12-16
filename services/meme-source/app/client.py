@@ -44,11 +44,9 @@ class MemeserviceClient:
             "imageBase64": image.base64_data,
             "tags": candidate.tags,
         }
-        headers = {"X-Internal-Token": self._internal_token} if self._internal_token else {}
         resp = await self._http.post(
             f"{self._base_url}/api/v1/memes/ingest",
             json=payload,
-            headers=headers,
         )
         if resp.status_code == 409:
             return "duplicate"

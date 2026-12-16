@@ -33,3 +33,13 @@ scrape_configs:
           - market-maker:8093
         labels:
           service: market-maker
+
+  - job_name: lolance-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - meme-service:8080
+          - market-data-service:8083
+          - notification:8084
+          - crowd-simulator:8090
+          - hype-news:8092
