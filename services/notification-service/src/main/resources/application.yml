@@ -19,12 +19,12 @@ spring:
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: io.lolance.contracts.events
         spring.json.use.type.headers: false
-      isolation-level: read_committed
+      isolation-level: read_committed #for what
     listener:
-      ack-mode: record
+      ack-mode: record #for what
       concurrency: 10
       observation-enabled: true
-  rabbitmq:
+  rabbitmq: #??????????
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:lolance}

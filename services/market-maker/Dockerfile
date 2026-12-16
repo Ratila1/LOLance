@@ -3,7 +3,7 @@ WORKDIR /src
 COPY --chown=gradle:gradle . .
 # The wrapper pins the same Gradle version as the build image, so the build matches CI and a
 # developer machine; `-x test` is safe because CI runs `check` before the image is built.
-RUN sh ./gradlew --no-daemon build -x test
+RUN gradle --no-daemon build -x test
 
 FROM eclipse-temurin:25-jre AS runtime
 RUN apt-get update \

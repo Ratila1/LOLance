@@ -1,10 +1,9 @@
 # Симулятор толпы
 
-Сборка требует Java 25 и Docker. Установите ADMIN_TOKEN и INTERNAL_TOKEN через окружение. MEME_SERVICE_URL указывает на каталог, доступный из контейнера.
+Для запуска подготовьте deploy/.env по [инструкции стенда](../../deploy/README.md). Выполните команду из корня репозитория.
 
 ```powershell
-.\gradlew.bat :crowd-simulator:build
-docker compose -f deploy/compose.kafka.yml -f deploy/compose.crowd.yml up --build
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build crowd-simulator
 ```
 
 Сервис работает на порту 8090. Администратор передаёт X-Admin-Token. Пример команды ведущего — POST /admin/viral/STONKS?multiplier=30&durationSec=60. GET /admin/state возвращает готовность и текущие множители. POST /admin/config принимает baseRate от 0 до 100 и viralProbabilityPerMin от 0 до 1. Настройки и всплески живут до рестарта процесса.
