@@ -1,0 +1,16 @@
+# Dashboard provider: every JSON file dropped into /var/lib/grafana/dashboards
+# is loaded into the "LOLance" folder on start (and every 30s afterwards).
+apiVersion: 1
+
+providers:
+  - name: lolance
+    orgId: 1
+    folder: LOLance
+    folderUid: lolance
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

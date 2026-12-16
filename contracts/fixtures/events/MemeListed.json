@@ -1,0 +1,12 @@
+{
+  "eventId": "0192f4a1-7a10-7c11-9d3e-1f0c2a9b7e20",
+  "occurredAt": "2026-12-09T10:00:00.000Z",
+  "schemaVersion": 1,
+  "memeId": "0192f4a1-0000-7000-8000-0000000000e1",
+  "ticker": "STONKS",
+  "title": "Stonks Guy",
+  "imageUrl": "/images/stonks.jpg",
+  "tags": ["finance", "classic"],
+  "initialPriceMinor": 1000,
+  "totalShares": 10000
+}

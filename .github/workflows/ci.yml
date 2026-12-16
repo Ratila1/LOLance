@@ -3,10 +3,17 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  skeleton:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,3 +22,87 @@ jobs:
           echo "Repo skeleton OK"
           test -f README.md
           test -f docs/LOLance-spec.md
+
+  exchange-service:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: exchange
+          POSTGRES_PASSWORD: exchange
+          POSTGRES_DB: exchange
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U exchange -d exchange"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: services/exchange-service
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      # jOOQ codegen (compileJava dependency) introspects a live database at
+      # jdbc:postgresql://localhost:5432/exchange, so apply the Flyway
+      # migrations to the service Postgres before building.
+      - name: Apply Flyway migrations for jOOQ codegen
+        env:
+          PGPASSWORD: exchange
+        run: |
+          docker run --rm --network host -e PGPASSWORD \
+            -v "$GITHUB_WORKSPACE/services/exchange-service/src/main/resources/db/migration:/migrations:ro" \
+            postgres:16-alpine \
+            sh -c 'for f in /migrations/V*.sql; do echo "Applying $f"; psql -h localhost -U exchange -d exchange -v ON_ERROR_STOP=1 -f "$f"; done'
+      - name: Build and test exchange-service
+        # `check` includes `test` + jacocoTestCoverageVerification (Phase 7 gate).
+        run: chmod +x ./gradlew && ./gradlew check
+
+  market-maker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/market-maker
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build and test market-maker
+        run: chmod +x ./gradlew && ./gradlew check
+      - name: Build market-maker Docker image
+        run: docker build -t meme-exchange-market-maker:ci .
+
+  web-ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/web-ui
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: services/web-ui/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build

@@ -1,0 +1,62 @@
+# Prometheus alert rules for exchange-service (spec 7.9, ADR-0001, ADR-0002).
+#
+# ExchangeOutboxBacklog - Kafka down or the outbox publisher stuck: orders keep
+#   working, but events do not reach downstream services.
+# ExchangeMatchP99High  - matching latency degraded (target: p99 < 0.5s), the
+#   same threshold the flood-1000rps.sh chaos scenario asserts.
+groups:
+  - name: exchange
+    interval: 30s
+    rules:
+      - alert: ExchangeOutboxBacklog
+        expr: exchange_outbox_pending > 100
+        for: 5m
+        labels:
+          severity: critical
+          service: exchange
+          team: exchange
+        annotations:
+          summary: 'Exchange outbox backlog: {{ $value }} unpublished events'
+          description: >-
+            exchange_outbox_pending is above 100 for 5 minutes on
+            {{ $labels.instance }}. Kafka is unavailable or the outbox publisher
+            is failing. Money and orders are safe (the outbox is durable), but
+            consumers lag behind. Check the Kafka container,
+            exchange_outbox_publish_failure_total and
+            exchange_outbox_dlt_total; no manual replay is needed - the
+            publisher drains the queue once Kafka is back.
+          runbook: docs/adr/0001-exchange-outbox-kafka-dlt.md
+
+      - alert: ExchangeMatchP99High
+        expr: >-
+          histogram_quantile(0.99,
+            sum by (le) (rate(exchange_match_duration_seconds_bucket[5m]))) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          service: exchange
+          team: exchange
+        annotations:
+          summary: 'Exchange matching p99 is {{ $value | humanizeDuration }}'
+          description: >-
+            p99 of exchange_match_duration_seconds is above 0.5s for 5 minutes.
+            Order placement/matching is slower than the target. Check load
+            (scripts/chaos/flood-1000rps.sh), PostgreSQL latency, Hikari pool
+            saturation and ticker lock contention.
+          runbook: docs/adr/0003-db-driven-matching-restart.md
+
+      - alert: ExchangeOutboxPublishStalled
+        expr: >-
+          exchange_outbox_publish_lag_seconds > 60
+        for: 5m
+        labels:
+          severity: warning
+          service: exchange
+          team: exchange
+        annotations:
+          summary: 'Exchange outbox publish lag is {{ $value | humanizeDuration }}'
+          description: >-
+            The oldest unpublished outbox row is older than 60s while the
+            publisher polls every second. Either Kafka is refusing publishes or
+            the publisher is not running (OUTBOX_PUBLISHER_ENABLED).
+          runbook: docs/adr/0001-exchange-outbox-kafka-dlt.md

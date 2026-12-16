@@ -1,0 +1,16 @@
+{
+  "eventId": "0192f4a1-7a10-7c11-9d3e-1f0c2a9b7e01",
+  "occurredAt": "2026-12-09T10:15:30.123Z",
+  "schemaVersion": 1,
+  "tradeId": "0192f4a1-7a10-7c11-9d3e-1f0c2a9b7e02",
+  "sequence": 4812,
+  "ticker": "STONKS",
+  "priceMinor": 1250,
+  "quantity": 40,
+  "buyerId": "0192f4a0-0000-7000-8000-00000000b0b1",
+  "sellerId": "0192f4a0-0000-7000-8000-0000000000aa",
+  "buyOrderId": "0192f4a1-7a10-7c11-9d3e-1f0c2a9b7e03",
+  "sellOrderId": "0192f4a1-7a10-7c11-9d3e-1f0c2a9b7e04",
+  "aggressorSide": "BUY",
+  "kind": "MATCH"
+}
