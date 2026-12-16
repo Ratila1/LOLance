@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/orders",
+    "headers": {
+      "Idempotency-Key": "replay-key-1"
+    },
+    "body": {
+      "ticker": "STONKS",
+      "side": "BUY",
+      "type": "LIMIT",
+      "quantity": 10,
+      "priceMinor": 120
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {
+      "Idempotent-Replayed": "true"
+    },
+    "body": {
+      "orderId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      "ticker": "STONKS",
+      "side": "BUY",
+      "type": "LIMIT",
+      "quantity": 10,
+      "priceMinor": 120,
+      "filledQuantity": 0,
+      "avgFillPriceMinor": null,
+      "status": "OPEN",
+      "createdAt": "2026-12-09T10:09:00Z",
+      "updatedAt": "2026-12-09T10:09:00Z"
+    }
+  }
+}
