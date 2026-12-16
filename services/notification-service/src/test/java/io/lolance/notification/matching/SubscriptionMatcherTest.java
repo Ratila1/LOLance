@@ -62,22 +62,24 @@ class SubscriptionMatcherTest {
     }
 
     @Test
-    void priceChangeFiresOnPercentageMove() {
-        var sub = new Subscription(UUID.randomUUID(), PLAYER_ID, SubscriptionType.PRICE_CHANGE, TICKER, 500L, false, true); // 5%
+    void myTradesWithNullTickerFiresOnlyForParticipant() {
+        var sub = new Subscription(UUID.randomUUID(), PLAYER_ID, SubscriptionType.MY_TRADES, null, null, false, true);
 
-        // 10% move up
-        var event = tradeEvent(11000L, OptionalLong.of(10000L));
-        var result = SubscriptionMatcher.evaluateTrade(sub, event, OptionalLong.of(10000L));
+        var participantEvent = new TradeEvent(
+                UUID.randomUUID(), UUID.randomUUID(), TICKER, 16000L, 5L,
+                PLAYER_ID, UUID.randomUUID(), null, null,
+                TradeExecuted.TradeKind.MATCH, Instant.now()
+        );
+        var result = SubscriptionMatcher.evaluateTrade(sub, participantEvent, OptionalLong.empty());
         assertThat(result).isPresent();
-        assertThat(result.get().text()).contains("up 10.00%");
+        assertThat(result.get().text()).contains("$STONKS");
 
-        // 3% move - below threshold
-        var event2 = tradeEvent(10300L, OptionalLong.of(10000L));
-        assertThat(SubscriptionMatcher.evaluateTrade(sub, event2, OptionalLong.of(10000L))).isEmpty();
-
-        // First trade - no previous price
-        var event3 = tradeEvent(10000L, OptionalLong.empty());
-        assertThat(SubscriptionMatcher.evaluateTrade(sub, event3, OptionalLong.empty())).isEmpty();
+        var strangerEvent = new TradeEvent(
+                UUID.randomUUID(), UUID.randomUUID(), TICKER, 16000L, 5L,
+                UUID.randomUUID(), UUID.randomUUID(), null, null,
+                TradeExecuted.TradeKind.MATCH, Instant.now()
+        );
+        assertThat(SubscriptionMatcher.evaluateTrade(sub, strangerEvent, OptionalLong.empty())).isEmpty();
     }
 
     @Test
@@ -97,18 +99,18 @@ class SubscriptionMatcherTest {
     void myTradesFiresForBuyerAndSellerIncludingDelistingSettlement() {
         var sub = new Subscription(UUID.randomUUID(), PLAYER_ID, SubscriptionType.MY_TRADES, TICKER, null, false, true);
 
-        // Normal MATCH trade
+        // Normal MATCH trade (player is buyer)
         var event1 = new TradeEvent(
                 UUID.randomUUID(), UUID.randomUUID(), TICKER, 15000L, 10L,
-                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                PLAYER_ID, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 TradeExecuted.TradeKind.MATCH, Instant.now()
         );
         assertThat(SubscriptionMatcher.evaluateTrade(sub, event1, OptionalLong.empty())).isPresent();
 
-        // DELISTING_SETTLEMENT
+        // DELISTING_SETTLEMENT (player is seller)
         var event2 = new TradeEvent(
                 UUID.randomUUID(), UUID.randomUUID(), TICKER, 1000L, 100L,
-                UUID.randomUUID(), UUID.randomUUID(), null, null,
+                UUID.randomUUID(), PLAYER_ID, null, null,
                 TradeExecuted.TradeKind.DELISTING_SETTLEMENT, Instant.now()
         );
         assertThat(SubscriptionMatcher.evaluateTrade(sub, event2, OptionalLong.empty())).isPresent();

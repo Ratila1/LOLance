@@ -190,6 +190,7 @@ services:
       NOTIFICATION_DIGEST_ZONE: "${NOTIFICATION_DIGEST_ZONE:-Europe/Minsk}"
       ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}"
       INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318/v1/traces"
     depends_on:
       notification-postgres:
         condition: service_healthy

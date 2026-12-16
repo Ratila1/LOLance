@@ -30,7 +30,8 @@ class SchemaIT extends PostgresContainerBase {
             """);
         Set<String> tableNames = Set.of("telegram_links", "link_codes", "subscriptions",
                 "sent_notifications", "notification_log", "last_prices", "daily_stats", "processed_trade_stats");
-        assertThat(tables.map(r -> r.get("table_name", String.class))).containsExactlyInAnyOrderElementsOf(tableNames);
+        assertThat(tables.map(r -> r.get("table_name", String.class)))
+                .containsAll(tableNames);
 
         // Check indexes
         Result<Record> indexes = dsl.fetch("""

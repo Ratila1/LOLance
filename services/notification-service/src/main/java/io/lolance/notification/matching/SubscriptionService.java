@@ -3,11 +3,15 @@ package io.lolance.notification.matching;
 import io.lolance.notification.api.dto.CreateSubscriptionRequest;
 import io.lolance.notification.api.dto.SubscriptionResponse;
 import io.lolance.notification.api.dto.TelegramLinkResponse;
+import io.lolance.notification.api.dto.TelegramStatusResponse;
 import io.lolance.notification.bot.LinkCodeService;
 import io.lolance.notification.config.NotificationProperties;
+import io.lolance.notification.observability.LogMasker;
 import org.jooq.DSLContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -31,9 +35,10 @@ public class SubscriptionService {
 
     @Transactional
     public SubscriptionResponse create(UUID playerId, CreateSubscriptionRequest request) {
-        // Check if DAILY_DIGEST already exists for this player
+        validateRequestParams(request);
+
         if ("DAILY_DIGEST".equals(request.type())) {
-            var existing = dsl.fetchExists(
+            boolean existing = dsl.fetchExists(
                     dsl.selectOne()
                             .from(SUBSCRIPTIONS)
                             .where(SUBSCRIPTIONS.PLAYER_ID.eq(playerId))
@@ -46,6 +51,8 @@ public class SubscriptionService {
 
         var subscriptionId = UUID.randomUUID();
         var now = Instant.now();
+        boolean oneShot = ("PRICE_ABOVE".equals(request.type()) || "PRICE_BELOW".equals(request.type()))
+                && Boolean.TRUE.equals(request.oneShot());
 
         dsl.insertInto(SUBSCRIPTIONS)
                 .columns(
@@ -65,7 +72,7 @@ public class SubscriptionService {
                         request.type(),
                         request.ticker(),
                         request.thresholdMinor(),
-                        request.oneShot() != null ? request.oneShot() : false,
+                        oneShot,
                         true,
                         now,
                         now
@@ -77,9 +84,36 @@ public class SubscriptionService {
                 request.type(),
                 request.ticker(),
                 request.thresholdMinor(),
-                request.oneShot() != null ? request.oneShot() : false,
+                oneShot,
                 true
         );
+    }
+
+    private static void validateRequestParams(CreateSubscriptionRequest request) {
+        switch (request.type()) {
+            case "PRICE_ABOVE", "PRICE_BELOW" -> {
+                if (request.ticker() == null || request.ticker().isBlank()) {
+                    throw new IllegalArgumentException("ticker is required for " + request.type());
+                }
+                if (request.thresholdMinor() == null || request.thresholdMinor() <= 0) {
+                    throw new IllegalArgumentException("thresholdMinor must be > 0 for " + request.type());
+                }
+            }
+            case "MY_TRADES", "NEWS" -> {
+                if (request.thresholdMinor() != null) {
+                    throw new IllegalArgumentException("thresholdMinor is not allowed for " + request.type());
+                }
+            }
+            case "DAILY_DIGEST" -> {
+                if (request.ticker() != null) {
+                    throw new IllegalArgumentException("ticker is not allowed for DAILY_DIGEST");
+                }
+                if (request.thresholdMinor() != null) {
+                    throw new IllegalArgumentException("thresholdMinor is not allowed for DAILY_DIGEST");
+                }
+            }
+            default -> throw new IllegalArgumentException("Unsupported subscription type: " + request.type());
+        }
     }
 
     public List<SubscriptionResponse> getAll(UUID playerId) {
@@ -98,10 +132,13 @@ public class SubscriptionService {
 
     @Transactional
     public void delete(UUID playerId, UUID subscriptionId) {
-        dsl.deleteFrom(SUBSCRIPTIONS)
+        int deleted = dsl.deleteFrom(SUBSCRIPTIONS)
                 .where(SUBSCRIPTIONS.ID.eq(subscriptionId))
                 .and(SUBSCRIPTIONS.PLAYER_ID.eq(playerId))
                 .execute();
+        if (deleted == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found");
+        }
     }
 
     public TelegramLinkResponse getTelegramLink(UUID playerId) {
@@ -118,12 +155,28 @@ public class SubscriptionService {
             );
         }
 
-        // Return existing link info (no code)
         return new TelegramLinkResponse(
                 null,
                 null,
                 props.telegram().botUsername()
         );
+    }
+
+    public TelegramStatusResponse getTelegramStatus(UUID playerId) {
+        var link = dsl.selectFrom(TELEGRAM_LINKS)
+                .where(TELEGRAM_LINKS.PLAYER_ID.eq(playerId))
+                .fetchOne();
+        if (link == null) {
+            return new TelegramStatusResponse(false, null);
+        }
+        return new TelegramStatusResponse(true, LogMasker.maskChatId(link.getChatId()));
+    }
+
+    @Transactional
+    public void unlinkTelegram(UUID playerId) {
+        dsl.deleteFrom(TELEGRAM_LINKS)
+                .where(TELEGRAM_LINKS.PLAYER_ID.eq(playerId))
+                .execute();
     }
 
     @Transactional

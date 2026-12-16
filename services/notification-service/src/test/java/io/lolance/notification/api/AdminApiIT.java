@@ -3,14 +3,13 @@ package io.lolance.notification.api;
 import io.lolance.notification.support.AbstractIT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
-
-import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -20,9 +19,6 @@ class AdminApiIT extends AbstractIT {
     @Autowired
     MockMvc mockMvc;
 
-    @Autowired
-    org.jooq.DSLContext dsl;
-
     @Test
     void adminDlqListRequiresAdminRole() throws Exception {
         mockMvc.perform(get("/admin/dlq"))
@@ -31,7 +27,7 @@ class AdminApiIT extends AbstractIT {
 
     @Test
     void adminDlqReplayRequiresAdminRole() throws Exception {
-        mockMvc.perform(post("/admin/dlq/some-id/replay"))
+        mockMvc.perform(post("/admin/dlq/replay"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -42,11 +38,25 @@ class AdminApiIT extends AbstractIT {
     }
 
     @Test
-    void adminReconcileRequiresInternalRole() throws Exception {
-        mockMvc.perform(get("/admin/reconcile/digest/" + UUID.randomUUID()))
-                .andExpect(status().isUnauthorized());
+    void adminDlqListAndReplayWithAdminToken() throws Exception {
+        mockMvc.perform(get("/admin/dlq")
+                        .header("X-Admin-Token", "test-admin-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").isNumber())
+                .andExpect(jsonPath("$.messages").isArray());
+
+        mockMvc.perform(post("/admin/dlq/replay")
+                        .header("X-Admin-Token", "test-admin-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.replayedCount").isNumber());
     }
 
-    // These tests would need proper admin/internal authentication
-    // For now they verify the endpoints are protected
+    @Test
+    void adminDigestRunWithAdminToken() throws Exception {
+        mockMvc.perform(post("/admin/digest/run")
+                        .header("X-Admin-Token", "test-admin-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.digestDay").isString())
+                .andExpect(jsonPath("$.enqueuedCount").isNumber());
+    }
 }

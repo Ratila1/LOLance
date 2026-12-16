@@ -39,13 +39,20 @@ class NotificationEnqueueIT extends AbstractIT {
     @Test
     void duplicateEventIdProducesSingleRabbitMessage() throws Exception {
         var eventId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
         var event = new TradeExecuted(
                 eventId, Instant.now(), 1, UUID.randomUUID(), 1L,
-                "TEST", 15000L, 10L, UUID.randomUUID(), UUID.randomUUID(),
+                "TEST", 15000L, 10L, playerId, UUID.randomUUID(),
                 UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH
         );
 
-        // Matching only logs notifications for existing subscriptions.
+        dsl.insertInto(io.lolance.notification.db.Tables.TELEGRAM_LINKS)
+                .columns(io.lolance.notification.db.Tables.TELEGRAM_LINKS.PLAYER_ID,
+                        io.lolance.notification.db.Tables.TELEGRAM_LINKS.CHAT_ID)
+                .values(playerId, Math.abs(playerId.getMostSignificantBits()))
+                .execute();
+
+        // Matching only logs notifications for existing linked subscriptions.
         dsl.insertInto(SUBSCRIPTIONS)
                 .columns(
                         SUBSCRIPTIONS.ID,
@@ -56,7 +63,7 @@ class NotificationEnqueueIT extends AbstractIT {
                         SUBSCRIPTIONS.ONE_SHOT,
                         SUBSCRIPTIONS.ACTIVE
                 )
-                .values(UUID.randomUUID(), UUID.randomUUID(), "MY_TRADES", "TEST", (Long) null, false, true)
+                .values(UUID.randomUUID(), playerId, "MY_TRADES", "TEST", (Long) null, false, true)
                 .execute();
 
         sendEvent("trades", "TEST", event, "TradeExecuted");
