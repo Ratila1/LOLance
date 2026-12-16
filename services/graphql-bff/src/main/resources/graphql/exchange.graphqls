@@ -1,5 +1,3 @@
-scalar Long
-
 enum OrderSide {
     BUY
     SELL
@@ -182,20 +180,20 @@ input CreateInstrumentInput {
     marketMakerPlayerId: ID!
 }
 
-type Query {
+extend type Query {
     instruments: [Instrument!]!
     instrument(ticker: String!): Instrument
     quotes: [Quote!]!
-    orderBook(ticker: String!, depth: Int = 10): OrderBook!
-    trades(ticker: String, mine: Boolean = false, page: Int = 0, size: Int = 20): [Trade!]!
-    myOrders(status: OrderFilterStatus, ticker: String, page: Int = 0, size: Int = 20): [Order!]!
+    orderBook(ticker: String!, depth: Int! = 10): OrderBook!
+    trades(ticker: String, mine: Boolean! = false, page: Int! = 0, size: Int! = 20): [Trade!]!
+    myOrders(status: OrderFilterStatus, ticker: String, page: Int! = 0, size: Int! = 20): [Order!]!
     order(orderId: ID!): Order
     portfolio: Portfolio!
     me: PlayerMe!
     reconcilePortfolios: [PortfolioReconcileEntry!]!
 }
 
-type Mutation {
+extend type Mutation {
     register(input: RegisterInput!): RegisterPayload!
     login(input: LoginInput!): AuthPayload!
     confirmEmail(token: String!): AuthPayload!

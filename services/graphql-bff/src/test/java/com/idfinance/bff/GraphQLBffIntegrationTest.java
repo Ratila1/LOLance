@@ -1,0 +1,383 @@
+package com.idfinance.bff;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureWebTestClient
+class GraphQLBffIntegrationTest {
+
+    private static final UUID MEME_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final List<CapturedRequest> REQUESTS = new CopyOnWriteArrayList<>();
+    private static HttpServer server;
+    private static int serverPort;
+
+    @Autowired
+    private WebTestClient webTestClient;
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        startServer();
+        registry.add("MEME_SERVICE_URL", () -> "http://127.0.0.1:" + serverPort);
+    }
+
+    @BeforeEach
+    void clearRequests() {
+        REQUESTS.clear();
+    }
+
+    @AfterAll
+    static void stopServer() {
+        if (server != null) {
+            server.stop(0);
+            server = null;
+        }
+    }
+
+    private static synchronized void startServer() {
+        if (server != null) {
+            return;
+        }
+        try {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/", GraphQLBffIntegrationTest::handle);
+            server.setExecutor(Executors.newCachedThreadPool());
+            server.start();
+            serverPort = server.getAddress().getPort();
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to start mock meme service", ex);
+        }
+    }
+
+    @Test
+    void createAndArchiveMemeForwardAdminAndInternalTokens() {
+        Map<String, Object> createResponse = graphql(
+                "mutation { createMeme(input: { ticker: \"STONKS\", title: \"Title\", "
+                        + "imagePath: \"img/path\", contentType: \"image/png\", fileSizeBytes: 0 }) { id } }",
+                Map.of("X-Admin-Token", "admin-token", "X-Internal-Token", "internal-token")
+        );
+
+        assertThat(errors(createResponse)).isEmpty();
+        CapturedRequest createRequest = lastRequest();
+        assertThat(createRequest.method()).isEqualTo("POST");
+        assertThat(createRequest.path()).isEqualTo("/api/v1/memes");
+        assertThat(createRequest.header("X-Admin-Token")).isEqualTo("admin-token");
+        assertThat(createRequest.header("X-Internal-Token")).isEqualTo("internal-token");
+
+        Map<String, Object> archiveResponse = graphql(
+                "mutation { archiveMeme(id: \"" + MEME_ID + "\") }",
+                Map.of("X-Admin-Token", "admin-token", "X-Internal-Token", "internal-token")
+        );
+
+        assertThat(errors(archiveResponse)).isEmpty();
+        CapturedRequest archiveRequest = lastRequest();
+        assertThat(archiveRequest.method()).isEqualTo("DELETE");
+        assertThat(archiveRequest.path()).isEqualTo("/api/v1/memes/" + MEME_ID);
+        assertThat(archiveRequest.header("X-Admin-Token")).isEqualTo("admin-token");
+        assertThat(archiveRequest.header("X-Internal-Token")).isEqualTo("internal-token");
+    }
+
+    @Test
+    void reactionMutationsForwardInternalToken() {
+        Map<String, Object> recordResponse = graphql(
+                "mutation { recordMemeReactions(id: \"" + MEME_ID + "\", "
+                        + "input: { views: 10, likes: 2, reposts: 1 }) { memeId viewsCount } }",
+                Map.of("X-Internal-Token", "internal-token")
+        );
+
+        assertThat(errors(recordResponse)).isEmpty();
+        CapturedRequest recordRequest = lastRequest();
+        assertThat(recordRequest.method()).isEqualTo("POST");
+        assertThat(recordRequest.path()).isEqualTo("/api/v1/memes/" + MEME_ID + "/reactions");
+        assertThat(recordRequest.header("X-Internal-Token")).isEqualTo("internal-token");
+
+        Map<String, Object> publishResponse = graphql(
+                "mutation { publishMemeReaction(idOrTicker: \"STONKS\", "
+                        + "input: { type: LIKE, count: 5, source: \"web\" }) }",
+                Map.of("X-Internal-Token", "internal-token")
+        );
+
+        assertThat(errors(publishResponse)).isEmpty();
+        CapturedRequest publishRequest = lastRequest();
+        assertThat(publishRequest.method()).isEqualTo("POST");
+        assertThat(publishRequest.path()).isEqualTo("/api/memes/STONKS/reactions");
+        assertThat(publishRequest.header("X-Internal-Token")).isEqualTo("internal-token");
+    }
+
+    @Test
+    void adminMutationsRequireAdminTokenAndForwardValidToken() {
+        Map<String, Object> missingResponse = graphql("mutation { syncNews }", Map.of());
+
+        List<Map<String, Object>> missingErrors = errors(missingResponse);
+        assertThat(missingErrors).hasSize(1);
+        assertThat(missingErrors.getFirst().get("message")).isEqualTo("Admin token is required");
+        assertThat(extensions(missingErrors.getFirst())).containsEntry("httpStatus", 401);
+        assertThat(REQUESTS).isEmpty();
+
+        Map<String, Object> validResponse = graphql(
+                "mutation { syncNews }", Map.of("X-Admin-Token", "admin-token"));
+
+        assertThat(errors(validResponse)).isEmpty();
+        assertThat(data(validResponse)).containsEntry("syncNews", 7);
+        CapturedRequest syncNewsRequest = lastRequest();
+        assertThat(syncNewsRequest.path()).isEqualTo("/admin/sync/news");
+        assertThat(syncNewsRequest.header("X-Admin-Token")).isEqualTo("admin-token");
+
+        Map<String, Object> invalidResponse = graphql(
+                "mutation { syncNews }", Map.of("X-Admin-Token", "bad-token"));
+
+        List<Map<String, Object>> invalidErrors = errors(invalidResponse);
+        assertThat(invalidErrors).hasSize(1);
+        assertThat(invalidErrors.getFirst().get("message")).isEqualTo("Invalid admin token");
+        assertThat(extensions(invalidErrors.getFirst())).containsEntry("httpStatus", 401);
+
+        Map<String, Object> syncStarterResponse = graphql(
+                "mutation { syncStarterMemes }", Map.of("X-Admin-Token", "admin-token"));
+
+        assertThat(errors(syncStarterResponse)).isEmpty();
+        assertThat(data(syncStarterResponse)).containsEntry("syncStarterMemes", 3);
+        assertThat(lastRequest().path()).isEqualTo("/admin/sync/starter");
+
+        Map<String, Object> delistResponse = graphql(
+                "mutation { delistMeme(idOrTicker: \"STONKS\") }",
+                Map.of("X-Admin-Token", "admin-token"));
+
+        assertThat(errors(delistResponse)).isEmpty();
+        assertThat(lastRequest().path()).isEqualTo("/admin/memes/STONKS/delist");
+        assertThat(lastRequest().header("X-Admin-Token")).isEqualTo("admin-token");
+    }
+
+    @Test
+    void malformedUuidArgumentReturnsValidationError() {
+        Map<String, Object> response = graphql(
+                "mutation { archiveMeme(id: \"not-a-uuid\") }", Map.of());
+
+        List<Map<String, Object>> errors = errors(response);
+        assertThat(errors).hasSize(1);
+        assertThat(errors.getFirst().get("message").toString()).contains("Invalid value for argument");
+        assertThat(extensions(errors.getFirst())).containsEntry("classification", "ValidationError");
+        assertThat(REQUESTS).isEmpty();
+    }
+
+    @Test
+    void explicitNullInputsAndDefaultedArgumentsAreRejected() {
+        Map<String, Object> nullInputResponse = graphql(
+                "mutation { recordMemeReactions(id: \"" + MEME_ID + "\", "
+                        + "input: { views: null, likes: 1, reposts: 1 }) { memeId } }",
+                Map.of());
+
+        assertThat(errors(nullInputResponse)).isNotEmpty();
+        assertThat(REQUESTS).isEmpty();
+
+        Map<String, Object> nullArgResponse = graphql(
+                "query { memes(page: null) { totalElements } }", Map.of());
+
+        assertThat(errors(nullArgResponse)).isNotEmpty();
+        assertThat(REQUESTS).isEmpty();
+    }
+
+    @Test
+    void defaultArgumentsApplyAndBlockingClientCallSucceeds() {
+        Map<String, Object> response = graphql(
+                "query { memes { totalElements size } }", Map.of());
+
+        assertThat(errors(response)).isEmpty();
+        Map<String, Object> memes = dataNode(response, "memes");
+        assertThat(memes).containsEntry("totalElements", 0);
+        CapturedRequest request = lastRequest();
+        assertThat(request.method()).isEqualTo("GET");
+        assertThat(request.path()).isEqualTo("/api/v1/memes");
+        assertThat(request.query()).contains("page=0").contains("size=20");
+    }
+
+    @Test
+    void validationErrorsFromServiceAreMappedToValidationError() {
+        Map<String, Object> response = graphql(
+                "query { searchMemes(from: \"not-a-date\") { totalElements } }", Map.of());
+
+        List<Map<String, Object>> errors = errors(response);
+        assertThat(errors).hasSize(1);
+        assertThat(errors.getFirst().get("message").toString()).contains("from");
+        assertThat(extensions(errors.getFirst())).containsEntry("classification", "ValidationError");
+        assertThat(REQUESTS).isEmpty();
+    }
+
+    private Map<String, Object> graphql(String query, Map<String, String> headers) {
+        WebTestClient.RequestBodySpec spec = webTestClient.post()
+                .uri("/graphql")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON);
+        headers.forEach(spec::header);
+        Map<String, Object> body = spec.bodyValue(Map.of("query", query))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {
+                })
+                .returnResult()
+                .getResponseBody();
+        assertThat(body).isNotNull();
+        return body;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> errors(Map<String, Object> response) {
+        Object errors = response.get("errors");
+        return errors == null ? List.of() : (List<Map<String, Object>>) errors;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> data(Map<String, Object> response) {
+        Object data = response.get("data");
+        return data == null ? Map.of() : (Map<String, Object>) data;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> dataNode(Map<String, Object> response, String field) {
+        Object node = data(response).get(field);
+        return node == null ? Map.of() : (Map<String, Object>) node;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> extensions(Map<String, Object> error) {
+        Object extensions = error.get("extensions");
+        return extensions == null ? Map.of() : (Map<String, Object>) extensions;
+    }
+
+    private CapturedRequest lastRequest() {
+        assertThat(REQUESTS).isNotEmpty();
+        return REQUESTS.getLast();
+    }
+
+    private static void handle(HttpExchange exchange) throws IOException {
+        String method = exchange.getRequestMethod();
+        String path = exchange.getRequestURI().getPath();
+        String query = exchange.getRequestURI().getRawQuery();
+        Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        exchange.getRequestHeaders().forEach((name, values) -> {
+            if (values != null && !values.isEmpty()) {
+                headers.put(name, values.getFirst());
+            }
+        });
+        String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        REQUESTS.add(new CapturedRequest(method, path, query, headers, body));
+
+        if ("DELETE".equals(method) && path.startsWith("/api/v1/memes/")) {
+            respond(exchange, 204, null);
+            return;
+        }
+        if ("POST".equals(method) && path.equals("/api/v1/memes")) {
+            respond(exchange, 200, """
+                    {"id":"%s","ticker":"STONKS","title":"Title","imageUrl":"img/path",
+                     "contentType":"image/png","fileSizeBytes":0,"source":"MANUAL",
+                     "viralityScore":0.0,"trendPhase":"RISING","status":"ACTIVE",
+                     "viewsCount":0,"likesCount":0,"repostsCount":0,"commentsCount":0,
+                     "forecastScore":0.0,"forecastDirection":"STABLE","tags":[],
+                     "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}
+                    """.formatted(MEME_ID));
+            return;
+        }
+        if ("POST".equals(method) && path.startsWith("/api/v1/memes/") && path.endsWith("/reactions")) {
+            respond(exchange, 200, analyticsJson());
+            return;
+        }
+        if ("POST".equals(method) && path.startsWith("/api/memes/") && path.endsWith("/reactions")) {
+            respond(exchange, 202, null);
+            return;
+        }
+        if ("POST".equals(method) && path.equals("/admin/sync/starter")) {
+            respond(exchange, 200, "{\"imported\":3}");
+            return;
+        }
+        if ("POST".equals(method) && path.startsWith("/admin/memes/") && path.endsWith("/delist")) {
+            respond(exchange, 204, null);
+            return;
+        }
+        if ("POST".equals(method) && path.equals("/admin/sync/news")) {
+            if ("bad-token".equals(headers.get("X-Admin-Token"))) {
+                respond(exchange, 401,
+                        "{\"title\":\"Invalid admin token\",\"status\":401,\"code\":\"UNAUTHORIZED\"}");
+            } else {
+                respond(exchange, 200, "{\"synced\":7}");
+            }
+            return;
+        }
+        if ("GET".equals(method) && path.equals("/api/v1/memes")) {
+            respond(exchange, 200,
+                    """
+                    {"content":[],"totalElements":0,"totalPages":0,"number":0,"size":20}
+                    """);
+            return;
+        }
+        if ("GET".equals(method) && path.equals("/api/news")) {
+            respond(exchange, 200,
+                    """
+                    {"content":[],"totalElements":0,"totalPages":0,"number":0,"size":20}
+                    """);
+            return;
+        }
+        if ("GET".equals(method) && path.equals("/api/memes/batch")) {
+            respond(exchange, 200, "[]");
+            return;
+        }
+        respond(exchange, 404,
+                "{\"title\":\"Not found\",\"status\":404,\"detail\":\"Unhandled mock route " + method + " " + path + "\"}");
+    }
+
+    private static String analyticsJson() {
+        return """
+                {"memeId":"%s","ticker":"STONKS","viewsCount":10,"likesCount":2,
+                 "repostsCount":1,"commentsCount":0,"viralityScore":12.0,"trendPhase":"RISING",
+                 "forecastScore":20.0,"forecastDirection":"UP","history":[]}
+                """.formatted(MEME_ID);
+    }
+
+    private static void respond(HttpExchange exchange, int status, String body) throws IOException {
+        if (body == null) {
+            exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+            return;
+        }
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (OutputStream output = exchange.getResponseBody()) {
+            output.write(bytes);
+        }
+    }
+
+    private record CapturedRequest(
+            String method,
+            String path,
+            String query,
+            Map<String, String> headers,
+            String body
+    ) {
+        String header(String name) {
+            return headers.get(name);
+        }
+    }
+}
