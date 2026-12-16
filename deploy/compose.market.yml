@@ -12,33 +12,27 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-  redis:
-    image: redis:7-alpine
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+
   market-data-service:
     build: ../services/market-data-service
     ports:
       - "127.0.0.1:8083:8083"
     environment:
       ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN}
-      KAFKA_BOOTSTRAP: kafka:19092
-      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:-kafka:29092}
+      REDIS_HOST: ${REDIS_HOST:-redis}
       CLICKHOUSE_URL: http://clickhouse:8123
       CLICKHOUSE_USER: market
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
       EXCHANGE_URL: ${EXCHANGE_URL:-http://exchange:8081}
+    networks:
+      default:
+        aliases:
+          - market-data
     depends_on:
       clickhouse:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-      kafka-init:
-        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8083/actuator/health/readiness"]
       interval: 10s

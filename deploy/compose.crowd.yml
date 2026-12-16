@@ -5,12 +5,9 @@ services:
       - "127.0.0.1:8090:8090"
     environment:
       ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN}
-      KAFKA_BOOTSTRAP: kafka:19092
+      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:-kafka:29092}
       MEME_SERVICE_URL: ${MEME_SERVICE_URL:-http://meme-service:8082}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
-    depends_on:
-      kafka-init:
-        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/actuator/health/readiness"]
       interval: 10s
