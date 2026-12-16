@@ -15,14 +15,14 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
     private final String internalToken;
 
     public ExchangePortfolioClientImpl(NotificationProperties props) {
-        this.internalToken = props.bus().exchange(); // Reusing exchange URL from config
-        
+        this.internalToken = props.internalToken();
+
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(1));
         factory.setReadTimeout(Duration.ofSeconds(2));
-        
+
         this.restClient = RestClient.builder()
-                .baseUrl(props.bus().exchange()) // This should be EXCHANGE_URL
+                .baseUrl(props.exchangeUrl())
                 .defaultHeader("X-Internal-Token", internalToken)
                 .requestFactory(factory)
                 .build();

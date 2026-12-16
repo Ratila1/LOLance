@@ -5,8 +5,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Random;
 import java.util.UUID;
 
@@ -23,10 +21,6 @@ public class LinkCodeService {
         this.dsl = dsl;
     }
 
-    private OffsetDateTime toOffsetDateTime(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
-    }
-
     @Transactional
     public LinkCodeResult.Success issue(UUID playerId) {
         // Delete old codes for this player
@@ -39,7 +33,7 @@ public class LinkCodeService {
 
         dsl.insertInto(LINK_CODES)
                 .columns(LINK_CODES.CODE, LINK_CODES.PLAYER_ID, LINK_CODES.EXPIRES_AT)
-                .values(code, playerId, toOffsetDateTime(expiresAt))
+                .values(code, playerId, expiresAt)
                 .execute();
 
         return new LinkCodeResult.Success(code, expiresAt);
@@ -55,8 +49,8 @@ public class LinkCodeService {
             return RedeemResult.Invalid.INSTANCE;
         }
 
-        OffsetDateTime expiresAt = linkCode.get(LINK_CODES.EXPIRES_AT);
-        if (expiresAt.toInstant().isBefore(Instant.now())) {
+        Instant expiresAt = linkCode.get(LINK_CODES.EXPIRES_AT);
+        if (expiresAt.isBefore(Instant.now())) {
             dsl.deleteFrom(LINK_CODES).where(LINK_CODES.CODE.eq(code)).execute();
             return RedeemResult.Invalid.INSTANCE;
         }
@@ -79,7 +73,7 @@ public class LinkCodeService {
         dsl.deleteFrom(LINK_CODES).where(LINK_CODES.CODE.eq(code)).execute();
 
         // Upsert telegram_links
-        OffsetDateTime now = toOffsetDateTime(Instant.now());
+        Instant now = Instant.now();
         dsl.insertInto(TELEGRAM_LINKS)
                 .columns(TELEGRAM_LINKS.PLAYER_ID, TELEGRAM_LINKS.CHAT_ID, TELEGRAM_LINKS.CREATED_AT, TELEGRAM_LINKS.UPDATED_AT)
                 .values(playerId, chatId, now, now)

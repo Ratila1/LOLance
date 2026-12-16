@@ -2,6 +2,8 @@ package io.lolance.notification.dispatch;
 
 import io.lolance.notification.domain.SendNotification;
 
+import java.util.Map;
+
 public class TelegramResponseMapper {
 
     public static NotificationSender.SendOutcome parse(int statusCode, String body) {
@@ -51,9 +53,13 @@ public class TelegramResponseMapper {
 
     private static NotificationSender.SendOutcome parseBadRequest(String body) {
         String lowerBody = body.toLowerCase();
-        if (lowerBody.contains("chat not found") || lowerBody.contains("user is deactivated")) {
+        if (lowerBody.contains("chat not found")) {
             return new NotificationSender.SendOutcome.PermanentlyFailed(
                     NotificationSender.SendOutcome.ChatGoneReason.CHAT_NOT_FOUND);
+        }
+        if (lowerBody.contains("user is deactivated")) {
+            return new NotificationSender.SendOutcome.PermanentlyFailed(
+                    NotificationSender.SendOutcome.ChatGoneReason.USER_DEACTIVATED);
         }
         if (lowerBody.contains("can't parse entities") || lowerBody.contains("can't parse html")) {
             return new NotificationSender.SendOutcome.TemporaryFailure(

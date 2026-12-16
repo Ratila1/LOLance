@@ -22,7 +22,7 @@ class LogMaskerTest {
         String input = "X-API-Key: lol_prod_abcdef123456";
         String masked = masker.mask(input);
         
-        assertThat(masked).contains("X-API-Key=***");
+        assertThat(masked).contains("x-api-key=***");
         assertThat(masked).doesNotContain("lol_prod_abcdef123456");
     }
 

@@ -1,38 +1,35 @@
 package io.lolance.notification.api;
 
-import org.springframework.boot.web.error.ErrorAttributeOptions;
-import org.springframework.boot.web.reactive.error.DefaultErrorAttributes;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.reactive.function.server.ServerRequest;
-import org.springframework.web.reactive.result.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.net.URI;
 import java.time.Instant;
-import java.util.Map;
 import java.util.UUID;
 
 @ControllerAdvice
 public class ProblemSupport extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(IllegalStateException.class)
-    public ProblemDetail handleIllegalState(IllegalStateException ex, ServerRequest request) {
-        return buildProblem(HttpStatus.CONFLICT, "CONFLICT", ex.getMessage(), request);
+    public ProblemDetail handleIllegalState(IllegalStateException ex) {
+        return buildProblem(HttpStatus.CONFLICT, "CONFLICT", ex.getMessage());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ProblemDetail handleIllegalArgument(IllegalArgumentException ex, ServerRequest request) {
-        return buildProblem(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", ex.getMessage(), request);
+    public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
+        return buildProblem(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)
-    public ProblemDetail handleGeneric(Exception ex, ServerRequest request) {
-        return buildProblem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An unexpected error occurred", request);
+    public ProblemDetail handleGeneric(Exception ex, HttpServletRequest request) {
+        return buildProblem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An unexpected error occurred");
     }
 
-    private ProblemDetail buildProblem(HttpStatus status, String code, String detail, ServerRequest request) {
+    private ProblemDetail buildProblem(HttpStatus status, String code, String detail) {
         var problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setType(URI.create("about:blank"));
         problem.setTitle(status.getReasonPhrase());

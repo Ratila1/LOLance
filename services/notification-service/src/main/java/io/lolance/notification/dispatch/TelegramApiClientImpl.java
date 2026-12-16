@@ -8,6 +8,8 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 
@@ -17,15 +19,18 @@ public class TelegramApiClientImpl implements TelegramApiClient {
     private final String botToken;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public TelegramApiClientImpl(String botToken, Duration connectTimeout, Duration readTimeout) {
+    public TelegramApiClientImpl(String baseUrl, String botToken, Duration connectTimeout, Duration readTimeout) {
         this.botToken = botToken;
-        
+        String normalizedBaseUrl = baseUrl.endsWith("/")
+                ? baseUrl.substring(0, baseUrl.length() - 1)
+                : baseUrl;
+
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(connectTimeout);
         factory.setReadTimeout(readTimeout);
-        
+
         this.restClient = RestClient.builder()
-                .baseUrl("https://api.telegram.org/bot" + botToken)
+                .baseUrl(normalizedBaseUrl + "/bot" + botToken)
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .requestFactory(factory)
                 .build();
@@ -43,11 +48,9 @@ public class TelegramApiClientImpl implements TelegramApiClient {
             var response = restClient.post()
                     .uri("/sendMessage")
                     .body(requestBody)
-                    .retrieve()
-                    .toEntity(String.class);
+                    .exchange((request, rawResponse) -> toTelegramResponse(rawResponse));
 
-            var parsed = objectMapper.readValue(response.getBody(), new TypeReference<Map<String, Object>>() {});
-            return new TelegramResponse(response.getStatusCode().value(), response.getBody(), parsed);
+            return response;
 
         } catch (RestClientException e) {
             throw new TelegramApiException("Failed to send message", e);
@@ -59,22 +62,28 @@ public class TelegramApiClientImpl implements TelegramApiClient {
     @Override
     public TelegramResponse getUpdates(int offset, int limit, int timeout) {
         try {
-            var response = restClient.get()
+            return restClient.get()
                     .uri(uriBuilder -> uriBuilder
                             .path("/getUpdates")
                             .queryParam("offset", offset)
                             .queryParam("limit", limit)
                             .queryParam("timeout", timeout)
                             .build())
-                    .retrieve()
-                    .toEntity(String.class);
-
-            var parsed = objectMapper.readValue(response.getBody(), new TypeReference<Map<String, Object>>() {});
-            return new TelegramResponse(response.getStatusCode().value(), response.getBody(), parsed);
+                    .exchange((request, rawResponse) -> toTelegramResponse(rawResponse));
 
         } catch (RestClientException e) {
             throw new TelegramApiException("Failed to get updates", e);
         } catch (Exception e) {
+            throw new TelegramApiException("Failed to parse response", e);
+        }
+    }
+
+    private TelegramResponse toTelegramResponse(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse rawResponse) {
+        try {
+            String body = new String(rawResponse.getBody().readAllBytes(), StandardCharsets.UTF_8);
+            var parsed = objectMapper.readValue(body, new TypeReference<Map<String, Object>>() {});
+            return new TelegramResponse(rawResponse.getStatusCode().value(), body, parsed);
+        } catch (IOException e) {
             throw new TelegramApiException("Failed to parse response", e);
         }
     }

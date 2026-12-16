@@ -1,5 +1,6 @@
 package io.lolance.notification.matching;
 
+import io.lolance.contracts.events.NewsPublished;
 import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.notification.domain.*;
 import org.junit.jupiter.api.Test;

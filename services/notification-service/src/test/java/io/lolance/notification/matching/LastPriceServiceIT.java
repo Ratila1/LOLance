@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import static io.lolance.notification.db.Tables.LAST_PRICES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
@@ -22,16 +23,16 @@ class LastPriceServiceIT extends PostgresContainerBase {
     @Test
     void concurrentFirstTradeYieldsSingleWinner() {
         // First trade - no previous price
-        var result1 = lastPriceService.prevAndSet("CONCURRENT", 15000L);
+        var result1 = lastPriceService.prevAndSet("CONCUR", 15000L);
         assertThat(result1).isEmpty();
 
         // Second concurrent "first trade" should see the price set by first
-        var result2 = lastPriceService.prevAndSet("CONCURRENT", 16000L);
+        var result2 = lastPriceService.prevAndSet("CONCUR", 16000L);
         assertThat(result2).isPresent();
         assertThat(result2.getAsLong()).isEqualTo(15000L);
 
         // Both calls should result in only one row in last_prices
-        var count = dsl.fetchCount("SELECT COUNT(*) FROM last_prices WHERE ticker = 'CONCURRENT'");
+        var count = dsl.fetchCount(LAST_PRICES, LAST_PRICES.TICKER.eq("CONCUR"));
         assertThat(count).isEqualTo(1);
     }
 }

@@ -23,11 +23,6 @@ public class TelegramCommandRouter {
         this.props = props;
     }
 
-    public Optional<String> handle(com.github.tomakehurst.wiremock.common.JsonNode update) {
-        // This will be implemented with proper Telegram Update object
-        return Optional.empty();
-    }
-
     public Optional<String> handleStart(String[] args, long chatId, String username) {
         if (args.length == 1) {
             // /start <code>
@@ -75,7 +70,8 @@ public class TelegramCommandRouter {
 
         UUID playerId = link.get(TELEGRAM_LINKS.PLAYER_ID);
         long subCount = dsl.fetchCount(
-                "SELECT COUNT(*) FROM subscriptions WHERE player_id = ? AND active = true", playerId);
+                SUBSCRIPTIONS,
+                SUBSCRIPTIONS.PLAYER_ID.eq(playerId).and(SUBSCRIPTIONS.ACTIVE.isTrue()));
 
         return Optional.of(
                 "📱 Статус: привязан\n" +

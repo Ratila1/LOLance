@@ -5,12 +5,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@SpringBootTest(properties = "spring.rabbitmq.listener.simple.auto-startup=false")
 class RabbitTopologyIT extends AbstractIT {
 
     @Autowired
@@ -78,10 +80,10 @@ class RabbitTopologyIT extends AbstractIT {
         ));
 
         // DLQ has no special arguments
-        assertThat(notifyDlqQueue.getActualArguments()).isEmpty();
+        assertThat(notifyDlqQueue.getArguments()).isEmpty();
 
         // Digest delay queue has NO x-message-ttl (per-message expiration only)
-        assertThat(notifyDigestDelayQueue.getActualArguments()).doesNotContainKey("x-message-ttl");
+        assertThat(notifyDigestDelayQueue.getArguments()).doesNotContainKey("x-message-ttl");
     }
 
     @Test
@@ -123,7 +125,7 @@ class RabbitTopologyIT extends AbstractIT {
     @Test
     void digestDelayUsesPerMessageExpiration() {
         // Verify digest delay queue has no x-message-ttl
-        assertThat(notifyDigestDelayQueue.getActualArguments()).doesNotContainKey("x-message-ttl");
+        assertThat(notifyDigestDelayQueue.getArguments()).doesNotContainKey("x-message-ttl");
     }
 
     @Test
@@ -133,7 +135,7 @@ class RabbitTopologyIT extends AbstractIT {
     }
 
     private void assertQueueArguments(Queue queue, Map<String, Object> expected) {
-        var args = queue.getActualArguments();
+        var args = queue.getArguments();
         for (var entry : expected.entrySet()) {
             assertThat(args).containsKey(entry.getKey());
             assertThat(args.get(entry.getKey())).isEqualTo(entry.getValue());

@@ -37,6 +37,16 @@ public class SecurityStarterConfig {
     }
 
     @Bean
+    public ProblemAuthenticationEntryPoint problemAuthenticationEntryPoint() {
+        return new ProblemAuthenticationEntryPoint();
+    }
+
+    @Bean
+    public ProblemAccessDeniedHandler problemAccessDeniedHandler() {
+        return new ProblemAccessDeniedHandler();
+    }
+
+    @Bean
     public RestClient.Builder restClientBuilder() {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout((int) Duration.ofSeconds(2).toMillis());

@@ -1,18 +1,24 @@
 package io.lolance.notification.matching;
 
-import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.contracts.events.NewsPublished;
+import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.support.AbstractIT;
+import io.lolance.notification.support.TestAwait;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import static io.lolance.notification.db.Tables.NOTIFICATION_LOG;
+import static io.lolance.notification.db.Tables.SUBSCRIPTIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class NotificationEnqueueIT extends AbstractIT {
@@ -23,6 +29,13 @@ class NotificationEnqueueIT extends AbstractIT {
     @Autowired
     DSLContext dsl;
 
+    private void sendEvent(String topic, String key, Object event, String eventType) throws Exception {
+        var record = new ProducerRecord<String, Object>(topic, key, event);
+        record.headers().add("event-type", eventType.getBytes(StandardCharsets.UTF_8));
+        record.headers().add("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b9c7c989f97918e1-01".getBytes(StandardCharsets.UTF_8));
+        kafkaTemplate.send(record).get(5, TimeUnit.SECONDS);
+    }
+
     @Test
     void duplicateEventIdProducesSingleRabbitMessage() throws Exception {
         var eventId = UUID.randomUUID();
@@ -32,12 +45,31 @@ class NotificationEnqueueIT extends AbstractIT {
                 UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH
         );
 
-        kafkaTemplate.send("trades", "TEST", event).get(5, TimeUnit.SECONDS);
-        kafkaTemplate.send("trades", "TEST", event).get(5, TimeUnit.SECONDS);
+        // Matching only logs notifications for existing subscriptions.
+        dsl.insertInto(SUBSCRIPTIONS)
+                .columns(
+                        SUBSCRIPTIONS.ID,
+                        SUBSCRIPTIONS.PLAYER_ID,
+                        SUBSCRIPTIONS.TYPE,
+                        SUBSCRIPTIONS.TICKER,
+                        SUBSCRIPTIONS.THRESHOLD_MINOR,
+                        SUBSCRIPTIONS.ONE_SHOT,
+                        SUBSCRIPTIONS.ACTIVE
+                )
+                .values(UUID.randomUUID(), UUID.randomUUID(), "MY_TRADES", "TEST", (Long) null, false, true)
+                .execute();
 
-        Thread.sleep(500);
+        sendEvent("trades", "TEST", event, "TradeExecuted");
+        sendEvent("trades", "TEST", event, "TradeExecuted");
 
-        var count = dsl.fetchCount("SELECT COUNT(*) FROM notification_log WHERE event_id = ?", eventId);
+        // Wait until the async listener processed at least the first copy.
+        TestAwait.until("notification_log entry for event", Duration.ofSeconds(20),
+                () -> dsl.fetchCount(NOTIFICATION_LOG, NOTIFICATION_LOG.EVENT_ID.eq(eventId)) >= 1);
+        // Give the duplicate copy a moment to be consumed and skipped.
+        Thread.sleep(1000);
+
+        var count = dsl.fetchCount(
+                NOTIFICATION_LOG, NOTIFICATION_LOG.EVENT_ID.eq(eventId));
         assertThat(count).isEqualTo(1);
     }
 
@@ -71,7 +103,7 @@ class NotificationEnqueueIT extends AbstractIT {
                 UUID.randomUUID(), Instant.now(), 1, UUID.randomUUID(), UUID.randomUUID(),
                 "STONKS", NewsPublished.NewsType.TRENDING, "Test news", Instant.now()
         );
-        kafkaTemplate.send("news", "STONKS", event).get(5, TimeUnit.SECONDS);
+        sendEvent("news", "STONKS", event, "NewsPublished");
         Thread.sleep(500);
         // Verify notification_log entries created
     }

@@ -33,7 +33,7 @@ public class RetryRouter {
         var intervals = props.retry().intervalsMs();
         int index = Math.min(attempt, intervals.size() - 1);
         int baseMs = intervals.get(index);
-        return queueNameForInterval(jitteredExpirationMs(baseMs));
+        return queueNameForInterval(baseMs);
     }
 
     public int jitteredExpirationMs(int baseMs) {

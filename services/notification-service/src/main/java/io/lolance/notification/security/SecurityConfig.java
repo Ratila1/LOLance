@@ -42,7 +42,7 @@ public class SecurityConfig {
                 .addFilterAfter(apiKeyFilter, StaticTokenFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/**", "/actuator/prometheus",
-                                "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                                "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .requestMatchers("/internal/**").hasRole("INTERNAL")
                         .requestMatchers("/api/**").hasAnyRole("PLAYER", "MARKET_MAKER")

@@ -2,14 +2,20 @@ package io.lolance.notification.ingest;
 
 import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.notification.support.AbstractIT;
+import io.lolance.notification.support.TestAwait;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.kafka.core.KafkaTemplate;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import static io.lolance.notification.db.Tables.LAST_PRICES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TradeIngestIT extends AbstractIT {
@@ -25,6 +31,16 @@ class TradeIngestIT extends AbstractIT {
 
     @Autowired
     io.lolance.notification.matching.ProcessedTradeStatsService processedTradeStats;
+
+    @Autowired
+    DSLContext dsl;
+
+    private void sendTrade(String ticker, Object event) throws Exception {
+        var record = new ProducerRecord<String, Object>("trades", ticker, event);
+        record.headers().add("event-type", "TradeExecuted".getBytes(StandardCharsets.UTF_8));
+        record.headers().add("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b9c7c989f97918e1-01".getBytes(StandardCharsets.UTF_8));
+        kafkaTemplate.send(record).get(5, TimeUnit.SECONDS);
+    }
 
     @Test
     void firstMatchOnlyCachesPriceWithoutCrossing() throws Exception {
@@ -44,10 +60,11 @@ class TradeIngestIT extends AbstractIT {
                 TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
-        kafkaTemplate.send("trades", "TEST1", event).get(5, TimeUnit.SECONDS);
+        sendTrade("TEST1", event);
 
-        // Wait for processing
-        Thread.sleep(500);
+        // Wait until the async listener has cached the first price
+        TestAwait.until("last price for TEST1", Duration.ofSeconds(20),
+                () -> dsl.fetchCount(LAST_PRICES, LAST_PRICES.TICKER.eq("TEST1")) == 1);
 
         // First trade should not have a previous price
         var prevPrice = lastPriceService.prevAndSet("TEST1", 16000L);
@@ -75,8 +92,8 @@ class TradeIngestIT extends AbstractIT {
         );
 
         // Send twice
-        kafkaTemplate.send("trades", "TEST2", event).get(5, TimeUnit.SECONDS);
-        kafkaTemplate.send("trades", "TEST2", event).get(5, TimeUnit.SECONDS);
+        sendTrade("TEST2", event);
+        sendTrade("TEST2", event);
 
         Thread.sleep(500);
 
@@ -103,7 +120,7 @@ class TradeIngestIT extends AbstractIT {
                 TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.DELISTING_SETTLEMENT
         );
-        kafkaTemplate.send("trades", "TEST3", event).get(5, TimeUnit.SECONDS);
+        sendTrade("TEST3", event);
 
         Thread.sleep(500);
 
@@ -132,7 +149,7 @@ class TradeIngestIT extends AbstractIT {
                 TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
-        kafkaTemplate.send("trades", "TEST4", event).get(5, TimeUnit.SECONDS);
+        sendTrade("TEST4", event);
 
         Thread.sleep(500);
         // SYSTEM player trades should not update daily_stats

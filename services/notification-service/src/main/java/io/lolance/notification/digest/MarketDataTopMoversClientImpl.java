@@ -19,7 +19,7 @@ public class MarketDataTopMoversClientImpl implements MarketDataTopMoversClient 
         factory.setReadTimeout(Duration.ofSeconds(2));
         
         this.restClient = RestClient.builder()
-                .baseUrl(props.bus().exchange()) // Should be MARKET_DATA_URL
+                .baseUrl(props.marketDataUrl())
                 .requestFactory(factory)
                 .build();
     }

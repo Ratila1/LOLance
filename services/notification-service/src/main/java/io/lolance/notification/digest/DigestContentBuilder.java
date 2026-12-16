@@ -2,6 +2,7 @@ package io.lolance.notification.digest;
 
 import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.db.Tables;
+import io.lolance.notification.db.tables.records.DailyStatsRecord;
 import io.lolance.notification.domain.SendNotification;
 import io.lolance.notification.domain.NotificationKind;
 import org.jooq.DSLContext;
@@ -40,7 +41,7 @@ public class DigestContentBuilder {
         }
 
         // Get daily stats for all tickers the user might have positions in
-        String digestDay = LocalDate.now(Instant.now().atZone(props.digest().zone())).toString();
+        String digestDay = Instant.now().atZone(props.digest().zone()).toLocalDate().toString();
         var dailyStats = dsl.selectFrom(DAILY_STATS)
                 .where(DAILY_STATS.DAY.eq(LocalDate.parse(digestDay)))
                 .fetchMap(DAILY_STATS.TICKER, r -> r);
@@ -91,14 +92,14 @@ public class DigestContentBuilder {
     }
 
     private String buildEmptyDigest() {
-        String digestDay = LocalDate.now(Instant.now().atZone(props.digest().zone())).toString();
+        String digestDay = Instant.now().atZone(props.digest().zone()).toLocalDate().toString();
         return "📊 <b>Ежедневный дайджест " + digestDay + "</b>\n\n" +
                 "💰 Баланс: 0.00 HYP\n\n" +
                 "📈 Позиций нет\n\n" +
                 "📊 Итоговый P&L: 0.00 HYP";
     }
 
-    private long getCurrentPrice(String ticker, Map<String, org.jooq.Record> dailyStats, long fallbackAvgPrice) {
+    private long getCurrentPrice(String ticker, Map<String, DailyStatsRecord> dailyStats, long fallbackAvgPrice) {
         var stat = dailyStats.get(ticker);
         if (stat != null && stat.get(DAILY_STATS.CLOSE_MINOR) != null) {
             return stat.get(DAILY_STATS.CLOSE_MINOR);
