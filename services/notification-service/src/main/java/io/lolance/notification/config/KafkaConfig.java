@@ -1,22 +1,25 @@
 package io.lolance.notification.config;
 
 import io.lolance.contracts.Topics;
+import io.lolance.notification.observability.NotificationMetrics;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
-import org.springframework.util.backoff.FixedBackOff;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
@@ -50,7 +53,9 @@ public class KafkaConfig {
             KafkaProperties props) {
         var factory = new ConcurrentKafkaListenerContainerFactory<String, Object>();
         factory.setConsumerFactory(consumerFactory);
-        factory.getContainerProperties().setAckMode(org.springframework.kafka.listener.ContainerProperties.AckMode.RECORD);
+        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+        factory.getContainerProperties().setObservationEnabled(true);
+        factory.getContainerProperties().setListenerTaskExecutor(new VirtualThreadTaskExecutor("kafka-listener-"));
         Integer concurrency = props.getListener().getConcurrency();
         factory.setConcurrency(concurrency != null ? concurrency : 10);
         factory.getContainerProperties().setPollTimeout(3000);
@@ -67,10 +72,17 @@ public class KafkaConfig {
     }
 
     @Bean
-    public CommonErrorHandler errorHandler(KafkaTemplate<String, Object> kafkaTemplate) {
+    public CommonErrorHandler errorHandler(KafkaTemplate<String, Object> kafkaTemplate,
+                                           NotificationMetrics metrics) {
         var recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate,
-                (record, ex) -> new TopicPartition(Topics.dlt(record.topic()), record.partition()));
-        var backOff = new FixedBackOff(1000L, 3); // 1s, 2s, 4s
+                (record, ex) -> {
+                    metrics.incrementKafkaDlt(record.topic());
+                    return new TopicPartition(Topics.dlt(record.topic()), record.partition());
+                });
+        var backOff = new ExponentialBackOffWithMaxRetries(3);
+        backOff.setInitialInterval(1000L);
+        backOff.setMultiplier(2.0);
+        backOff.setMaxInterval(4000L);
         return new DefaultErrorHandler(recoverer, backOff);
     }
 }

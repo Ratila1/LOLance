@@ -12,6 +12,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.OptionalLong;
 
@@ -19,7 +20,6 @@ import java.util.OptionalLong;
 public class TradeExecutedListener {
 
     private static final Logger log = LoggerFactory.getLogger(TradeExecutedListener.class);
-    private static final String SYSTEM_PLAYER_ID = "00000000-0000-0000-0000-000000000001";
 
     private final ProcessedTradeStatsService processedTradeStats;
     private final DailyStatsService dailyStats;
@@ -37,10 +37,11 @@ public class TradeExecutedListener {
     }
 
     @KafkaListener(topics = "${notification.kafka.topics.trades}", groupId = "notification-service")
+    @Transactional
     public void onTrade(@Payload TradeExecuted event,
-                        @Header("event-type") String eventType,
-                        @Header("traceparent") String traceparent) {
-        if (!"TradeExecuted".equals(eventType)) {
+                        @Header(name = "event-type", required = false) String eventType,
+                        @Header(name = "traceparent", required = false) String traceparent) {
+        if (eventType != null && !"TradeExecuted".equals(eventType)) {
             log.debug("Ignoring unknown event-type: {}", eventType);
             return;
         }
@@ -65,10 +66,7 @@ public class TradeExecutedListener {
                 event.occurredAt()
         );
 
-        // Update daily stats (excludes SYSTEM player)
-        if (!event.buyerId().toString().equals(SYSTEM_PLAYER_ID)) {
-            dailyStats.apply(tradeEvent);
-        }
+        dailyStats.apply(tradeEvent);
 
         // Update last price only for MATCH trades
         OptionalLong prevPrice = OptionalLong.empty();
@@ -76,7 +74,6 @@ public class TradeExecutedListener {
             prevPrice = lastPrice.prevAndSet(event.ticker(), event.priceMinor());
         }
 
-        // Delegate to matching service for subscription evaluation
         matchingService.onTrade(tradeEvent, prevPrice);
     }
 }
