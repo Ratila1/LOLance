@@ -10,6 +10,9 @@
 **/out/
 **/target/
 
+# Test tooling
+**/.jqwik-database
+
 # OS
 .DS_Store
 Thumbs.db

@@ -1,7 +1,7 @@
 plugins {
     id("java")
-    id("org.springframework.boot") version "4.0.9"
-    id("io.spring.dependency-management") version "1.1.7"
+    id("org.springframework.boot")
+    id("io.spring.dependency-management")
 }
 
 group = "com.idfinance"
@@ -12,6 +12,12 @@ repositories {
 }
 
 extra["springCloudVersion"] = "2025.1.5"
+
+dependencyManagement {
+    imports {
+        mavenBom("org.springframework.cloud:spring-cloud-dependencies:${property("springCloudVersion")}")
+    }
+}
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")

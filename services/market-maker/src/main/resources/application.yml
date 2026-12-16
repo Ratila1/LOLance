@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: market-maker
+
+server:
+  port: ${SERVER_PORT:8093}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    io.lolance.marketmaker: ${MM_LOG_LEVEL:INFO}
+
+mm:
+  exchange-url: ${EXCHANGE_URL:http://localhost:8081}
+  market-data-url: ${MARKET_DATA_URL:http://localhost:8083}
+  api-key: ${MM_API_KEY:}
+  refresh-ms: ${MM_REFRESH_MS:5000}
+  initial-delay-ms: ${MM_INITIAL_DELAY_MS:1000}
+  spread-minor: ${MM_SPREAD_MINOR:1}
+  levels: ${MM_LEVELS:3}
+  level-size: ${MM_LEVEL_SIZE:100}
+  fair-k: ${MM_FAIR_K:0.5}
+  fair-h0: ${MM_FAIR_H0:10.0}
+  reprice-threshold-minor: ${MM_REPRICE_THRESHOLD_MINOR:1}
+  skew-strength: ${MM_SKEW_STRENGTH:0.2}
+  max-position-per-ticker: ${MM_MAX_POSITION_PER_TICKER:20000}
+  hype-window: ${MM_HYPE_WINDOW:5m}
+  hype-max-age-seconds: ${MM_HYPE_MAX_AGE_SECONDS:600}
+  cycle-budget-ms: ${MM_CYCLE_BUDGET_MS:2000}
+  connect-timeout-ms: ${MM_CONNECT_TIMEOUT_MS:1000}
+  request-timeout-ms: ${MM_REQUEST_TIMEOUT_MS:2000}
+  max-backoff-seconds: ${MM_MAX_BACKOFF_SECONDS:30}
+  max-requests-per-second: ${MM_MAX_REQUESTS_PER_SECOND:40}
+  failure-backoff-max-seconds: ${MM_FAILURE_BACKOFF_MAX_SECONDS:60}

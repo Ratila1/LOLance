@@ -557,6 +557,7 @@ components:
         memeId: { type: string, format: uuid }
         status: { type: string, enum: [TRADING, DELISTED] }
         lastPriceMinor: { type: integer, format: int64 }
+        initialPriceMinor: { type: integer, format: int64 }
         totalShares: { type: integer, format: int64 }
         listedAt: { type: string, format: date-time }
     Trade:

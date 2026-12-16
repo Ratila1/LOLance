@@ -116,7 +116,8 @@ public final class ExchangeDtos {
             String status,
             long lastPriceMinor,
             long totalShares,
-            Instant listedAt
+            Instant listedAt,
+            long initialPriceMinor
     ) {
     }
 

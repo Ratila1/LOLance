@@ -122,7 +122,14 @@ public class MemeEventService {
 
         Instant now = Instant.now();
         long totalShares = event.totalShares() == null ? DEFAULT_TOTAL_SHARES : event.totalShares();
-        Instrument instrument = new Instrument(ticker, event.memeId(), InstrumentStatus.TRADING, event.initialPriceMinor(), totalShares, now);
+        Instrument instrument = new Instrument(
+                ticker,
+                event.memeId(),
+                InstrumentStatus.TRADING,
+                event.initialPriceMinor(),
+                totalShares,
+                now,
+                event.initialPriceMinor());
         // Race-safe second line of defence after the pre-checks above (Phase 6):
         // ON CONFLICT (ticker) DO NOTHING instead of a unique violation aborting the tx.
         if (!instrumentRepository.insertIfAbsent(instrument)) {

@@ -58,7 +58,8 @@ public class ExchangeCoreService {
                 InstrumentStatus.TRADING,
                 initialPriceMinor,
                 totalShares,
-                Instant.now()
+                Instant.now(),
+                initialPriceMinor
         );
         // Race-safe: ON CONFLICT (ticker) DO NOTHING -- a concurrent registration of the
         // same ticker loses with false instead of aborting this transaction (Phase 6).
@@ -68,7 +69,7 @@ public class ExchangeCoreService {
                             "Instrument already exists: " + ticker));
             boolean compatible = java.util.Objects.equals(existing.memeId(), memeId)
                     && existing.totalShares() == totalShares
-                    && existing.lastPriceMinor() == initialPriceMinor;
+                    && existing.initialPriceMinor() == initialPriceMinor;
             if (!compatible) {
                 throw new ApiException(HttpStatus.CONFLICT, "INSTRUMENT_EXISTS", "Instrument already exists: " + ticker);
             }
