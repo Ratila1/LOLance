@@ -64,7 +64,7 @@ class DefaultMemeReactionServiceTest {
         UUID id = UUID.randomUUID();
         MemeReactionRequest request = new MemeReactionRequest(10, 2, 1);
         MemeAnalyticsDto analytics = new MemeAnalyticsDto(
-                id, "STONKS", 10, 2, 1, 0, 12.0,
+                id, "STONKS", 10, 2, 1, 0L, 12.0,
                 TrendPhase.RISING, 20.0, ForecastDirection.UP, List.of());
         when(memeReactionClient.recordReactions("internal-token", id, request)).thenReturn(analytics);
 
