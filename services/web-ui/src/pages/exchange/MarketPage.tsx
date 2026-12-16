@@ -5,19 +5,30 @@ import { ButtonLink } from '@/components/ui/Button'
 import { ArrowDown, ArrowUp, SearchIcon } from '@/components/ui/icons'
 import { Reveal } from '@/components/ui/Reveal'
 import { Sparkline } from '@/components/ui/Sparkline'
-import { MEMES, MEME_OF_THE_DAY, MEME_IMAGES } from '@/data/memes'
+import { MEME_IMAGES } from '@/data/memes'
+import { useExchange } from '@/store/ExchangeContext'
 import { changeDirection, formatChange, formatPrice, plural } from '@/utils/format'
 
 export default function MarketPage() {
+  const { instruments, isLive } = useExchange()
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'all' | 'up' | 'down'>('all')
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return MEMES.filter((m) => (!q || m.name.toLowerCase().includes(q) || m.ticker.toLowerCase().includes(q)) &&
-      (mode === 'all' || (mode === 'up' ? m.change24h > 0 : m.change24h < 0)))
-  }, [query, mode])
-  const leader = [...MEMES].sort((a, b) => b.change24h - a.change24h)[0]
-  const image = MEME_IMAGES.capy!
+    return instruments.filter(
+      (m) =>
+        (!q || m.name.toLowerCase().includes(q) || m.ticker.toLowerCase().includes(q)) &&
+        (mode === 'all' || (mode === 'up' ? m.change24h > 0 : m.change24h < 0)),
+    )
+  }, [instruments, query, mode])
+
+  const leader = useMemo(() => {
+    if (instruments.length === 0) return null
+    return [...instruments].sort((a, b) => b.change24h - a.change24h)[0]
+  }, [instruments])
+
+  const memeOfDay = leader ?? instruments[0]
+  const fallbackImage = MEME_IMAGES.capy!
 
   return (
     <ExchangeShell label="01 / Биржа" title="Рынок мемов" lead="Следите за котировками и находите мемы, которые обсуждают сейчас.">
@@ -43,7 +54,7 @@ export default function MarketPage() {
               </div>
 
               <table className="data-table market-table">
-                <caption className="sr-only">Котировки мемов (демо)</caption>
+                <caption className="sr-only">Котировки мемов</caption>
                 <thead><tr><th scope="col">Мем</th><th scope="col">Цена</th><th scope="col">За 24 ч</th><th scope="col" colSpan={2}>Сигнал</th></tr></thead>
                 <tbody>
                   {rows.map((m) => {
@@ -61,25 +72,37 @@ export default function MarketPage() {
                   {rows.length === 0 && <tr><td colSpan={5} className="empty">Ничего не найдено. Попробуйте другой запрос.</td></tr>}
                 </tbody>
               </table>
-              <p className="table-note mono">{rows.length} {plural(rows.length, ['мем', 'мема', 'мемов'])} · Демо-котировки</p>
+              <p className="table-note mono">
+                {rows.length} {plural(rows.length, ['мем', 'мема', 'мемов'])} · {isLive ? 'Биржевые котировки' : 'Демо-котировки'}
+              </p>
             </section>
           </Reveal>
           <Reveal delay={80}>
             <StatTiles tiles={[
-              { label: 'Мемов на рынке', value: String(MEMES.length), lime: true },
-              { label: 'Лидер суток', value: `${leader.ticker} ${formatChange(leader.change24h)}` },
-              { label: 'Режим', value: 'Демо' },
+              { label: 'Мемов на рынке', value: String(instruments.length), lime: true },
+              { label: 'Лидер суток', value: leader ? `${leader.ticker} ${formatChange(leader.change24h)}` : '—' },
+              { label: 'Режим', value: isLive ? 'Биржа' : 'Демо' },
             ]} />
           </Reveal>
         </div>
 
         <div className="stack">
-          <InfoCard label="В тренде" icon="star" title="Мем дня" delay={60}>
-            <div className="media-frame"><img src={image.src} alt={image.alt} width={1152} height={768} loading="lazy" /></div>
-            <p className="aside-name">{MEME_OF_THE_DAY.name} / {MEME_OF_THE_DAY.ticker}</p>
-            <p className="aside-meta">{formatPrice(MEME_OF_THE_DAY.price)} · {formatChange(MEME_OF_THE_DAY.change24h)} за сутки</p>
-            <div className="aside-action"><ButtonLink to="/exchange/meme/capy" variant="primary" size="md" icon="arrow-up-right">Открыть карточку</ButtonLink></div>
-          </InfoCard>
+          {memeOfDay && (
+            <InfoCard label="В тренде" icon="star" title="Мем дня" delay={60}>
+              <div className="media-frame">
+                <img
+                  src={memeOfDay.imageUrl || fallbackImage.src}
+                  alt={memeOfDay.name}
+                  width={1152}
+                  height={768}
+                  loading="lazy"
+                />
+              </div>
+              <p className="aside-name">{memeOfDay.name} / {memeOfDay.ticker}</p>
+              <p className="aside-meta">{formatPrice(memeOfDay.price)} · {formatChange(memeOfDay.change24h)} за сутки</p>
+              <div className="aside-action"><ButtonLink to={`/exchange/meme/${memeOfDay.id}`} variant="primary" size="md" icon="arrow-up-right">Открыть карточку</ButtonLink></div>
+            </InfoCard>
+          )}
           <InfoCard label="Подсказка" title="Как читать рынок" delay={140}>
             <p className="aside-text">Изменение показывает, как сдвинулась цена за последние 24 часа.</p>
           </InfoCard>

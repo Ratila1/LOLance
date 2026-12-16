@@ -1,23 +1,35 @@
 import { useState } from 'react'
 import { CardLabel, ExchangeShell, MemeCell, StatTiles } from '@/components/exchange/parts'
 import { ButtonLink } from '@/components/ui/Button'
-import { Reveal } from '@/components/ui/Reveal'
-import { MEMES } from '@/data/memes'
-import { useExchange } from '@/store/ExchangeContext'
-import { heldMemes, portfolioValue } from '@/store/exchangeLogic'
-import { changeDirection, formatChange, formatInt, formatPrice, plural } from '@/utils/format'
 import { Diamond } from '@/components/ui/icons'
+import { Reveal } from '@/components/ui/Reveal'
+import { useAuth } from '@/store/AuthContext'
+import { useExchange } from '@/store/ExchangeContext'
+import { changeDirection, formatChange, formatInt, formatPrice, plural } from '@/utils/format'
 
 export default function PortfolioPage() {
-  const { state } = useExchange()
+  const { isAuthenticated } = useAuth()
+  const { instruments, holdings, cash, isLive } = useExchange()
   const [asset, setAsset] = useState('all')
-  const held = heldMemes(state)
+
+  const held = instruments.filter((m) => (holdings[m.ticker.toUpperCase()]?.qty ?? 0) > 0)
   const rows = held.filter((m) => asset === 'all' || m.id === asset)
-  const value = formatPrice(portfolioValue(state))
+  const totalValue = held.reduce(
+    (sum, m) => sum + (holdings[m.ticker.toUpperCase()]?.qty ?? 0) * m.price,
+    0,
+  )
+  const value = formatPrice(totalValue)
   const count = `${held.length} ${plural(held.length, ['мем', 'мема', 'мемов'])}`
 
   return (
     <ExchangeShell label="04 / Биржа" title="Мой портфель" lead="Смотрите, какие мемы у вас есть и как меняется их стоимость." tone="pink">
+      {isLive && !isAuthenticated && (
+        <div className="social-status-banner" style={{ marginBottom: 16 }}>
+          <span>Войдите в аккаунт, чтобы увидеть свой реальный портфель. </span>
+          <ButtonLink to="/login" size="sm" variant="primary">Войти</ButtonLink>
+        </div>
+      )}
+
       <div className="portfolio-top">
         <Reveal>
           <section className="card card--pink">
@@ -32,13 +44,13 @@ export default function PortfolioPage() {
           <Reveal delay={60}><StatTiles tiles={[
             { label: 'Оценка мемов', value: value, lime: true },
             { label: 'Активов', value: count },
-            { label: 'Свободно', value: formatPrice(state.cash) },
+            { label: 'Свободно', value: formatPrice(cash) },
           ]} /></Reveal>
           <Reveal delay={120}>
             <section className="card card--lavender">
               <span className="tag tag--paper tag--mono"><Diamond width={9} height={9} />Подсказка</span>
               <h2 className="info-title">Как считается стоимость</h2>
-              <p className="aside-text aside-text--on-lavender">Количество каждого мема умножается на его текущую учебную цену.</p>
+              <p className="aside-text aside-text--on-lavender">Количество каждого мема умножается на его текущую цену на бирже.</p>
             </section>
           </Reveal>
         </div>
@@ -52,21 +64,24 @@ export default function PortfolioPage() {
             <label className="filter"><span className="sr-only">Фильтр по активу</span>
               <select value={asset} onChange={(e) => setAsset(e.target.value)}>
                 <option value="all">Все активы</option>
-                {MEMES.filter((m) => state.holdings[m.id] > 0).map((m) => <option key={m.id} value={m.id}>{m.ticker}</option>)}
+                {held.map((m) => <option key={m.id} value={m.id}>{m.ticker}</option>)}
               </select>
             </label>
           </div>
           <table className="data-table">
             <thead><tr><th scope="col">Мем</th><th scope="col" className="col-right">Кол-во</th><th scope="col" className="col-right">Стоимость</th><th scope="col" className="col-right">За 24 ч</th></tr></thead>
             <tbody>
-              {rows.map((m) => (
-                <tr key={m.id}>
-                  <td><MemeCell meme={m} /></td>
-                  <td className="col-num col-right">{formatInt(state.holdings[m.id])}</td>
-                  <td className="price col-right">{formatPrice(state.holdings[m.id] * m.price)}</td>
-                  <td className={`change col-right change--${changeDirection(m.change24h)}`}>{formatChange(m.change24h)}</td>
-                </tr>
-              ))}
+              {rows.map((m) => {
+                const qty = holdings[m.ticker.toUpperCase()]?.qty ?? 0
+                return (
+                  <tr key={m.id}>
+                    <td><MemeCell meme={m} /></td>
+                    <td className="col-num col-right">{formatInt(qty)}</td>
+                    <td className="price col-right">{formatPrice(qty * m.price)}</td>
+                    <td className={`change col-right change--${changeDirection(m.change24h)}`}>{formatChange(m.change24h)}</td>
+                  </tr>
+                )
+              })}
               {rows.length === 0 && <tr><td colSpan={4} className="empty">Пока нет мемов. Купите первый на странице «Торговля».</td></tr>}
             </tbody>
           </table>

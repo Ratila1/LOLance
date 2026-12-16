@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
+import type { MarketInstrument } from '@/store/ExchangeContext'
 import type { Meme } from '@/data/memes'
 import { RANGES, X_LABELS, axisTicks, makeSeries, type Range } from '@/data/series'
 import { changeDirection, formatChange, formatPrice } from '@/utils/format'
 
-export function PriceChart({ meme }: { meme: Meme }) {
+export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
   const [range, setRange] = useState<Range>('24h')
-  const values = useMemo(() => makeSeries(meme, range), [meme, range])
+  const values = useMemo(() => makeSeries(meme as Meme, range), [meme, range])
   const { top, bottom, ticks } = axisTicks(values)
   const pts = values.map((v, i) => [(i / (values.length - 1)) * 100, 100 - ((v - bottom) / (top - bottom)) * 100] as const)
   const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`).join(' ')

@@ -1,13 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  fetchMemeComments,
   fetchMemeDetail,
-  postMemeComment,
   reactToMeme,
   type ForecastDirectionType,
   type MemeApiItem,
-  type MemeCommentApiItem,
   type MemeDetailApiResponse,
   type TrendPhaseType,
 } from '@/api/memes'
@@ -35,15 +32,11 @@ interface MemeDetailModalProps {
 }
 
 export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailModalProps) {
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated } = useAuth()
   const [detail, setDetail] = useState<MemeDetailApiResponse | null>(null)
-  const [comments, setComments] = useState<MemeCommentApiItem[]>([])
   const [loading, setLoading] = useState(!isDemo)
   const [error, setError] = useState<string | null>(null)
   const [authPrompt, setAuthPrompt] = useState<string | null>(null)
-  const [commentAuthor, setCommentAuthor] = useState('')
-  const [commentText, setCommentText] = useState('')
-  const [commentSubmitting, setCommentSubmitting] = useState(false)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -58,17 +51,13 @@ export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailMod
     let active = true
     setLoading(true)
     setError(null)
-    Promise.all([
-      fetchMemeDetail(meme.id, 12),
-      fetchMemeComments(meme.id, 0, 20).catch(() => ({ content: [] as MemeCommentApiItem[] })),
-    ])
-      .then(([detailRes, commentsRes]) => {
+    fetchMemeDetail(meme.id, 12)
+      .then((detailRes) => {
         if (!active) return
         setDetail(detailRes)
-        setComments(commentsRes.content)
       })
       .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : 'Не удалось загрузить детали мема')
+        if (active) setError(err instanceof Error ? err.message : 'Не удалось загрузить статистику мема')
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -85,7 +74,7 @@ export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailMod
   const viewsCount = current.viewsCount ?? latest?.syntheticViews ?? Math.round(current.viralityScore * 18)
   const likesCount = current.likesCount ?? latest?.syntheticReactions ?? Math.round(current.viralityScore * 2.6)
   const repostsCount = current.repostsCount ?? Math.round(likesCount * 0.22)
-  const commentsCount = Math.max(current.commentsCount ?? 0, comments.length)
+  const commentsCount = current.commentsCount ?? 0
   const forecastScore = current.forecastScore ?? current.viralityScore
   const forecastDirection = current.forecastDirection ?? 'STABLE'
 
@@ -118,41 +107,6 @@ export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailMod
       )
     } catch {
       // ignore transient error in modal
-    }
-  }
-
-  async function handleAddComment(e: FormEvent) {
-    e.preventDefault()
-    if (!isAuthenticated) {
-      setAuthPrompt('Чтобы оставлять комментарии, войдите в аккаунт.')
-      return
-    }
-    setAuthPrompt(null)
-    if (isDemo || !commentText.trim()) return
-    setCommentSubmitting(true)
-    try {
-      const created = await postMemeComment(
-        current.id,
-        commentAuthor.trim() || user?.displayName || '@пользователь',
-        commentText.trim(),
-      )
-      setComments((prev) => [created, ...prev])
-      setCommentText('')
-      setDetail((prev) =>
-        prev
-          ? {
-              ...prev,
-              meme: {
-                ...prev.meme,
-                commentsCount: (prev.meme.commentsCount ?? 0) + 1,
-              },
-            }
-          : prev,
-      )
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Не удалось отправить комментарий')
-    } finally {
-      setCommentSubmitting(false)
     }
   }
 
@@ -256,7 +210,7 @@ export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailMod
           </div>
         )}
 
-        {loading && <p className="social-status-banner">Загружаем аналитику и комментарии…</p>}
+        {loading && <p className="social-status-banner">Загружаем статистику мема…</p>}
         {error && <p className="social-status-banner">{error}</p>}
 
         {!loading && history.length > 0 && (
@@ -286,61 +240,6 @@ export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailMod
             </table>
           </div>
         )}
-
-        <div>
-          <p className="eyebrow" style={{ marginBottom: 8 }}>Комментарии ({formatInt(commentsCount)})</p>
-          {!isDemo && (
-            <form className="social-comment-form" onSubmit={handleAddComment}>
-              <input
-                type="text"
-                className="social-comment-form__author"
-                placeholder="@ник"
-                maxLength={64}
-                value={commentAuthor}
-                onChange={(e) => setCommentAuthor(e.target.value)}
-              />
-              <input
-                type="text"
-                className="social-comment-form__text"
-                placeholder="Написать комментарий…"
-                maxLength={2000}
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                required
-              />
-              <button type="submit" className="btn btn--sm btn--primary" disabled={commentSubmitting}>
-                {commentSubmitting ? '…' : 'Отправить'}
-              </button>
-            </form>
-          )}
-
-          {comments.length === 0 ? (
-            <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)' }}>
-              Комментариев пока нет — они появятся после тика планировщика или вашего сообщения.
-            </p>
-          ) : (
-            <ul style={{ display: 'grid', gap: 8 }}>
-              {comments.map((c) => (
-                <li
-                  key={c.id}
-                  style={{
-                    padding: '10px 12px',
-                    border: '1.5px solid var(--color-plum)',
-                    background: 'var(--color-cream)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.75rem' }}>
-                    <strong>{c.author}</strong>
-                    <span className="col-num" style={{ color: 'var(--color-muted)' }}>
-                      {new Date(c.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-                  <p style={{ marginTop: 4, fontSize: '0.88rem' }}>{c.text}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
       </div>
     </div>
   )

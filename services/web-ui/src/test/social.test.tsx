@@ -44,9 +44,14 @@ const mockPageResponse = {
   totalElements: 2,
   totalPages: 1,
   number: 0,
-  size: 7,
-  last: true,
-  first: true,
+  size: 9,
+}
+
+function gqlResponse(data: unknown) {
+  return new Response(JSON.stringify({ data }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
 }
 
 afterEach(() => {
@@ -54,13 +59,14 @@ afterEach(() => {
 })
 
 describe('SocialPage', () => {
-  it('loads memes from backend and renders featured card, feed, and trending sidebar', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(mockPageResponse), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    )
+  it('loads memes from BFF, renders Statistics button and hides Share button', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      if (String(body.query).includes('GetInstruments')) {
+        return Promise.resolve(gqlResponse({ instruments: [] }))
+      }
+      return Promise.resolve(gqlResponse({ memes: mockPageResponse }))
+    })
 
     render(
       <MemoryRouter initialEntries={['/social']}>
@@ -72,19 +78,26 @@ describe('SocialPage', () => {
     expect(await screen.findByRole('heading', { name: 'Капибара пережила понедельник' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Кот в шоке узнал цену' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'В тренде' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Поделиться/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Обсудить|К обсуждению/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Статистика/ }).length).toBeGreaterThan(0)
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/memes?page=0&size=9&sort=viralityScore%2Cdesc'),
-      expect.any(Object),
+      '/graphql',
+      expect.objectContaining({ method: 'POST' }),
     )
   })
 
-  it('filters memes by search query and opens detail modal', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.toString()
-      if (url.includes('/detail')) {
+  it('filters memes by search query and opens statistics modal via BFF', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      const q = String(body.query ?? '')
+      if (q.includes('GetInstruments')) {
+        return Promise.resolve(gqlResponse({ instruments: [] }))
+      }
+      if (q.includes('GetMemeDetail')) {
         return Promise.resolve(
-          new Response(
-            JSON.stringify({
+          gqlResponse({
+            memeDetail: {
               meme: mockPageResponse.content[0],
               history: [
                 {
@@ -97,17 +110,11 @@ describe('SocialPage', () => {
                   recordedAt: '2026-12-14T09:00:00Z',
                 },
               ],
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          ),
+            },
+          }),
         )
       }
-      return Promise.resolve(
-        new Response(JSON.stringify(mockPageResponse), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
+      return Promise.resolve(gqlResponse({ memes: mockPageResponse }))
     })
 
     render(
@@ -124,23 +131,28 @@ describe('SocialPage', () => {
     expect(screen.getByRole('heading', { name: 'Кот в шоке узнал цену' })).toBeInTheDocument()
 
     await userEvent.clear(search)
-    await userEvent.click(screen.getByRole('button', { name: /К обсуждению/ }))
+    const statsButtons = screen.getAllByRole('button', { name: /Статистика/ })
+    await userEvent.click(statsButtons[0])
 
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument()
     })
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/memes/11111111-1111-1111-1111-111111111111/detail'),
+      '/graphql',
+      expect.objectContaining({
+        body: expect.stringContaining('GetMemeDetail'),
+      }),
     )
   })
 
   it('prompts unauthenticated user to login when trying to like or comment', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(mockPageResponse), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    )
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      if (String(body.query).includes('GetInstruments')) {
+        return Promise.resolve(gqlResponse({ instruments: [] }))
+      }
+      return Promise.resolve(gqlResponse({ memes: mockPageResponse }))
+    })
 
     render(
       <MemoryRouter initialEntries={['/social']}>
@@ -176,12 +188,10 @@ describe('SocialPage', () => {
     }
     vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
 
-    const page0 = { ...mockPageResponse, last: false, totalPages: 2, totalElements: 3 }
+    const page0 = { ...mockPageResponse, totalPages: 2, totalElements: 3 }
     const page1 = {
       ...mockPageResponse,
       number: 1,
-      first: false,
-      last: true,
       totalPages: 2,
       totalElements: 3,
       content: [
@@ -194,16 +204,15 @@ describe('SocialPage', () => {
       ],
     }
 
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.toString()
-      if (url.includes('page=1')) {
-        return Promise.resolve(
-          new Response(JSON.stringify(page1), { status: 200, headers: { 'Content-Type': 'application/json' } }),
-        )
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      if (String(body.query).includes('GetInstruments')) {
+        return Promise.resolve(gqlResponse({ instruments: [] }))
       }
-      return Promise.resolve(
-        new Response(JSON.stringify(page0), { status: 200, headers: { 'Content-Type': 'application/json' } }),
-      )
+      if (body.variables?.page === 1) {
+        return Promise.resolve(gqlResponse({ memes: page1 }))
+      }
+      return Promise.resolve(gqlResponse({ memes: page0 }))
     })
 
     render(
@@ -231,8 +240,10 @@ describe('SocialPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Собака на луне' })).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/memes?page=1&size=9'),
-      expect.any(Object),
+      '/graphql',
+      expect.objectContaining({
+        body: expect.stringContaining('"page":1'),
+      }),
     )
 
     vi.unstubAllGlobals()

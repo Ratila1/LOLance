@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -5,6 +6,10 @@ import App from '@/App'
 import {
   availableUnits, cancelOrder, initialState, placeOrder, portfolioValue, reservedCash, validateOrder,
 } from '@/store/exchangeLogic'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('exchange logic', () => {
   it('matches design numbers', () => {
@@ -68,8 +73,72 @@ describe('exchange pages', () => {
     await userEvent.click(screen.getByRole('button', { name: /Отменить заявку: CAPY/ }))
     expect(screen.getAllByRole('button', { name: /Отменить/ })).toHaveLength(2)
   })
-  it('unknown meme redirects to market', () => {
+  it('unknown meme redirects to market', async () => {
     renderAt('/exchange/meme/nope')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Рынок мемов')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Рынок мемов' })).toBeInTheDocument()
+  })
+
+  it('loads live instruments from BFF when available', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      const q = String(body.query ?? '')
+      if (q.includes('GetInstruments')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: {
+                instruments: [
+                  {
+                    ticker: 'PEPE',
+                    memeId: 'meme-pepe-1',
+                    status: 'TRADING',
+                    lastPriceMinor: 15000,
+                    totalShares: 1000,
+                    listedAt: '2026-12-16T10:00:00Z',
+                  },
+                ],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        )
+      }
+      if (q.includes('GetMemesBatch')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: {
+                memesBatch: [
+                  {
+                    id: 'meme-pepe-1',
+                    ticker: 'PEPE',
+                    title: 'Лягушонок Пепе',
+                    description: 'Классика рынка.',
+                    imageUrl: '/images/meme-capybara.webp',
+                    contentType: 'image/webp',
+                    fileSizeBytes: null,
+                    source: 'STARTER',
+                    sourceChannel: 'pepe',
+                    viralityScore: 70,
+                    trendPhase: 'RISING',
+                    status: 'ACTIVE',
+                    tags: [],
+                    createdAt: '2026-12-16T10:00:00Z',
+                    updatedAt: '2026-12-16T10:00:00Z',
+                  },
+                ],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        )
+      }
+      return Promise.resolve(new Response(JSON.stringify({ data: {} }), { status: 200 }))
+    })
+
+    renderAt('/exchange')
+    expect(await screen.findByText('Лягушонок Пепе')).toBeInTheDocument()
+    expect(screen.getByText('150,00 М')).toBeInTheDocument()
+    expect(screen.getByText('Биржа')).toBeInTheDocument()
   })
 })

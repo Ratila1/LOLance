@@ -5,7 +5,7 @@ import { Ticker } from '@/components/layout/Ticker'
 import { MemeDetailModal } from '@/components/social/MemeDetailModal'
 import { PublishMemeModal } from '@/components/social/PublishMemeModal'
 import { ButtonLink } from '@/components/ui/Button'
-import { ArrowRight, ArrowUpRight, SearchIcon } from '@/components/ui/icons'
+import { ArrowRight, SearchIcon } from '@/components/ui/icons'
 import { Reveal } from '@/components/ui/Reveal'
 import { MEMES } from '@/data/memes'
 import { useAuth } from '@/store/AuthContext'
@@ -188,18 +188,6 @@ export default function SocialPage() {
     })
   }
 
-  const handleShare = async (meme: MemeApiItem) => {
-    const shareUrl = `${window.location.origin}/social?meme=${encodeURIComponent(meme.id)}`
-    try {
-      await navigator.clipboard.writeText(shareUrl)
-      setAuthRequiredPrompt(false)
-      setStatusMessage(`Ссылка на «${meme.title}» скопирована.`)
-    } catch {
-      setAuthRequiredPrompt(false)
-      setStatusMessage(`Поделитесь мемом: ${meme.title}`)
-    }
-  }
-
   const handleLike = async (meme: MemeApiItem) => {
     if (!isAuthenticated) {
       setAuthRequiredPrompt(true)
@@ -291,21 +279,13 @@ export default function SocialPage() {
               ♡ {formatInt(estimateReactions(meme))}
             </button>
             <span>◇ {formatInt(estimateComments(meme))}</span>
-            <button
-              type="button"
-              className="meme-share-btn"
-              onClick={() => handleShare(meme)}
-            >
-              <ArrowUpRight width={11} height={11} style={{ display: 'inline', marginRight: 3 }} />
-              Поделиться
-            </button>
           </div>
           <button
             type="button"
             className="btn btn--sm"
             onClick={() => setSelectedMeme(meme)}
           >
-            Обсудить
+            Статистика
             <ArrowRight className="btn__icon" />
           </button>
         </div>
@@ -447,20 +427,13 @@ export default function SocialPage() {
                         ♡ {formatInt(estimateReactions(featuredMeme))}
                       </button>
                       <span>◇ {formatInt(estimateComments(featuredMeme))}</span>
-                      <button
-                        type="button"
-                        className="meme-share-btn"
-                        onClick={() => handleShare(featuredMeme)}
-                      >
-                        ↗ Поделиться
-                      </button>
                     </div>
                     <button
                       type="button"
                       className="btn btn--primary"
                       onClick={() => setSelectedMeme(featuredMeme)}
                     >
-                      К обсуждению
+                      Статистика
                       <ArrowRight className="btn__icon" />
                     </button>
                   </div>

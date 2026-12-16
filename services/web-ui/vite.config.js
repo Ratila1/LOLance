@@ -15,6 +15,10 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      '/graphql': {
+        target: process.env.BFF_URL || 'http://localhost:8080',
+        changeOrigin: true,
+      },
       '/api/v1/memes': {
         target: process.env.MEME_SERVICE_URL || 'http://localhost:8080',
         changeOrigin: true,

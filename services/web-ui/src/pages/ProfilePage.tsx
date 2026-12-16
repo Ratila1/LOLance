@@ -7,14 +7,13 @@ import { ButtonLink } from '@/components/ui/Button'
 import { Reveal } from '@/components/ui/Reveal'
 import { useAuth } from '@/store/AuthContext'
 import { useExchange } from '@/store/ExchangeContext'
-import { heldMemes, portfolioValue } from '@/store/exchangeLogic'
 import { formatInt, formatPrice } from '@/utils/format'
 
 const FOLLOWING_STORAGE_KEY = 'lolance_social_following'
 
 export default function ProfilePage() {
   const { user, token, isAuthenticated, logout } = useAuth()
-  const { state } = useExchange()
+  const { instruments, holdings, cash, orders, trades, isLive } = useExchange()
 
   const [apiKey, setApiKey] = useState<string | null>(null)
   const [prefix, setPrefix] = useState<string | null>(null)
@@ -31,8 +30,11 @@ export default function ProfilePage() {
     }
   })
 
-  const held = heldMemes(state)
-  const totalPortfolio = portfolioValue(state)
+  const held = instruments.filter((m) => (holdings[m.ticker.toUpperCase()]?.qty ?? 0) > 0)
+  const totalPortfolio = held.reduce(
+    (sum, m) => sum + (holdings[m.ticker.toUpperCase()]?.qty ?? 0) * m.price,
+    0,
+  )
 
   async function onRotate() {
     if (!token) return
@@ -140,7 +142,7 @@ export default function ProfilePage() {
                       <p className="eyebrow">02 / Биржа</p>
                       <h2 className="section-title" style={{ marginTop: 6 }}>Портфель</h2>
                     </div>
-                    <span className="tag tag--paper">Демо-счёт</span>
+                    <span className="tag tag--paper">{isLive ? 'Биржевой счёт' : 'Демо-счёт'}</span>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
@@ -150,7 +152,7 @@ export default function ProfilePage() {
                     </div>
                     <div className="stat-tile">
                       <p className="stat-tile__label">Свободно</p>
-                      <p className="stat-tile__value">{formatPrice(state.cash)}</p>
+                      <p className="stat-tile__value">{formatPrice(cash)}</p>
                     </div>
                     <div className="stat-tile">
                       <p className="stat-tile__label">Мемов</p>
@@ -158,7 +160,7 @@ export default function ProfilePage() {
                     </div>
                     <div className="stat-tile">
                       <p className="stat-tile__label">Заявок / Сделок</p>
-                      <p className="stat-tile__value">{formatInt(state.orders.length)} / {formatInt(state.trades.length)}</p>
+                      <p className="stat-tile__value">{formatInt(orders.length)} / {formatInt(trades.length)}</p>
                     </div>
                   </div>
 
