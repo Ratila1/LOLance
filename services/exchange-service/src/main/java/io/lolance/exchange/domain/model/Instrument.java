@@ -11,6 +11,17 @@ public record Instrument(
         InstrumentStatus status,
         long lastPriceMinor,
         long totalShares,
-        Instant listedAt
+        Instant listedAt,
+        long initialPriceMinor
 ) {
+    public Instrument(
+            String ticker,
+            UUID memeId,
+            InstrumentStatus status,
+            long lastPriceMinor,
+            long totalShares,
+            Instant listedAt
+    ) {
+        this(ticker, memeId, status, lastPriceMinor, totalShares, listedAt, lastPriceMinor);
+    }
 }

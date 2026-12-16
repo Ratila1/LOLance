@@ -772,7 +772,8 @@ PlayerRepository playerRepository,
     private ExchangeDtos.InstrumentResponse toInstrumentResponse(Instrument instrument) {
         return new ExchangeDtos.InstrumentResponse(
                 instrument.ticker(), instrument.memeId(), instrument.status().name(),
-                instrument.lastPriceMinor(), instrument.totalShares(), instrument.listedAt()
+                instrument.lastPriceMinor(), instrument.totalShares(), instrument.listedAt(),
+                instrument.initialPriceMinor()
         );
     }
 

@@ -26,6 +26,7 @@ public class InstrumentRepository {
                 .set(INSTRUMENTS.MEME_ID, instrument.memeId())
                 .set(INSTRUMENTS.STATUS, instrument.status().name())
                 .set(INSTRUMENTS.LAST_PRICE_MINOR, instrument.lastPriceMinor())
+                .set(INSTRUMENTS.INITIAL_PRICE_MINOR, instrument.initialPriceMinor())
                 .set(INSTRUMENTS.TOTAL_SHARES, instrument.totalShares())
                 .set(INSTRUMENTS.LISTED_AT, instrument.listedAt().atOffset(ZoneOffset.UTC))
                 .execute();
@@ -42,6 +43,7 @@ public class InstrumentRepository {
                 .set(INSTRUMENTS.MEME_ID, instrument.memeId())
                 .set(INSTRUMENTS.STATUS, instrument.status().name())
                 .set(INSTRUMENTS.LAST_PRICE_MINOR, instrument.lastPriceMinor())
+                .set(INSTRUMENTS.INITIAL_PRICE_MINOR, instrument.initialPriceMinor())
                 .set(INSTRUMENTS.TOTAL_SHARES, instrument.totalShares())
                 .set(INSTRUMENTS.LISTED_AT, instrument.listedAt().atOffset(ZoneOffset.UTC))
                 .onConflict(INSTRUMENTS.TICKER)
@@ -103,7 +105,8 @@ public class InstrumentRepository {
                 InstrumentStatus.valueOf(r.get(INSTRUMENTS.STATUS)),
                 r.get(INSTRUMENTS.LAST_PRICE_MINOR),
                 r.get(INSTRUMENTS.TOTAL_SHARES),
-                r.get(INSTRUMENTS.LISTED_AT).toInstant()
+                r.get(INSTRUMENTS.LISTED_AT).toInstant(),
+                r.get(INSTRUMENTS.INITIAL_PRICE_MINOR)
         );
     }
 }
