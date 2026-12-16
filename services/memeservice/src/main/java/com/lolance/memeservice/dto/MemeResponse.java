@@ -25,7 +25,6 @@ public record MemeResponse(
     long viewsCount,
     long likesCount,
     long repostsCount,
-    long commentsCount,
     double forecastScore,
     ForecastDirection forecastDirection,
     Set<String> tags,

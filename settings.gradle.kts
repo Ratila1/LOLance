@@ -13,6 +13,8 @@ project(":hype-news").projectDir = file("services/hype-news")
 
 include("crowd-simulator")
 project(":crowd-simulator").projectDir = file("services/crowd-simulator")
+include("memeservice")
+project(":memeservice").projectDir = file("services/memeservice")
 include("services:graphql-bff")
 include("services:notification-service")
 project(":services:notification-service").projectDir = file("services/notification-service")

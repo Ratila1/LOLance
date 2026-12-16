@@ -12,7 +12,6 @@ public record MemeAnalyticsResponse(
     long viewsCount,
     long likesCount,
     long repostsCount,
-    long commentsCount,
     double viralityScore,
     TrendPhase trendPhase,
     double forecastScore,

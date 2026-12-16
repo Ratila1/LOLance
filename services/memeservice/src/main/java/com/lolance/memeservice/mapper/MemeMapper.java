@@ -1,11 +1,9 @@
 package com.lolance.memeservice.mapper;
 
 import com.lolance.memeservice.model.Meme;
-import com.lolance.memeservice.model.MemeComment;
 import com.lolance.memeservice.model.MemeViralitySnapshot;
 import com.lolance.memeservice.model.Tag;
 import com.lolance.memeservice.dto.MemeAnalyticsResponse;
-import com.lolance.memeservice.dto.MemeCommentResponse;
 import com.lolance.memeservice.dto.MemeDetailResponse;
 import com.lolance.memeservice.dto.MemeResponse;
 import com.lolance.memeservice.dto.ViralitySnapshotResponse;
@@ -38,8 +36,6 @@ public abstract class MemeMapper {
 
     public abstract List<ViralitySnapshotResponse> toSnapshotResponses(List<MemeViralitySnapshot> snapshots);
 
-    public abstract MemeCommentResponse toCommentResponse(MemeComment comment);
-
     public MemeDetailResponse toDetailResponse(Meme meme, List<MemeViralitySnapshot> snapshots) {
         return new MemeDetailResponse(toResponse(meme), toSnapshotResponses(snapshots));
     }
@@ -51,7 +47,6 @@ public abstract class MemeMapper {
             meme.getViewsCount(),
             meme.getLikesCount(),
             meme.getRepostsCount(),
-            meme.getCommentsCount(),
             meme.getViralityScore(),
             meme.getTrendPhase(),
             meme.getForecastScore(),

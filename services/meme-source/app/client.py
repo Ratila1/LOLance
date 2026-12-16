@@ -13,10 +13,12 @@ class MemeserviceClient:
         http_client: httpx.AsyncClient,
         base_url: str,
         max_image_bytes: int = 10 * 1024 * 1024,
+        internal_token: str = "",
     ) -> None:
         self._http = http_client
         self._base_url = base_url.rstrip("/")
         self._max_image_bytes = max_image_bytes
+        self._internal_token = internal_token.strip()
 
     async def download_image(self, url: str) -> bytes:
         resp = await self._http.get(url, follow_redirects=True)
@@ -42,9 +44,11 @@ class MemeserviceClient:
             "imageBase64": image.base64_data,
             "tags": candidate.tags,
         }
+        headers = {"X-Internal-Token": self._internal_token} if self._internal_token else {}
         resp = await self._http.post(
             f"{self._base_url}/api/v1/memes/ingest",
             json=payload,
+            headers=headers,
         )
         if resp.status_code == 409:
             return "duplicate"

@@ -84,7 +84,7 @@ class StarterMemeImportServiceTest {
         when(memeMapper.toResponse(any(Meme.class))).thenReturn(new MemeResponse(
             id, "PIN-001", "Crumbs rage", "Desc", "http://localhost:8080/img",
             "image/webp", 3L, MemeSource.PINTEREST, null, 10.0, TrendPhase.STABLE, MemeStatus.ACTIVE,
-            0, 0, 0, 0, 10.0, ForecastDirection.STABLE, Set.of("life", "classic"), Instant.now(), Instant.now()
+            0, 0, 0, 10.0, ForecastDirection.STABLE, Set.of("life", "classic"), Instant.now(), Instant.now()
         ));
 
         boolean imported = importService.importIfAbsent(row);

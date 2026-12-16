@@ -173,7 +173,6 @@ class SpecMemeControllerTest {
             0L,
             0L,
             0L,
-            0L,
             10.0,
             ForecastDirection.STABLE,
             Set.of("classic"),

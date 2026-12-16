@@ -56,6 +56,7 @@ class MemeSyncService:
                     http_client=http,
                     base_url=self._settings.memeservice_url,
                     max_image_bytes=self._settings.max_image_bytes,
+                    internal_token=self._settings.internal_token,
                 )
                 run_stats: dict[str, SyncStats] = {}
 

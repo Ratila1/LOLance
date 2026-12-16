@@ -62,7 +62,6 @@ class MemeIngestionControllerTest {
             100L,
             15L,
             3L,
-            2L,
             15.5,
             ForecastDirection.UP,
             Set.of("it"),

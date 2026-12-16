@@ -8,13 +8,20 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface MemeRepository extends JpaRepository<Meme, UUID>, JpaSpecificationExecutor<Meme> {
+
+    record MemeReactionRef(UUID id, String ticker, MemeStatus status) {
+    }
 
     @EntityGraph(attributePaths = "tags")
     Page<Meme> findByStatus(MemeStatus status, Pageable pageable);
@@ -40,4 +47,33 @@ public interface MemeRepository extends JpaRepository<Meme, UUID>, JpaSpecificat
     boolean existsByPhash(String phash);
 
     List<Meme> findAllByStatus(MemeStatus status);
+
+    @Query("SELECT new com.lolance.memeservice.repository.MemeRepository$MemeReactionRef(m.id, m.ticker, m.status) FROM Meme m WHERE m.id = :id")
+    Optional<MemeReactionRef> findReactionRefById(@Param("id") UUID id);
+
+    @Query("SELECT new com.lolance.memeservice.repository.MemeRepository$MemeReactionRef(m.id, m.ticker, m.status) FROM Meme m WHERE m.ticker = :ticker")
+    Optional<MemeReactionRef> findReactionRefByTicker(@Param("ticker") String ticker);
+
+    @Modifying
+    @Query("""
+        UPDATE Meme m
+        SET m.viewsCount = m.viewsCount + :views,
+            m.likesCount = m.likesCount + :likes,
+            m.repostsCount = m.repostsCount + :reposts,
+            m.viralityScore = ROUND((m.viralityScore + :boost) * 100.0) / 100.0,
+            m.trendPhase = CASE WHEN (m.viralityScore + :boost) > 75.0 THEN com.lolance.memeservice.model.enums.TrendPhase.PEAK ELSE com.lolance.memeservice.model.enums.TrendPhase.RISING END,
+            m.forecastScore = LEAST(100.0, ROUND(((m.viralityScore + :boost) + :forecastBoost) * 100.0) / 100.0),
+            m.forecastDirection = com.lolance.memeservice.model.enums.ForecastDirection.UP,
+            m.updatedAt = :now
+        WHERE m.id = :id AND m.status = com.lolance.memeservice.model.enums.MemeStatus.ACTIVE
+        """)
+    int applyReactionDelta(
+        @Param("id") UUID id,
+        @Param("views") long views,
+        @Param("likes") long likes,
+        @Param("reposts") long reposts,
+        @Param("boost") double boost,
+        @Param("forecastBoost") double forecastBoost,
+        @Param("now") Instant now
+    );
 }
