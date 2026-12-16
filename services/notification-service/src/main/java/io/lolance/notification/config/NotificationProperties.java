@@ -14,7 +14,10 @@ public record NotificationProperties(
         RateLimit rateLimit,
         Digest digest,
         Retry retry,
-        Bus bus
+        Bus bus,
+        String exchangeUrl,
+        String marketDataUrl,
+        String internalToken
 ) {
     public record Kafka(
             Topics topics
@@ -26,6 +29,7 @@ public record NotificationProperties(
     }
 
     public record Telegram(
+            String baseUrl,
             String botToken,
             String botUsername,
             Polling polling

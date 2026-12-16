@@ -3,8 +3,10 @@ package io.lolance.notification.matching;
 import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.contracts.events.NewsPublished;
 import io.lolance.notification.domain.*;
-import org.springframework.util.HtmlUtils;
+import org.springframework.web.util.HtmlUtils;
 
+import java.util.Locale;
+import java.util.Optional;
 import java.util.OptionalLong;
 
 public final class SubscriptionMatcher {
@@ -51,7 +53,7 @@ public final class SubscriptionMatcher {
         if (event.kind() == TradeExecuted.TradeKind.DELISTING_SETTLEMENT) return Optional.empty();
 
         boolean crossed = prevPrice.isEmpty() ? false :
-                prevPrice.getAsLong() <= sub.thresholdMinor() && event.priceMinor() > sub.thresholdMinor();
+                prevPrice.getAsLong() < sub.thresholdMinor() && event.priceMinor() >= sub.thresholdMinor();
 
         if (!crossed) return Optional.empty();
 
@@ -63,7 +65,7 @@ public final class SubscriptionMatcher {
         if (event.kind() == TradeExecuted.TradeKind.DELISTING_SETTLEMENT) return Optional.empty();
 
         boolean crossed = prevPrice.isEmpty() ? false :
-                prevPrice.getAsLong() >= sub.thresholdMinor() && event.priceMinor() < sub.thresholdMinor();
+                prevPrice.getAsLong() > sub.thresholdMinor() && event.priceMinor() <= sub.thresholdMinor();
 
         if (!crossed) return Optional.empty();
 
@@ -75,34 +77,35 @@ public final class SubscriptionMatcher {
         if (event.kind() == TradeExecuted.TradeKind.DELISTING_SETTLEMENT) return Optional.empty();
         if (prevPrice.isEmpty()) return Optional.empty();
 
-        long changePercent = Math.abs((event.priceMinor() - prevPrice.getAsLong()) * 100L / prevPrice.getAsLong());
-        if (changePercent < sub.thresholdMinor()) return Optional.empty();
+        long changeBasisPoints = Math.abs((event.priceMinor() - prevPrice.getAsLong()) * 10000L / prevPrice.getAsLong());
+        if (changeBasisPoints < sub.thresholdMinor()) return Optional.empty();
 
         String direction = event.priceMinor() > prevPrice.getAsLong() ? "up" : "down";
         return Optional.of(new MatchResult(
-                "📊 <b>%s</b> (%s) moved %s %.2f%% (%.2f → %.2f HYP)".formatted(
+                String.format(Locale.ROOT,
+                        "📊 <b>%s</b> (%s) moved %s %.2f%% (%.2f → %.2f HYP)",
                         sub.ticker(), sub.ticker(), direction,
-                        changePercent / 100.0,
+                        changeBasisPoints / 100.0,
                         prevPrice.getAsLong() / 100.0,
-                        event.priceMinor() / 100.0
-                )
+                        event.priceMinor() / 100.0)
         ));
     }
 
     private static Optional<MatchResult> evaluateMyTrades(Subscription sub, TradeEvent event) {
         // Trigger for both buyer and seller, including DELISTING_SETTLEMENT
         return Optional.of(new MatchResult(
-                "💰 Your %s filled: %d × %s @ %.2f HYP".formatted(
+                String.format(Locale.ROOT,
+                        "💰 Your %s filled: %d × %s @ %.2f HYP",
                         event.kind() == TradeExecuted.TradeKind.DELISTING_SETTLEMENT ? "delisting settlement" : "trade",
                         event.quantity(),
                         sub.ticker(),
-                        event.priceMinor() / 100.0
-                )
+                        event.priceMinor() / 100.0)
         ));
     }
 
     private static String formatPriceAlert(String ticker, long currentMinor, long thresholdMinor, String direction) {
-        return "$%s %s %.2f HYP: now %.2f HYP".formatted(
+        return String.format(Locale.ROOT,
+                "$%s %s %.2f HYP: now %.2f HYP",
                 HtmlUtils.htmlEscape(ticker),
                 direction,
                 thresholdMinor / 100.0,

@@ -40,10 +40,10 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                 .where(SUBSCRIPTIONS.ACTIVE.eq(true))
                 .and(SUBSCRIPTIONS.TICKER.eq(event.ticker()))
                 .and(SUBSCRIPTIONS.TYPE.in(
-                        SubscriptionType.PRICE_ABOVE,
-                        SubscriptionType.PRICE_BELOW,
-                        SubscriptionType.PRICE_CHANGE,
-                        SubscriptionType.MY_TRADES
+                        SubscriptionType.PRICE_ABOVE.name(),
+                        SubscriptionType.PRICE_BELOW.name(),
+                        SubscriptionType.PRICE_CHANGE.name(),
+                        SubscriptionType.MY_TRADES.name()
                 ))
                 .fetch();
 

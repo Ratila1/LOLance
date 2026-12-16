@@ -3,54 +3,48 @@ package io.lolance.notification.api;
 import io.lolance.notification.support.AbstractIT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
-@AutoConfigureWebTestClient
+@AutoConfigureMockMvc
 class AdminApiIT extends AbstractIT {
 
     @Autowired
-    WebTestClient webTestClient;
+    MockMvc mockMvc;
 
     @Autowired
     org.jooq.DSLContext dsl;
 
     @Test
-    void adminDlqListRequiresAdminRole() {
-        webTestClient.get()
-                .uri("/admin/dlq")
-                .exchange()
-                .expectStatus().isUnauthorized();
+    void adminDlqListRequiresAdminRole() throws Exception {
+        mockMvc.perform(get("/admin/dlq"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void adminDlqReplayRequiresAdminRole() {
-        webTestClient.post()
-                .uri("/admin/dlq/some-id/replay")
-                .exchange()
-                .expectStatus().isUnauthorized();
+    void adminDlqReplayRequiresAdminRole() throws Exception {
+        mockMvc.perform(post("/admin/dlq/some-id/replay"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void adminDigestRunRequiresAdminRole() {
-        webTestClient.post()
-                .uri("/admin/digest/run")
-                .exchange()
-                .expectStatus().isUnauthorized();
+    void adminDigestRunRequiresAdminRole() throws Exception {
+        mockMvc.perform(post("/admin/digest/run"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void adminReconcileRequiresInternalRole() {
-        webTestClient.get()
-                .uri("/admin/reconcile/digest/" + UUID.randomUUID())
-                .exchange()
-                .expectStatus().isUnauthorized();
+    void adminReconcileRequiresInternalRole() throws Exception {
+        mockMvc.perform(get("/admin/reconcile/digest/" + UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
     }
 
     // These tests would need proper admin/internal authentication

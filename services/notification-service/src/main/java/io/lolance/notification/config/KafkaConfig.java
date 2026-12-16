@@ -1,8 +1,10 @@
 package io.lolance.notification.config;
 
+import io.lolance.contracts.Topics;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
@@ -16,8 +18,13 @@ import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.util.backoff.FixedBackOff;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+
 @Configuration
 public class KafkaConfig {
+
+    private static final Set<String> KNOWN_EVENT_TYPES = Set.of("TradeExecuted", "NewsPublished");
 
     @Bean
     public ConsumerFactory<String, Object> consumerFactory(KafkaProperties props) {
@@ -27,6 +34,8 @@ public class KafkaConfig {
         configs.put(ErrorHandlingDeserializer.VALUE_DESERIALIZER_CLASS, JsonDeserializer.class);
         configs.put(JsonDeserializer.TRUSTED_PACKAGES, "io.lolance.contracts.events");
         configs.put(JsonDeserializer.USE_TYPE_INFO_HEADERS, false);
+        configs.put(JsonDeserializer.VALUE_TYPE_METHOD,
+                "io.lolance.notification.config.KafkaEventTypeResolver.resolve");
         configs.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         configs.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         configs.put(ConsumerConfig.GROUP_ID_CONFIG, "notification-service");
@@ -36,19 +45,31 @@ public class KafkaConfig {
 
     @Bean
     public ConcurrentKafkaListenerContainerFactory<String, Object> kafkaListenerContainerFactory(
-            ConsumerFactory<String, Object> consumerFactory) {
+            ConsumerFactory<String, Object> consumerFactory,
+            CommonErrorHandler errorHandler,
+            KafkaProperties props) {
         var factory = new ConcurrentKafkaListenerContainerFactory<String, Object>();
         factory.setConsumerFactory(consumerFactory);
         factory.getContainerProperties().setAckMode(org.springframework.kafka.listener.ContainerProperties.AckMode.RECORD);
-        factory.setObservationEnabled(true);
-        factory.setConcurrency(10);
+        Integer concurrency = props.getListener().getConcurrency();
+        factory.setConcurrency(concurrency != null ? concurrency : 10);
         factory.getContainerProperties().setPollTimeout(3000);
+        factory.setCommonErrorHandler(errorHandler);
+        // Records carrying an event-type header we do not handle are skipped (not sent to the DLT).
+        factory.setRecordFilterStrategy(record -> {
+            var eventType = record.headers().lastHeader("event-type");
+            if (eventType == null) {
+                return false;
+            }
+            return !KNOWN_EVENT_TYPES.contains(new String(eventType.value(), StandardCharsets.UTF_8));
+        });
         return factory;
     }
 
     @Bean
     public CommonErrorHandler errorHandler(KafkaTemplate<String, Object> kafkaTemplate) {
-        var recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate);
+        var recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate,
+                (record, ex) -> new TopicPartition(Topics.dlt(record.topic()), record.partition()));
         var backOff = new FixedBackOff(1000L, 3); // 1s, 2s, 4s
         return new DefaultErrorHandler(recoverer, backOff);
     }

@@ -3,75 +3,65 @@ package io.lolance.notification.api;
 import io.lolance.notification.support.AbstractIT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.test.web.servlet.MockMvc;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
-@AutoConfigureWebTestClient
+@AutoConfigureMockMvc
+@AutoConfigureObservability
 class SecurityIT extends AbstractIT {
 
     @Autowired
-    WebTestClient webTestClient;
+    MockMvc mockMvc;
 
     @Test
-    void actuatorHealthIsPublic() {
-        webTestClient.get()
-                .uri("/actuator/health")
-                .exchange()
-                .expectStatus().isOk();
+    void actuatorHealthIsPublic() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk());
     }
 
     @Test
-    void actuatorPrometheusIsPublic() {
-        webTestClient.get()
-                .uri("/actuator/prometheus")
-                .exchange()
-                .expectStatus().isOk();
+    void actuatorPrometheusIsPublic() throws Exception {
+        mockMvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk());
     }
 
     @Test
-    void swaggerUiIsPublic() {
-        webTestClient.get()
-                .uri("/swagger-ui.html")
-                .exchange()
-                .expectStatus().isOk();
+    void swaggerUiIsPublic() throws Exception {
+        mockMvc.perform(get("/swagger-ui.html"))
+                .andExpect(status().is3xxRedirection());
     }
 
     @Test
-    void apiEndpointsRequireAuthentication() {
-        webTestClient.get()
-                .uri("/api/subscriptions")
-                .exchange()
-                .expectStatus().isUnauthorized();
+    void apiEndpointsRequireAuthentication() throws Exception {
+        mockMvc.perform(get("/api/subscriptions"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void adminEndpointsRequireAdminRole() {
-        webTestClient.get()
-                .uri("/admin/dlq")
-                .exchange()
-                .expectStatus().isUnauthorized();
+    void adminEndpointsRequireAdminRole() throws Exception {
+        mockMvc.perform(get("/admin/dlq"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void internalEndpointsRequireInternalRole() {
-        webTestClient.get()
-                .uri("/internal/reconcile/portfolios")
-                .exchange()
-                .expectStatus().isUnauthorized();
+    void internalEndpointsRequireInternalRole() throws Exception {
+        mockMvc.perform(get("/internal/reconcile/portfolios"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void invalidApiKeyReturns401() {
-        webTestClient.get()
-                .uri("/api/subscriptions")
-                .header("X-API-Key", "invalid-key")
-                .exchange()
-                .expectStatus().isUnauthorized();
+    void invalidApiKeyReturns401() throws Exception {
+        mockMvc.perform(get("/api/subscriptions").header("X-API-Key", "invalid-key"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -81,18 +71,15 @@ class SecurityIT extends AbstractIT {
     }
 
     @Test
-    void problemJsonFormatFor401() {
-        webTestClient.get()
-                .uri("/api/subscriptions")
-                .exchange()
-                .expectStatus().isUnauthorized()
-                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
-                .expectBody()
-                .jsonPath("$.type").isEqualTo("about:blank")
-                .jsonPath("$.title").isEqualTo("Unauthorized")
-                .jsonPath("$.status").isEqualTo(401)
-                .jsonPath("$.code").isEqualTo("UNAUTHORIZED")
-                .jsonPath("$.traceId").exists();
+    void problemJsonFormatFor401() throws Exception {
+        mockMvc.perform(get("/api/subscriptions"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value("about:blank"))
+                .andExpect(jsonPath("$.title").value("Unauthorized"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.traceId").exists());
     }
 
     @Test

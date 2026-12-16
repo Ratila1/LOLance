@@ -1,5 +1,6 @@
 package io.lolance.notification.dispatch;
 
+import io.lolance.notification.dispatch.NotificationSender.SendOutcome;
 import io.lolance.notification.domain.SendNotification;
 import org.junit.jupiter.api.Test;
 

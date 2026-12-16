@@ -77,6 +77,7 @@ class DigestDelayIT extends AbstractIT {
         var retry = new NotificationProperties.Retry(java.util.List.of(5000, 15000, 45000, 120000, 300000));
         var bus = new NotificationProperties.Bus("notify.exchange", "notify.send", "notify.retry.exchange", "notify.dlq", "notify.digest.delay");
         var digest = new NotificationProperties.Digest(zone, "0 55 18 * * *", LocalTime.of(19, 0));
-        return new NotificationProperties("log", null, null, null, digest, retry, bus);
+        return new NotificationProperties("log", null, null, null, digest, retry, bus,
+                "http://localhost:8081", "http://localhost:8083", "test-internal-token");
     }
 }

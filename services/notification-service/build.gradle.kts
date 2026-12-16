@@ -21,6 +21,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-jooq")
     implementation("org.springframework.kafka:spring-kafka")
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-amqp")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")
 
@@ -33,6 +34,9 @@ dependencies {
     // Resilience
     implementation("io.github.resilience4j:resilience4j-circuitbreaker:2.2.0")
     implementation("io.github.resilience4j:resilience4j-micrometer:2.2.0")
+    // @CircuitBreaker aspect and annotation
+    implementation("io.github.resilience4j:resilience4j-spring-boot3:2.2.0")
+    implementation("org.springframework.boot:spring-boot-starter-aspectj")
 
     // Caching
     implementation("com.github.ben-manes.caffeine:caffeine:3.1.8")
@@ -40,7 +44,8 @@ dependencies {
     // Observability
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("io.micrometer:micrometer-tracing-bridge-otel")
-    implementation("io.opentelemetry:opentelemetry-exporter-otlp:1.44.0")
+    implementation("org.springframework.boot:spring-boot-opentelemetry")
+    implementation("io.opentelemetry:opentelemetry-exporter-otlp")
 
     // Project dependencies
     implementation(project(":contracts"))
@@ -48,6 +53,7 @@ dependencies {
 
     // Test
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.kafka:spring-kafka-test")
     testImplementation("org.springframework.amqp:spring-rabbit-test")
     testImplementation("org.testcontainers:testcontainers:1.20.3")
@@ -55,7 +61,7 @@ dependencies {
     testImplementation("org.testcontainers:postgresql:1.20.3")
     testImplementation("org.testcontainers:kafka:1.20.3")
     testImplementation("org.testcontainers:rabbitmq:1.20.3")
-    testImplementation("com.github.tomakehurst:wiremock-jre8-standalone:3.5.4")
+    testImplementation("org.wiremock:wiremock-standalone:3.9.2")
     testImplementation("org.assertj:assertj-core:3.26.3")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.0")
     testImplementation("org.mockito:mockito-junit-jupiter:5.14.2")
@@ -79,6 +85,7 @@ tasks.withType<Test> {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
     systemProperty("spring.profiles.active", "test")
+    systemProperty("api.version", System.getenv("DOCKER_API_VERSION") ?: "1.40")
 }
 
 flyway {
@@ -98,7 +105,19 @@ jooq {
                         name = "org.jooq.meta.extensions.ddl.DDLDatabase"
                         properties.addAll(listOf(
                             org.jooq.meta.jaxb.Property().apply { key = "scripts"; value = "src/main/resources/db/migration/V1__init.sql" },
-                            org.jooq.meta.jaxb.Property().apply { key = "sort"; value = "true" }
+                            org.jooq.meta.jaxb.Property().apply { key = "sort"; value = "true" },
+                            // PostgreSQL folds unquoted identifiers to lowercase, so generate matching names.
+                            org.jooq.meta.jaxb.Property().apply { key = "defaultNameCase"; value = "lower" }
+                        ))
+                        // The domain layer uses java.time.Instant everywhere; map the
+                        // PostgreSQL timestamptz columns to Instant instead of OffsetDateTime
+                        // so repositories do not have to convert on every call.
+                        forcedTypes.addAll(listOf(
+                            org.jooq.meta.jaxb.ForcedType().apply {
+                                userType = "java.time.Instant"
+                                includeTypes = "(?i)TIMESTAMP.*"
+                                includeExpression = ".*"
+                            }
                         ))
                     }
                     generate.apply {

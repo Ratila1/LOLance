@@ -1,25 +1,25 @@
 package io.lolance.notification.support;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 
 public abstract class WireMockTelegramBase {
 
-    static WireMockServer wireMockServer;
+    static final WireMockServer wireMockServer = startWireMock();
 
-    @BeforeAll
-    static void startWireMock() {
-        wireMockServer = new WireMockServer(WireMockConfiguration.options().dynamicPort());
-        wireMockServer.start();
+    private static WireMockServer startWireMock() {
+        var server = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+        server.start();
+        WireMock.configureFor("localhost", server.port());
+        return server;
     }
 
     @AfterAll
     static void stopWireMock() {
-        if (wireMockServer != null) {
-            wireMockServer.stop();
-        }
+        WireMock.reset();
+        wireMockServer.stop();
     }
 
     protected static String telegramBaseUrl() {

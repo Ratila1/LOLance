@@ -4,8 +4,15 @@ import io.lolance.notification.config.NotificationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.time.Clock;
+
 @Configuration
 public class DigestConfig {
+
+    @Bean
+    public Clock clock() {
+        return Clock.systemUTC();
+    }
 
     @Bean
     public ExchangePortfolioClient exchangePortfolioClient(NotificationProperties props) {

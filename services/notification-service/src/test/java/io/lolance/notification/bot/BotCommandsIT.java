@@ -28,9 +28,10 @@ class BotCommandsIT extends AbstractIT {
     @Test
     void validStartCodeLinksChat() {
         UUID playerId = UUID.randomUUID();
+        long chatId = uniqueChatId();
         var codeResult = linkCodeService.issue(playerId);
 
-        var result = commandRouter.handleStart(new String[]{codeResult.code()}, 123456789L, "testuser");
+        var result = commandRouter.handleStart(new String[]{codeResult.code()}, chatId, "testuser");
         
         assertThat(result).isPresent();
         assertThat(result.get()).contains("успешно привязан");
@@ -40,13 +41,14 @@ class BotCommandsIT extends AbstractIT {
                 .where(io.lolance.notification.db.Tables.TELEGRAM_LINKS.PLAYER_ID.eq(playerId))
                 .fetchOne();
         assertThat(link).isNotNull();
-        assertThat(link.get(io.lolance.notification.db.Tables.TELEGRAM_LINKS.CHAT_ID)).isEqualTo(123456789L);
+        assertThat(link.get(io.lolance.notification.db.Tables.TELEGRAM_LINKS.CHAT_ID)).isEqualTo(chatId);
     }
 
     @Test
     void expiredCodeIsPolitelyRejected() {
         UUID playerId = UUID.randomUUID();
-        String code = "EXPIRED1";
+        long chatId = uniqueChatId();
+        String code = ("EXP" + UUID.randomUUID().toString().replace("-", "")).substring(0, 8).toUpperCase();
         
         // Insert expired code directly
         dsl.insertInto(io.lolance.notification.db.Tables.LINK_CODES)
@@ -58,7 +60,7 @@ class BotCommandsIT extends AbstractIT {
                 .values(code, playerId, Instant.now().minusSeconds(1))
                 .execute();
 
-        var result = commandRouter.handleStart(new String[]{code}, 123456789L, "testuser");
+        var result = commandRouter.handleStart(new String[]{code}, chatId, "testuser");
         
         assertThat(result).isPresent();
         assertThat(result.get()).contains("истёк");
@@ -69,7 +71,7 @@ class BotCommandsIT extends AbstractIT {
         UUID playerId = UUID.randomUUID();
         var codeResult = linkCodeService.issue(playerId);
 
-        commandRouter.handleStart(new String[]{codeResult.code()}, 123456789L, "testuser");
+        commandRouter.handleStart(new String[]{codeResult.code()}, uniqueChatId(), "testuser");
 
         var code = dsl.selectFrom(io.lolance.notification.db.Tables.LINK_CODES)
                 .where(io.lolance.notification.db.Tables.LINK_CODES.CODE.eq(codeResult.code()))
@@ -81,6 +83,7 @@ class BotCommandsIT extends AbstractIT {
     void chatBoundToAnotherPlayerAsksForStop() {
         UUID player1 = UUID.randomUUID();
         UUID player2 = UUID.randomUUID();
+        long chatId = uniqueChatId();
         
         // Link chat to player1
         dsl.insertInto(io.lolance.notification.db.Tables.TELEGRAM_LINKS)
@@ -90,12 +93,12 @@ class BotCommandsIT extends AbstractIT {
                         io.lolance.notification.db.Tables.TELEGRAM_LINKS.CREATED_AT,
                         io.lolance.notification.db.Tables.TELEGRAM_LINKS.UPDATED_AT
                 )
-                .values(player1, 123456789L, Instant.now(), Instant.now())
+                .values(player1, chatId, Instant.now(), Instant.now())
                 .execute();
 
         // player2 tries to use code
         var codeResult = linkCodeService.issue(player2);
-        var result = commandRouter.handleStart(new String[]{codeResult.code()}, 123456789L, "testuser");
+        var result = commandRouter.handleStart(new String[]{codeResult.code()}, chatId, "testuser");
 
         assertThat(result).isPresent();
         assertThat(result.get()).contains("уже привязан");
@@ -104,6 +107,7 @@ class BotCommandsIT extends AbstractIT {
     @Test
     void stopRemovesLink() {
         UUID playerId = UUID.randomUUID();
+        long chatId = uniqueChatId();
         dsl.insertInto(io.lolance.notification.db.Tables.TELEGRAM_LINKS)
                 .columns(
                         io.lolance.notification.db.Tables.TELEGRAM_LINKS.PLAYER_ID,
@@ -111,16 +115,16 @@ class BotCommandsIT extends AbstractIT {
                         io.lolance.notification.db.Tables.TELEGRAM_LINKS.CREATED_AT,
                         io.lolance.notification.db.Tables.TELEGRAM_LINKS.UPDATED_AT
                 )
-                .values(playerId, 123456789L, Instant.now(), Instant.now())
+                .values(playerId, chatId, Instant.now(), Instant.now())
                 .execute();
 
-        var result = commandRouter.handleStop(123456789L);
+        var result = commandRouter.handleStop(chatId);
         
         assertThat(result).isPresent();
         assertThat(result.get()).contains("отвязан");
 
         var link = dsl.selectFrom(io.lolance.notification.db.Tables.TELEGRAM_LINKS)
-                .where(io.lolance.notification.db.Tables.TELEGRAM_LINKS.CHAT_ID.eq(123456789L))
+                .where(io.lolance.notification.db.Tables.TELEGRAM_LINKS.CHAT_ID.eq(chatId))
                 .fetchOne();
         assertThat(link).isNull();
     }
@@ -128,6 +132,7 @@ class BotCommandsIT extends AbstractIT {
     @Test
     void statusReportsCountWithoutUuidsOrKeys() {
         UUID playerId = UUID.randomUUID();
+        long chatId = uniqueChatId();
         dsl.insertInto(io.lolance.notification.db.Tables.TELEGRAM_LINKS)
                 .columns(
                         io.lolance.notification.db.Tables.TELEGRAM_LINKS.PLAYER_ID,
@@ -135,7 +140,7 @@ class BotCommandsIT extends AbstractIT {
                         io.lolance.notification.db.Tables.TELEGRAM_LINKS.CREATED_AT,
                         io.lolance.notification.db.Tables.TELEGRAM_LINKS.UPDATED_AT
                 )
-                .values(playerId, 123456789L, Instant.now(), Instant.now())
+                .values(playerId, chatId, Instant.now(), Instant.now())
                 .execute();
 
         // Add some subscriptions
@@ -161,11 +166,15 @@ class BotCommandsIT extends AbstractIT {
                 .values(UUID.randomUUID(), playerId, "NEWS", null, true)
                 .execute();
 
-        var result = commandRouter.handleStatus(123456789L);
+        var result = commandRouter.handleStatus(chatId);
         
         assertThat(result).isPresent();
         assertThat(result.get()).contains("Активных подписок: 2");
         // Should not expose UUIDs or keys in detail
+    }
+
+    private static long uniqueChatId() {
+        return 1_000_000_000L + java.util.concurrent.ThreadLocalRandom.current().nextLong(1_000_000_000L);
     }
 
     @Test

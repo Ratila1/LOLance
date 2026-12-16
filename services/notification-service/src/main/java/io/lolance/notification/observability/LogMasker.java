@@ -1,11 +1,7 @@
 package io.lolance.notification.observability;
 
-import net.logstash.logback.mask.MaskingPatternLayout;
-import org.springframework.stereotype.Component;
-
 import java.util.regex.Pattern;
 
-@Component
 public class LogMasker {
 
     // Patterns for masking sensitive data in logs

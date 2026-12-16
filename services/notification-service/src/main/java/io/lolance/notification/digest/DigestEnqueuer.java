@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static io.lolance.notification.db.Tables.SENT_NOTIFICATIONS;
 import static io.lolance.notification.db.Tables.SUBSCRIPTIONS;
 import static io.lolance.notification.db.Tables.TELEGRAM_LINKS;
 
@@ -33,40 +34,43 @@ public class DigestEnqueuer {
 
     @Transactional
     public int enqueueScheduled(String digestDay) {
-        var subscriptions = dsl.selectFrom(SUBSCRIPTIONS)
+        var subscriptions = dsl.select(SUBSCRIPTIONS.ID, SUBSCRIPTIONS.PLAYER_ID, TELEGRAM_LINKS.CHAT_ID)
+                .from(SUBSCRIPTIONS)
                 .join(TELEGRAM_LINKS).on(SUBSCRIPTIONS.PLAYER_ID.eq(TELEGRAM_LINKS.PLAYER_ID))
-                .where(SUBSCRIPTIONS.ACTIVE.eq(true))
+                .where(SUBSCRIPTIONS.ACTIVE.isTrue())
                 .and(SUBSCRIPTIONS.TYPE.eq(NotificationKind.DAILY_DIGEST.name()))
                 .fetch();
 
         int count = 0;
         for (var sub : subscriptions) {
-            UUID subscriptionId = sub.get(SUBSCRIPTIONS.ID);
-            UUID playerId = sub.get(SUBSCRIPTIONS.PLAYER_ID);
-            long chatId = sub.get(TELEGRAM_LINKS.CHAT_ID);
+            UUID subscriptionId = sub.value1();
+            UUID playerId = sub.value2();
+            long chatId = sub.value3();
 
             String notificationId = NotificationIdFactory.ofDigest(subscriptionId, digestDay, "scheduled");
 
             // Check if already exists (idempotency)
             var existing = dsl.fetchExists(
-                    "SELECT 1 FROM sent_notifications WHERE notification_id = ?", notificationId);
+                    dsl.selectOne()
+                            .from(SENT_NOTIFICATIONS)
+                            .where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId)));
             if (existing) {
                 continue;
             }
 
             // Insert into sent_notifications with PENDING status
-            dsl.insertInto(io.lolance.notification.db.Tables.SENT_NOTIFICATIONS)
+            dsl.insertInto(SENT_NOTIFICATIONS)
                     .columns(
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.NOTIFICATION_ID,
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.PLAYER_ID,
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.CHAT_ID,
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.KIND,
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.TEXT,
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.STATUS,
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.ATTEMPT,
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.CREATED_AT,
-                            io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.UPDATED_AT
+                            SENT_NOTIFICATIONS.NOTIFICATION_ID,
+                            SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
+                            SENT_NOTIFICATIONS.PLAYER_ID,
+                            SENT_NOTIFICATIONS.CHAT_ID,
+                            SENT_NOTIFICATIONS.KIND,
+                            SENT_NOTIFICATIONS.TEXT,
+                            SENT_NOTIFICATIONS.STATUS,
+                            SENT_NOTIFICATIONS.ATTEMPT,
+                            SENT_NOTIFICATIONS.CREATED_AT,
+                            SENT_NOTIFICATIONS.UPDATED_AT
                     )
                     .values(
                             notificationId, subscriptionId, playerId, chatId,

@@ -2,6 +2,8 @@ package io.lolance.notification.matching;
 
 import io.lolance.notification.api.dto.CreateSubscriptionRequest;
 import io.lolance.notification.api.dto.SubscriptionResponse;
+import io.lolance.notification.api.dto.TelegramLinkResponse;
+import io.lolance.notification.bot.LinkCodeService;
 import io.lolance.notification.config.NotificationProperties;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
@@ -32,7 +34,11 @@ public class SubscriptionService {
         // Check if DAILY_DIGEST already exists for this player
         if ("DAILY_DIGEST".equals(request.type())) {
             var existing = dsl.fetchExists(
-                    "SELECT 1 FROM subscriptions WHERE player_id = ? AND type = 'DAILY_DIGEST' AND active = true", playerId);
+                    dsl.selectOne()
+                            .from(SUBSCRIPTIONS)
+                            .where(SUBSCRIPTIONS.PLAYER_ID.eq(playerId))
+                            .and(SUBSCRIPTIONS.TYPE.eq("DAILY_DIGEST"))
+                            .and(SUBSCRIPTIONS.ACTIVE.isTrue()));
             if (existing) {
                 throw new IllegalStateException("Daily digest subscription already exists");
             }

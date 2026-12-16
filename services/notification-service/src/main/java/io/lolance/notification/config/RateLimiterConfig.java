@@ -2,9 +2,9 @@ package io.lolance.notification.config;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.bucket4j.Bucket;
-import io.github.bucket4j.Bucket4j;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Refill;
+import io.lolance.notification.dispatch.ChatRateLimiter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -29,7 +29,7 @@ public class RateLimiterConfig {
 
         public ChatRateLimiterImpl(NotificationProperties.RateLimit config) {
             this.config = config;
-            this.globalBucket = Bucket4j.builder()
+            this.globalBucket = Bucket.builder()
                     .addLimit(Bandwidth.simple(config.globalPerSecond(), Duration.ofSeconds(1)))
                     .build();
         }
@@ -43,17 +43,22 @@ public class RateLimiterConfig {
                 return;
             }
 
-            // Global bucket
-            globalBucket.asBlocking().consume(1);
-
             // Per-chat bucket
-            Bucket chatBucket = chatBuckets.computeIfAbsent(chatId, id -> 
-                Bucket4j.builder()
+            Bucket chatBucket = chatBuckets.computeIfAbsent(chatId, id ->
+                Bucket.builder()
                         .addLimit(Bandwidth.simple(config.perChatPerSecond(), Duration.ofSeconds(1)))
                         .build()
             );
 
-            chatBucket.asBlocking().consume(1);
+            // Blocking permits interrupt the caller while waiting
+            try {
+                globalBucket.asBlocking().consume(1);
+                chatBucket.asBlocking().consume(1);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while waiting for a rate-limit permit", e);
+            }
+
             if (meterRegistry != null) {
                 meterRegistry.counter("notification_rate_limited_total").increment();
             }

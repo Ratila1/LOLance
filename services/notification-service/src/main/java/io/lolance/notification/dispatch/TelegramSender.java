@@ -6,9 +6,11 @@ import io.lolance.notification.domain.SendNotification;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(name = "notification.sender", havingValue = "telegram", matchIfMissing = false)
 public class TelegramSender implements NotificationSender {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramSender.class);

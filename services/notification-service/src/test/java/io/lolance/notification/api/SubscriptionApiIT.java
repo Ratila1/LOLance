@@ -1,5 +1,6 @@
 package io.lolance.notification.api;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.lolance.notification.api.dto.CreateSubscriptionRequest;
 import io.lolance.notification.api.dto.SubscriptionResponse;
 import io.lolance.notification.api.dto.TelegramLinkResponse;
@@ -7,41 +8,47 @@ import io.lolance.notification.security.PlayerPrincipal;
 import io.lolance.notification.support.AbstractIT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers;
-import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
-@AutoConfigureWebTestClient
+@AutoConfigureMockMvc
 class SubscriptionApiIT extends AbstractIT {
 
     @Autowired
-    WebTestClient webTestClient;
+    MockMvc mockMvc;
+
+    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     @Test
-    void createReturns201WithSubscription() {
+    void createReturns201WithSubscription() throws Exception {
         var playerId = UUID.randomUUID();
         var principal = new PlayerPrincipal(playerId, "TestPlayer", "HUMAN");
 
         var request = new CreateSubscriptionRequest("PRICE_ABOVE", "STONKS", 15000L, false);
 
-        var response = webTestClient.mutateWith(SecurityMockServerConfigurers.mockAuthentication(
-                        org.springframework.security.authentication.TestingAuthenticationToken.unauthenticated(principal)))
-                .post()
-                .uri("/api/subscriptions")
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
-                .exchange()
-                .expectStatus().isCreated()
-                .expectBody(SubscriptionResponse.class)
-                .returnResult()
-                .getResponseBody();
+        var result = mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        var response = objectMapper.readValue(
+                result.getResponse().getContentAsString(), SubscriptionResponse.class);
 
         assertThat(response).isNotNull();
         assertThat(response.id()).isNotNull();
@@ -53,95 +60,81 @@ class SubscriptionApiIT extends AbstractIT {
     }
 
     @Test
-    void getAllReturnsSubscriptions() {
+    void getAllReturnsSubscriptions() throws Exception {
         var playerId = UUID.randomUUID();
         var principal = new PlayerPrincipal(playerId, "TestPlayer", "HUMAN");
 
         // Create a subscription first
         var request = new CreateSubscriptionRequest("NEWS", null, null, false);
-        webTestClient.mutateWith(SecurityMockServerConfigurers.mockAuthentication(
-                        org.springframework.security.authentication.TestingAuthenticationToken.unauthenticated(principal)))
-                .post()
-                .uri("/api/subscriptions")
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
-                .exchange()
-                .expectStatus().isCreated();
+        mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
 
         // Get all
-        var response = webTestClient.mutateWith(SecurityMockServerConfigurers.mockAuthentication(
-                        org.springframework.security.authentication.TestingAuthenticationToken.unauthenticated(principal)))
-                .get()
-                .uri("/api/subscriptions")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBodyList(SubscriptionResponse.class)
-                .returnResult()
-                .getResponseBody();
+        var result = mockMvc.perform(get("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        var response = objectMapper.readValue(
+                result.getResponse().getContentAsString(), SubscriptionResponse[].class);
 
         assertThat(response).hasSize(1);
-        assertThat(response.get(0).type()).isEqualTo("NEWS");
+        assertThat(response[0].type()).isEqualTo("NEWS");
     }
 
     @Test
-    void deleteRemovesSubscription() {
+    void deleteRemovesSubscription() throws Exception {
         var playerId = UUID.randomUUID();
         var principal = new PlayerPrincipal(playerId, "TestPlayer", "HUMAN");
 
         // Create
-        var createResponse = webTestClient.mutateWith(SecurityMockServerConfigurers.mockAuthentication(
-                        org.springframework.security.authentication.TestingAuthenticationToken.unauthenticated(principal)))
-                .post()
-                .uri("/api/subscriptions")
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CreateSubscriptionRequest("PRICE_ABOVE", "STONKS", 15000L, false))
-                .exchange()
-                .expectStatus().isCreated()
-                .expectBody(SubscriptionResponse.class)
-                .returnResult()
-                .getResponseBody();
+        var createResult = mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateSubscriptionRequest("PRICE_ABOVE", "STONKS", 15000L, false))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        var createResponse = objectMapper.readValue(
+                createResult.getResponse().getContentAsString(), SubscriptionResponse.class);
 
         // Delete
-        webTestClient.mutateWith(SecurityMockServerConfigurers.mockAuthentication(
-                        org.springframework.security.authentication.TestingAuthenticationToken.unauthenticated(principal)))
-                .delete()
-                .uri("/api/subscriptions/{id}", createResponse.id())
-                .exchange()
-                .expectStatus().isNoContent();
+        mockMvc.perform(delete("/api/subscriptions/{id}", createResponse.id())
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isNoContent());
 
         // Verify deleted
-        webTestClient.mutateWith(SecurityMockServerConfigurers.mockAuthentication(
-                        org.springframework.security.authentication.TestingAuthenticationToken.unauthenticated(principal)))
-                .get()
-                .uri("/api/subscriptions")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBodyList(SubscriptionResponse.class)
-                .hasSize(0);
+        mockMvc.perform(get("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
     }
 }
 
 @SpringBootTest
-@AutoConfigureWebTestClient
+@AutoConfigureMockMvc
 class TelegramApiIT extends AbstractIT {
 
     @Autowired
-    WebTestClient webTestClient;
+    MockMvc mockMvc;
+
+    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     @Test
-    void getLinkReturnsCodeForNewPlayer() {
+    void getLinkReturnsCodeForNewPlayer() throws Exception {
         var playerId = UUID.randomUUID();
         var principal = new PlayerPrincipal(playerId, "TestPlayer", "HUMAN");
 
-        var response = webTestClient.mutateWith(SecurityMockServerConfigurers.mockAuthentication(
-                        org.springframework.security.authentication.TestingAuthenticationToken.unauthenticated(principal)))
-                .get()
-                .uri("/api/telegram/link")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(TelegramLinkResponse.class)
-                .returnResult()
-                .getResponseBody();
+        var result = mockMvc.perform(get("/api/telegram/link")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        var response = objectMapper.readValue(
+                result.getResponse().getContentAsString(), TelegramLinkResponse.class);
 
         assertThat(response).isNotNull();
         assertThat(response.code()).isNotNull();
@@ -150,19 +143,17 @@ class TelegramApiIT extends AbstractIT {
     }
 
     @Test
-    void generateLinkCreatesNewCode() {
+    void generateLinkCreatesNewCode() throws Exception {
         var playerId = UUID.randomUUID();
         var principal = new PlayerPrincipal(playerId, "TestPlayer", "HUMAN");
 
-        var response = webTestClient.mutateWith(SecurityMockServerConfigurers.mockAuthentication(
-                        org.springframework.security.authentication.TestingAuthenticationToken.unauthenticated(principal)))
-                .post()
-                .uri("/api/telegram/link")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(TelegramLinkResponse.class)
-                .returnResult()
-                .getResponseBody();
+        var result = mockMvc.perform(post("/api/telegram/link")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        var response = objectMapper.readValue(
+                result.getResponse().getContentAsString(), TelegramLinkResponse.class);
 
         assertThat(response).isNotNull();
         assertThat(response.code()).isNotNull();

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import static io.lolance.notification.db.Tables.SENT_NOTIFICATIONS;
+import static io.lolance.notification.db.Tables.SUBSCRIPTIONS;
 
 @Repository
 public class SentNotificationRepository {
@@ -114,10 +115,12 @@ public class SentNotificationRepository {
 
     public boolean existsAndActiveSubscription(String notificationId) {
         return dsl.fetchExists(
-                "SELECT 1 FROM sent_notifications sn " +
-                "JOIN subscriptions s ON sn.subscription_id = s.id " +
-                "WHERE sn.notification_id = ? AND s.active = true",
-                notificationId
+                dsl.selectOne()
+                        .from(SENT_NOTIFICATIONS)
+                        .join(SUBSCRIPTIONS)
+                        .on(SENT_NOTIFICATIONS.SUBSCRIPTION_ID.eq(SUBSCRIPTIONS.ID))
+                        .where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId))
+                        .and(SUBSCRIPTIONS.ACTIVE.isTrue())
         );
     }
 }

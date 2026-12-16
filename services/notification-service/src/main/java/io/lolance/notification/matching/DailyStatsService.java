@@ -1,5 +1,6 @@
 package io.lolance.notification.matching;
 
+import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.domain.TradeEvent;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;

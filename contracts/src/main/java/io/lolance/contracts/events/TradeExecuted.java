@@ -18,7 +18,7 @@ public record TradeExecuted(
         UUID sellOrderId,
         Side aggressorSide,
         TradeKind kind
-) implements MemexEvent {}
+) implements MemexEvent {
 
-enum Side { BUY, SELL }
-enum TradeKind { MATCH, DELISTING_SETTLEMENT }
+    public enum TradeKind { MATCH, DELISTING_SETTLEMENT }
+}

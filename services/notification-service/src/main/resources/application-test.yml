@@ -5,6 +5,10 @@ spring:
     password: lolance
   kafka:
     bootstrap-servers: localhost:9092
+    listener:
+      # Keep the test consumer group small so partition assignment completes quickly
+      # while several cached Spring contexts share one embedded broker.
+      concurrency: 1
   rabbitmq:
     host: localhost
     port: 5672
@@ -15,10 +19,18 @@ spring:
 
 notification:
   sender: log
+  exchange-url: http://localhost:8081
+  market-data-url: http://localhost:8083
+  internal-token: test-internal-token
   telegram:
     polling:
       enabled: false
   rate-limit:
     enabled: false
-  retry:
-    intervals-ms: [100, 200, 400, 800, 1600]
+
+lolance:
+  security:
+    api-key:
+      mode: disabled
+    internal-token: test-internal-token
+    admin-token: test-admin-token

@@ -25,7 +25,7 @@ public class DigestClock {
     }
 
     public String digestDay() {
-        return LocalDate.now(clock).atZone(digestZone).toLocalDate().toString();
+        return Instant.now(clock).atZone(digestZone).toLocalDate().toString();
     }
 
     public long expirationTo(LocalTime deliveryTime) {
