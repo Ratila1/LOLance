@@ -2,3 +2,29 @@ spring:
   config:
     activate:
       on-profile: "prod"
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      exchange-service:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      meme-service:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+  retry:
+    instances:
+      exchange-service:
+        max-attempts: 3
+        wait-duration: 500ms
+        fail-after-max-attempts: false
+      meme-service:
+        max-attempts: 3
+        wait-duration: 500ms
+        fail-after-max-attempts: false

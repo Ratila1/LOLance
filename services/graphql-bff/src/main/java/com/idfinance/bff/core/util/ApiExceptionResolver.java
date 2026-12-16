@@ -29,8 +29,10 @@ public class ApiExceptionResolver {
         }
         try {
             JsonNode node = objectMapper.readTree(body);
+            String type = textOrNull(node, "type");
             String title = textOrNull(node, "title");
             String detail = textOrNull(node, "detail");
+            String instance = textOrNull(node, "instance");
             String code = textOrNull(node, "code");
             String traceId = textOrNull(node, "traceId");
             return new ExchangeApiException(
@@ -39,7 +41,9 @@ public class ApiExceptionResolver {
                     title != null ? title : "HTTP " + status,
                     detail,
                     traceId,
-                    headers
+                    headers,
+                    type,
+                    instance
             );
         } catch (Exception ignored) {
             return new ExchangeApiException(status, null, "HTTP " + status, body, null, headers);

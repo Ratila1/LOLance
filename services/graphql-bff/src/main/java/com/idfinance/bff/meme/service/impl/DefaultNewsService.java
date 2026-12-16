@@ -5,6 +5,8 @@ import com.idfinance.bff.meme.dto.page.PageDto;
 import com.idfinance.bff.meme.client.NewsClient;
 import com.idfinance.bff.meme.service.NewsService;
 import com.idfinance.bff.meme.validator.MemeRequestValidator;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +20,8 @@ public class DefaultNewsService implements NewsService {
     private final MemeRequestValidator validator;
 
     @Override
+    @CircuitBreaker(name = "meme-service")
+    @Retry(name = "meme-service")
     public PageDto<NewsDto> getNews(String ticker, int page, int size) {
         validator.validatePagination(page, size);
         validator.validateNewsTicker(ticker);
@@ -26,6 +30,8 @@ public class DefaultNewsService implements NewsService {
     }
 
     @Override
+    @CircuitBreaker(name = "meme-service")
+    @Retry(name = "meme-service")
     public int syncNews(String adminToken) {
         validator.validateAdminToken(adminToken);
         Map<String, Integer> result = newsClient.syncNews(adminToken);
