@@ -23,9 +23,9 @@ public class NewsPublishedListener {
 
     @KafkaListener(topics = "${notification.kafka.topics.news}", groupId = "notification-service")
     public void onNews(@Payload NewsPublished event,
-                       @Header("event-type") String eventType,
-                       @Header("traceparent") String traceparent) {
-        if (!"NewsPublished".equals(eventType)) {
+                       @Header(name = "event-type", required = false) String eventType,
+                       @Header(name = "traceparent", required = false) String traceparent) {
+        if (eventType != null && !"NewsPublished".equals(eventType)) {
             log.debug("Ignoring unknown event-type: {}", eventType);
             return;
         }

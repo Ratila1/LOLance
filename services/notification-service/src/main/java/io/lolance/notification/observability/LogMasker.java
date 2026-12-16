@@ -29,4 +29,9 @@ public class LogMasker {
         result = X_INTERNAL_TOKEN.matcher(result).replaceAll("x-internal-token=***");
         return result;
     }
+
+    public static String maskChatId(long chatId) {
+        String value = String.valueOf(chatId);
+        return "***" + value.substring(Math.max(0, value.length() - 4));
+    }
 }

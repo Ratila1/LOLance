@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.lolance.notification.api.dto.CreateSubscriptionRequest;
 import io.lolance.notification.api.dto.SubscriptionResponse;
 import io.lolance.notification.api.dto.TelegramLinkResponse;
-import io.lolance.notification.security.PlayerPrincipal;
+import io.lolance.security.PlayerPrincipal;
 import io.lolance.notification.support.AbstractIT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -149,7 +149,7 @@ class TelegramApiIT extends AbstractIT {
 
         var result = mockMvc.perform(post("/api/telegram/link")
                         .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andReturn();
 
         var response = objectMapper.readValue(

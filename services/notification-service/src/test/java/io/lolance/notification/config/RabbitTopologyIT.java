@@ -82,8 +82,11 @@ class RabbitTopologyIT extends AbstractIT {
         // DLQ has no special arguments
         assertThat(notifyDlqQueue.getArguments()).isEmpty();
 
-        // Digest delay queue has NO x-message-ttl (per-message expiration only)
+        // Digest delay queue has NO x-message-ttl (per-message expiration only), but has DLX -> notify.exchange/send
         assertThat(notifyDigestDelayQueue.getArguments()).doesNotContainKey("x-message-ttl");
+        assertThat(notifyDigestDelayQueue.getArguments())
+                .containsEntry("x-dead-letter-exchange", "notify.exchange")
+                .containsEntry("x-dead-letter-routing-key", "send");
     }
 
     @Test

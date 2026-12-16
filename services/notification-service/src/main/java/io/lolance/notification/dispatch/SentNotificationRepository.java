@@ -1,15 +1,19 @@
 package io.lolance.notification.dispatch;
 
+import io.lolance.notification.domain.SendNotification;
 import io.lolance.notification.domain.SentNotificationStatus;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import static io.lolance.notification.db.Tables.SENT_NOTIFICATIONS;
 import static io.lolance.notification.db.Tables.SUBSCRIPTIONS;
+import static io.lolance.notification.db.Tables.TELEGRAM_LINKS;
 
 @Repository
 public class SentNotificationRepository {
@@ -25,6 +29,48 @@ public class SentNotificationRepository {
                 .from(SENT_NOTIFICATIONS)
                 .where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId))
                 .fetchOptionalInto(SentNotificationStatus.class);
+    }
+
+    /**
+     * Atomically claims SENDING for a notification, inserting the row if it does not exist yet
+     * or transitioning from PENDING / RETRY_SCHEDULED / stale SENDING.
+     */
+    public boolean claimSending(SendNotification notification, Duration staleThreshold) {
+        int inserted = dsl.insertInto(SENT_NOTIFICATIONS)
+                .columns(
+                        SENT_NOTIFICATIONS.NOTIFICATION_ID,
+                        SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
+                        SENT_NOTIFICATIONS.PLAYER_ID,
+                        SENT_NOTIFICATIONS.CHAT_ID,
+                        SENT_NOTIFICATIONS.KIND,
+                        SENT_NOTIFICATIONS.TEXT,
+                        SENT_NOTIFICATIONS.STATUS,
+                        SENT_NOTIFICATIONS.ATTEMPT,
+                        SENT_NOTIFICATIONS.CREATED_AT,
+                        SENT_NOTIFICATIONS.UPDATED_AT
+                )
+                .values(
+                        notification.notificationId(),
+                        notification.subscriptionId(),
+                        notification.playerId(),
+                        notification.chatId(),
+                        notification.kind().name(),
+                        notification.text(),
+                        SentNotificationStatus.SENDING.name(),
+                        notification.attempt(),
+                        notification.createdAt() != null ? notification.createdAt() : Instant.now(),
+                        Instant.now()
+                )
+                .onConflict(SENT_NOTIFICATIONS.NOTIFICATION_ID)
+                .doNothing()
+                .execute();
+        if (inserted == 1) {
+            return true;
+        }
+        if (acquireSending(notification.notificationId())) {
+            return true;
+        }
+        return acquireStale(notification.notificationId(), staleThreshold);
     }
 
     public boolean acquireSending(String notificationId) {
@@ -71,7 +117,7 @@ public class SentNotificationRepository {
                 .execute();
     }
 
-    public void markRetryScheduled(String notificationId) {
+    public void markRetryScheduled(SendNotification notification, int nextAttempt) {
         dsl.insertInto(SENT_NOTIFICATIONS)
                 .columns(
                         SENT_NOTIFICATIONS.NOTIFICATION_ID,
@@ -85,23 +131,32 @@ public class SentNotificationRepository {
                         SENT_NOTIFICATIONS.CREATED_AT,
                         SENT_NOTIFICATIONS.UPDATED_AT
                 )
-                .select(dsl.select(
-                        SENT_NOTIFICATIONS.NOTIFICATION_ID,
-                        SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
-                        SENT_NOTIFICATIONS.PLAYER_ID,
-                        SENT_NOTIFICATIONS.CHAT_ID,
-                        SENT_NOTIFICATIONS.KIND,
-                        SENT_NOTIFICATIONS.TEXT,
-                        SENT_NOTIFICATIONS.STATUS,
-                        SENT_NOTIFICATIONS.ATTEMPT.add(1),
-                        SENT_NOTIFICATIONS.CREATED_AT,
-                        SENT_NOTIFICATIONS.UPDATED_AT
-                ).from(SENT_NOTIFICATIONS).where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId)))
+                .values(
+                        notification.notificationId(),
+                        notification.subscriptionId(),
+                        notification.playerId(),
+                        notification.chatId(),
+                        notification.kind().name(),
+                        notification.text(),
+                        SentNotificationStatus.RETRY_SCHEDULED.name(),
+                        nextAttempt,
+                        notification.createdAt() != null ? notification.createdAt() : Instant.now(),
+                        Instant.now()
+                )
                 .onConflict(SENT_NOTIFICATIONS.NOTIFICATION_ID)
                 .doUpdate()
                 .set(SENT_NOTIFICATIONS.STATUS, SentNotificationStatus.RETRY_SCHEDULED.name())
+                .set(SENT_NOTIFICATIONS.ATTEMPT, nextAttempt)
+                .set(SENT_NOTIFICATIONS.UPDATED_AT, Instant.now())
+                .execute();
+    }
+
+    public void markRetryScheduled(String notificationId) {
+        dsl.update(SENT_NOTIFICATIONS)
+                .set(SENT_NOTIFICATIONS.STATUS, SentNotificationStatus.RETRY_SCHEDULED.name())
                 .set(SENT_NOTIFICATIONS.ATTEMPT, SENT_NOTIFICATIONS.ATTEMPT.add(1))
                 .set(SENT_NOTIFICATIONS.UPDATED_AT, Instant.now())
+                .where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId))
                 .execute();
     }
 
@@ -113,12 +168,26 @@ public class SentNotificationRepository {
                 .execute();
     }
 
+    @Transactional
+    public void unlinkChatAndDeactivateSubscriptions(UUID playerId, long chatId) {
+        dsl.deleteFrom(TELEGRAM_LINKS)
+                .where(TELEGRAM_LINKS.PLAYER_ID.eq(playerId).or(TELEGRAM_LINKS.CHAT_ID.eq(chatId)))
+                .execute();
+        dsl.update(SUBSCRIPTIONS)
+                .set(SUBSCRIPTIONS.ACTIVE, false)
+                .set(SUBSCRIPTIONS.UPDATED_AT, Instant.now())
+                .where(SUBSCRIPTIONS.PLAYER_ID.eq(playerId).and(SUBSCRIPTIONS.ACTIVE.isTrue()))
+                .execute();
+    }
+
     public boolean existsAndActiveSubscription(String notificationId) {
         return dsl.fetchExists(
                 dsl.selectOne()
                         .from(SENT_NOTIFICATIONS)
                         .join(SUBSCRIPTIONS)
                         .on(SENT_NOTIFICATIONS.SUBSCRIPTION_ID.eq(SUBSCRIPTIONS.ID))
+                        .join(TELEGRAM_LINKS)
+                        .on(SUBSCRIPTIONS.PLAYER_ID.eq(TELEGRAM_LINKS.PLAYER_ID))
                         .where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId))
                         .and(SUBSCRIPTIONS.ACTIVE.isTrue())
         );

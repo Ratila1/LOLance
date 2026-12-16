@@ -19,7 +19,6 @@ public abstract class AbstractIT {
             .withDatabaseName("notification")
             .withUsername("lolance")
             .withPassword("lolance")
-            .withInitScript("db/migration/V1__init.sql")
             .withReuse(true);
 
     static KafkaContainer kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.6.0"))
@@ -39,7 +38,7 @@ public abstract class AbstractIT {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.flyway.enabled", () -> "false");
+        registry.add("spring.flyway.enabled", () -> "true");
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
         registry.add("spring.kafka.consumer.group-id", () -> "notification-service");
         registry.add("spring.rabbitmq.host", rabbit::getHost);

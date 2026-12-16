@@ -11,7 +11,6 @@ public abstract class PostgresContainerBase {
             .withDatabaseName("notification")
             .withUsername("lolance")
             .withPassword("lolance")
-            .withInitScript("db/migration/V1__init.sql")
             .withReuse(true);
 
     static {
@@ -23,6 +22,6 @@ public abstract class PostgresContainerBase {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.flyway.enabled", () -> "false");
+        registry.add("spring.flyway.enabled", () -> "true");
     }
 }

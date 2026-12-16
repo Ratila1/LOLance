@@ -1,16 +1,15 @@
 package io.lolance.notification.digest;
 
 import io.lolance.notification.config.NotificationProperties;
+import io.lolance.notification.dispatch.NotificationPublisher;
 import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.domain.SendNotification;
-import io.lolance.notification.dispatch.NotificationPublisher;
 import io.lolance.notification.matching.NotificationIdFactory;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 import static io.lolance.notification.db.Tables.SENT_NOTIFICATIONS;
@@ -34,6 +33,16 @@ public class DigestEnqueuer {
 
     @Transactional
     public int enqueueScheduled(String digestDay) {
+        return enqueue(digestDay, null, true);
+    }
+
+    @Transactional
+    public int enqueueImmediate(String digestDay) {
+        String runId = UUID.randomUUID().toString();
+        return enqueue(digestDay, runId, false);
+    }
+
+    private int enqueue(String digestDay, String manualRunId, boolean delayed) {
         var subscriptions = dsl.select(SUBSCRIPTIONS.ID, SUBSCRIPTIONS.PLAYER_ID, TELEGRAM_LINKS.CHAT_ID)
                 .from(SUBSCRIPTIONS)
                 .join(TELEGRAM_LINKS).on(SUBSCRIPTIONS.PLAYER_ID.eq(TELEGRAM_LINKS.PLAYER_ID))
@@ -47,10 +56,11 @@ public class DigestEnqueuer {
             UUID playerId = sub.value2();
             long chatId = sub.value3();
 
-            String notificationId = NotificationIdFactory.ofDigest(subscriptionId, digestDay, "scheduled");
+            String notificationId = manualRunId == null
+                    ? NotificationIdFactory.ofDigest(subscriptionId, digestDay, null)
+                    : NotificationIdFactory.ofDigest(subscriptionId, digestDay, manualRunId);
 
-            // Check if already exists (idempotency)
-            var existing = dsl.fetchExists(
+            boolean existing = dsl.fetchExists(
                     dsl.selectOne()
                             .from(SENT_NOTIFICATIONS)
                             .where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId)));
@@ -58,7 +68,6 @@ public class DigestEnqueuer {
                 continue;
             }
 
-            // Insert into sent_notifications with PENDING status
             dsl.insertInto(SENT_NOTIFICATIONS)
                     .columns(
                             SENT_NOTIFICATIONS.NOTIFICATION_ID,
@@ -74,20 +83,23 @@ public class DigestEnqueuer {
                     )
                     .values(
                             notificationId, subscriptionId, playerId, chatId,
-                            NotificationKind.DAILY_DIGEST.name(), null, // text=null -> built at delivery time
+                            NotificationKind.DAILY_DIGEST.name(), null,
                             "PENDING", 0,
                             Instant.now(), Instant.now()
                     )
                     .execute();
 
-            // Publish to digest delay queue with per-message expiration
-            long expirationMs = clock.expirationTo(props.digest().deliveryTime());
             var notification = new SendNotification(
                     notificationId, subscriptionId, playerId, chatId,
                     NotificationKind.DAILY_DIGEST, null, Instant.now(), 0
             );
 
-            publisher.publish(notification, expirationMs);
+            if (delayed) {
+                long expirationMs = clock.expirationTo(props.digest().deliveryTime());
+                publisher.publish(notification, expirationMs);
+            } else {
+                publisher.publish(notification);
+            }
             count++;
         }
 

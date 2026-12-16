@@ -110,7 +110,7 @@ jooq {
                         // Use DDLDatabase which reads schema from SQL files
                         name = "org.jooq.meta.extensions.ddl.DDLDatabase"
                         properties.addAll(listOf(
-                            org.jooq.meta.jaxb.Property().apply { key = "scripts"; value = "src/main/resources/db/migration/V1__init.sql" },
+                            org.jooq.meta.jaxb.Property().apply { key = "scripts"; value = "src/main/resources/db/migration/*.sql" },
                             org.jooq.meta.jaxb.Property().apply { key = "sort"; value = "true" },
                             // PostgreSQL folds unquoted identifiers to lowercase, so generate matching names.
                             org.jooq.meta.jaxb.Property().apply { key = "defaultNameCase"; value = "lower" }

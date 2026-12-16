@@ -3,8 +3,9 @@ package io.lolance.notification.api;
 import io.lolance.notification.api.dto.CreateSubscriptionRequest;
 import io.lolance.notification.api.dto.SubscriptionResponse;
 import io.lolance.notification.api.dto.TelegramLinkResponse;
+import io.lolance.notification.api.dto.TelegramStatusResponse;
 import io.lolance.notification.matching.SubscriptionService;
-import io.lolance.notification.security.PlayerPrincipal;
+import io.lolance.security.PlayerPrincipal;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -64,8 +65,22 @@ class TelegramController {
     }
 
     @PostMapping("/link")
-    public TelegramLinkResponse generateLink(
+    public ResponseEntity<TelegramLinkResponse> generateLink(
             @AuthenticationPrincipal PlayerPrincipal principal) {
-        return subscriptionService.generateLinkCode(principal.playerId());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(subscriptionService.generateLinkCode(principal.playerId()));
+    }
+
+    @GetMapping("/status")
+    public TelegramStatusResponse status(
+            @AuthenticationPrincipal PlayerPrincipal principal) {
+        return subscriptionService.getTelegramStatus(principal.playerId());
+    }
+
+    @DeleteMapping("/link")
+    public ResponseEntity<Void> unlink(
+            @AuthenticationPrincipal PlayerPrincipal principal) {
+        subscriptionService.unlinkTelegram(principal.playerId());
+        return ResponseEntity.noContent().build();
     }
 }

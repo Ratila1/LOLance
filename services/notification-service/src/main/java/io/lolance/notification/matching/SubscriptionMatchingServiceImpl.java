@@ -1,9 +1,12 @@
 package io.lolance.notification.matching;
 
-import io.lolance.contracts.events.TradeExecuted;
-import io.lolance.notification.config.NotificationProperties;
-import io.lolance.notification.domain.*;
 import io.lolance.notification.dispatch.NotificationPublisher;
+import io.lolance.notification.domain.NewsEvent;
+import io.lolance.notification.domain.NotificationKind;
+import io.lolance.notification.domain.SendNotification;
+import io.lolance.notification.domain.Subscription;
+import io.lolance.notification.domain.SubscriptionType;
+import io.lolance.notification.domain.TradeEvent;
 import org.jooq.DSLContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,12 +14,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.OptionalLong;
-import java.util.UUID;
 
 import static io.lolance.notification.db.Tables.NOTIFICATION_LOG;
 import static io.lolance.notification.db.Tables.SUBSCRIPTIONS;
+import static io.lolance.notification.db.Tables.TELEGRAM_LINKS;
 
 @Service
 public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingService {
@@ -25,45 +27,55 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
 
     private final DSLContext dsl;
     private final NotificationPublisher publisher;
-    private final NotificationProperties props;
 
-    public SubscriptionMatchingServiceImpl(DSLContext dsl, NotificationPublisher publisher, NotificationProperties props) {
+    public SubscriptionMatchingServiceImpl(DSLContext dsl, NotificationPublisher publisher) {
         this.dsl = dsl;
         this.publisher = publisher;
-        this.props = props;
     }
 
     @Override
     @Transactional
     public void onTrade(TradeEvent event, OptionalLong prevPrice) {
-        var subscriptions = dsl.selectFrom(SUBSCRIPTIONS)
+        var rows = dsl.select(
+                        SUBSCRIPTIONS.ID,
+                        SUBSCRIPTIONS.PLAYER_ID,
+                        SUBSCRIPTIONS.TYPE,
+                        SUBSCRIPTIONS.TICKER,
+                        SUBSCRIPTIONS.THRESHOLD_MINOR,
+                        SUBSCRIPTIONS.ONE_SHOT,
+                        SUBSCRIPTIONS.ACTIVE,
+                        TELEGRAM_LINKS.CHAT_ID
+                )
+                .from(SUBSCRIPTIONS)
+                .join(TELEGRAM_LINKS).on(SUBSCRIPTIONS.PLAYER_ID.eq(TELEGRAM_LINKS.PLAYER_ID))
                 .where(SUBSCRIPTIONS.ACTIVE.eq(true))
-                .and(SUBSCRIPTIONS.TICKER.eq(event.ticker()))
-                .and(SUBSCRIPTIONS.TYPE.in(
-                        SubscriptionType.PRICE_ABOVE.name(),
-                        SubscriptionType.PRICE_BELOW.name(),
-                        SubscriptionType.PRICE_CHANGE.name(),
-                        SubscriptionType.MY_TRADES.name()
-                ))
+                .and(
+                        SUBSCRIPTIONS.TYPE.in(SubscriptionType.PRICE_ABOVE.name(), SubscriptionType.PRICE_BELOW.name())
+                                .and(SUBSCRIPTIONS.TICKER.eq(event.ticker()))
+                                .or(
+                                        SUBSCRIPTIONS.TYPE.eq(SubscriptionType.MY_TRADES.name())
+                                                .and(SUBSCRIPTIONS.TICKER.isNull().or(SUBSCRIPTIONS.TICKER.eq(event.ticker())))
+                                )
+                )
                 .fetch();
 
-        for (var sub : subscriptions) {
+        for (var row : rows) {
             var subscription = new Subscription(
-                    sub.getId(),
-                    sub.getPlayerId(),
-                    SubscriptionType.valueOf(sub.getType()),
-                    sub.getTicker(),
-                    sub.getThresholdMinor(),
-                    sub.getOneShot(),
-                    sub.getActive()
+                    row.get(SUBSCRIPTIONS.ID),
+                    row.get(SUBSCRIPTIONS.PLAYER_ID),
+                    SubscriptionType.valueOf(row.get(SUBSCRIPTIONS.TYPE)),
+                    row.get(SUBSCRIPTIONS.TICKER),
+                    row.get(SUBSCRIPTIONS.THRESHOLD_MINOR),
+                    row.get(SUBSCRIPTIONS.ONE_SHOT),
+                    row.get(SUBSCRIPTIONS.ACTIVE)
             );
+            long chatId = row.get(TELEGRAM_LINKS.CHAT_ID);
 
             var matchResult = SubscriptionMatcher.evaluateTrade(subscription, event, prevPrice);
             if (matchResult.isEmpty()) continue;
 
-            String notificationId = NotificationIdFactory.of(subscription.id(), event.eventId().toString());
+            String notificationId = NotificationIdFactory.of(subscription.id(), event.tradeId().toString());
 
-            // Deduplication: insert into notification_log
             int inserted = dsl.insertInto(NOTIFICATION_LOG)
                     .columns(NOTIFICATION_LOG.SUBSCRIPTION_ID, NOTIFICATION_LOG.EVENT_ID)
                     .values(subscription.id(), event.eventId())
@@ -76,7 +88,6 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                 continue;
             }
 
-            // Handle oneShot
             if (subscription.oneShot()) {
                 dsl.update(SUBSCRIPTIONS)
                         .set(SUBSCRIPTIONS.ACTIVE, false)
@@ -85,9 +96,8 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                         .execute();
             }
 
-            // Determine notification kind
             NotificationKind kind = switch (subscription.type()) {
-                case PRICE_ABOVE, PRICE_BELOW, PRICE_CHANGE -> NotificationKind.PRICE_ALERT;
+                case PRICE_ABOVE, PRICE_BELOW -> NotificationKind.PRICE_ALERT;
                 case MY_TRADES -> NotificationKind.MY_TRADE;
                 default -> throw new IllegalStateException("Unexpected type for trade: " + subscription.type());
             };
@@ -96,7 +106,7 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                     notificationId,
                     subscription.id(),
                     subscription.playerId(),
-                    getChatId(subscription.playerId()),
+                    chatId,
                     kind,
                     matchResult.get().text(),
                     Instant.now(),
@@ -110,30 +120,42 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
     @Override
     @Transactional
     public void onNews(NewsEvent event) {
-        var subscriptions = dsl.selectFrom(SUBSCRIPTIONS)
+        var rows = dsl.select(
+                        SUBSCRIPTIONS.ID,
+                        SUBSCRIPTIONS.PLAYER_ID,
+                        SUBSCRIPTIONS.TICKER,
+                        SUBSCRIPTIONS.THRESHOLD_MINOR,
+                        SUBSCRIPTIONS.ONE_SHOT,
+                        SUBSCRIPTIONS.ACTIVE,
+                        TELEGRAM_LINKS.CHAT_ID
+                )
+                .from(SUBSCRIPTIONS)
+                .join(TELEGRAM_LINKS).on(SUBSCRIPTIONS.PLAYER_ID.eq(TELEGRAM_LINKS.PLAYER_ID))
                 .where(SUBSCRIPTIONS.ACTIVE.eq(true))
                 .and(SUBSCRIPTIONS.TYPE.eq(SubscriptionType.NEWS.name()))
                 .and(
-                        SUBSCRIPTIONS.TICKER.isNull()
-                                .or(SUBSCRIPTIONS.TICKER.eq(event.ticker()))
+                        event.ticker() != null
+                                ? SUBSCRIPTIONS.TICKER.isNull().or(SUBSCRIPTIONS.TICKER.eq(event.ticker()))
+                                : SUBSCRIPTIONS.TICKER.isNull()
                 )
                 .fetch();
 
-        for (var sub : subscriptions) {
+        for (var row : rows) {
             var subscription = new Subscription(
-                    sub.getId(),
-                    sub.getPlayerId(),
+                    row.get(SUBSCRIPTIONS.ID),
+                    row.get(SUBSCRIPTIONS.PLAYER_ID),
                     SubscriptionType.NEWS,
-                    sub.getTicker(),
-                    sub.getThresholdMinor(),
-                    sub.getOneShot(),
-                    sub.getActive()
+                    row.get(SUBSCRIPTIONS.TICKER),
+                    row.get(SUBSCRIPTIONS.THRESHOLD_MINOR),
+                    row.get(SUBSCRIPTIONS.ONE_SHOT),
+                    row.get(SUBSCRIPTIONS.ACTIVE)
             );
+            long chatId = row.get(TELEGRAM_LINKS.CHAT_ID);
 
             var matchResult = SubscriptionMatcher.evaluateNews(subscription, event);
             if (matchResult.isEmpty()) continue;
 
-            String notificationId = NotificationIdFactory.of(subscription.id(), event.eventId().toString());
+            String notificationId = NotificationIdFactory.of(subscription.id(), event.newsId().toString());
 
             int inserted = dsl.insertInto(NOTIFICATION_LOG)
                     .columns(NOTIFICATION_LOG.SUBSCRIPTION_ID, NOTIFICATION_LOG.EVENT_ID)
@@ -147,19 +169,11 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                 continue;
             }
 
-            if (subscription.oneShot()) {
-                dsl.update(SUBSCRIPTIONS)
-                        .set(SUBSCRIPTIONS.ACTIVE, false)
-                        .set(SUBSCRIPTIONS.UPDATED_AT, Instant.now())
-                        .where(SUBSCRIPTIONS.ID.eq(subscription.id()))
-                        .execute();
-            }
-
             var sendNotification = new SendNotification(
                     notificationId,
                     subscription.id(),
                     subscription.playerId(),
-                    getChatId(subscription.playerId()),
+                    chatId,
                     NotificationKind.NEWS,
                     matchResult.get().text(),
                     Instant.now(),
@@ -168,13 +182,5 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
 
             publisher.publish(sendNotification);
         }
-    }
-
-    private long getChatId(UUID playerId) {
-        var record = dsl.select(io.lolance.notification.db.Tables.TELEGRAM_LINKS.CHAT_ID)
-                .from(io.lolance.notification.db.Tables.TELEGRAM_LINKS)
-                .where(io.lolance.notification.db.Tables.TELEGRAM_LINKS.PLAYER_ID.eq(playerId))
-                .fetchOne();
-        return record != null ? record.get(io.lolance.notification.db.Tables.TELEGRAM_LINKS.CHAT_ID) : 0L;
     }
 }

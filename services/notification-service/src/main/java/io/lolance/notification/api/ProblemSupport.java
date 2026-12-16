@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.net.URI;
@@ -14,6 +15,14 @@ import java.util.UUID;
 @ControllerAdvice
 public class ProblemSupport extends ResponseEntityExceptionHandler {
 
+    @ExceptionHandler(ResponseStatusException.class)
+    public ProblemDetail handleResponseStatus(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        HttpStatus resolved = status != null ? status : HttpStatus.BAD_REQUEST;
+        String code = resolved == HttpStatus.NOT_FOUND ? "NOT_FOUND" : resolved.name();
+        return buildProblem(resolved, code, ex.getReason());
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ProblemDetail handleIllegalState(IllegalStateException ex) {
         return buildProblem(HttpStatus.CONFLICT, "CONFLICT", ex.getMessage());
@@ -21,7 +30,7 @@ public class ProblemSupport extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
-        return buildProblem(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", ex.getMessage());
+        return buildProblem(HttpStatus.BAD_REQUEST, "VALIDATION", ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)
