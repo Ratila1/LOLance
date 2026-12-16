@@ -48,6 +48,9 @@ public abstract class BaseIntegrationTest {
     @TempDir
     static Path tempStorageDir;
 
+    protected static final String TEST_INTERNAL_TOKEN = "test-internal-token";
+    protected static final String TEST_ADMIN_TOKEN = "test-admin-token";
+
     static {
         POSTGRES.start();
         WIREMOCK.start();
@@ -61,6 +64,9 @@ public abstract class BaseIntegrationTest {
         registry.add("meme.hype-news.base-url", WIREMOCK::baseUrl);
         registry.add("meme.starter-db.enabled", () -> "false");
         registry.add("meme.kafka.enabled", () -> "true");
+        registry.add("lolance.security.internal-token", () -> TEST_INTERNAL_TOKEN);
+        registry.add("lolance.security.admin-token", () -> TEST_ADMIN_TOKEN);
+        registry.add("lolance.security.api-key.exchange-url", WIREMOCK::baseUrl);
     }
 
     @LocalServerPort

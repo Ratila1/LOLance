@@ -66,6 +66,7 @@ class HypeNewsIntegrationTest extends BaseIntegrationTest {
 
         Map<String, Integer> result = restClient.post()
             .uri("/admin/sync/news")
+            .header("X-Admin-Token", TEST_ADMIN_TOKEN)
             .retrieve()
             .body(new ParameterizedTypeReference<>() {});
 
@@ -107,6 +108,7 @@ class HypeNewsIntegrationTest extends BaseIntegrationTest {
 
         Map<String, Integer> result = restClient.post()
             .uri("/admin/sync/news")
+            .header("X-Admin-Token", TEST_ADMIN_TOKEN)
             .retrieve()
             .body(new ParameterizedTypeReference<>() {});
 
@@ -149,7 +151,11 @@ class HypeNewsIntegrationTest extends BaseIntegrationTest {
                     }
                     """.formatted(newsId))));
 
-        restClient.post().uri("/admin/sync/news").retrieve().toBodilessEntity();
+        restClient.post()
+            .uri("/admin/sync/news")
+            .header("X-Admin-Token", TEST_ADMIN_TOKEN)
+            .retrieve()
+            .toBodilessEntity();
 
         String body = restClient.get()
             .uri("/api/news?ticker=pepe")
