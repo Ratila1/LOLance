@@ -4,7 +4,7 @@ spring:
     username: lolance
     password: lolance
   kafka:
-    bootstrap-servers: kafka:19092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9094}
   rabbitmq:
     host: rabbitmq
     port: 5672
