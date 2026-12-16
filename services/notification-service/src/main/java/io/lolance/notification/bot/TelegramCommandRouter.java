@@ -42,7 +42,7 @@ public class TelegramCommandRouter {
             // /start without code
             return Optional.of(
                     "👋 Добро пожаловать в LOLance уведомления!\n" +
-                    "Для привязки чата используйте код из приложения: /start <код>"
+                    "Для привязки чата используйте код из приложения: /start &lt;код&gt;"
             );
         }
     }
@@ -75,7 +75,6 @@ public class TelegramCommandRouter {
 
         return Optional.of(
                 "📱 Статус: привязан\n" +
-                "👤 Игрок: " + playerId + "\n" +
                 "🔔 Активных подписок: " + subCount
         );
     }
@@ -83,7 +82,7 @@ public class TelegramCommandRouter {
     public Optional<String> handleHelp() {
         return Optional.of(
                 "📋 <b>Доступные команды:</b>\n" +
-                "/start <код> — привязать чат\n" +
+                "/start &lt;код&gt; — привязать чат\n" +
                 "/stop — отвязать чат\n" +
                 "/status — статус привязки и подписок\n" +
                 "/help — это сообщение"

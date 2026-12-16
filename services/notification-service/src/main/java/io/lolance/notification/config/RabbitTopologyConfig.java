@@ -26,9 +26,15 @@ public class RabbitTopologyConfig {
     }
 
     @Bean
+    public org.springframework.amqp.rabbit.core.RabbitAdmin rabbitAdmin(ConnectionFactory connectionFactory) {
+        return new org.springframework.amqp.rabbit.core.RabbitAdmin(connectionFactory);
+    }
+
+    @Bean
     public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, Jackson2JsonMessageConverter converter) {
         var template = new RabbitTemplate(connectionFactory);
         template.setMessageConverter(converter);
+        template.setObservationEnabled(true);
         return template;
     }
 
@@ -104,8 +110,11 @@ public class RabbitTopologyConfig {
 
     @Bean
     public Queue notifyDigestDelayQueue(NotificationProperties props) {
-        // No queue-level TTL - per-message expiration only
-        return QueueBuilder.durable(props.bus().digestDelay()).build();
+        // No queue-level TTL - per-message expiration only; routes expired digests to notify.exchange -> send
+        return QueueBuilder.durable(props.bus().digestDelay())
+                .withArgument("x-dead-letter-exchange", props.bus().exchange())
+                .withArgument("x-dead-letter-routing-key", "send")
+                .build();
     }
 
     // Bindings
@@ -160,7 +169,8 @@ public class RabbitTopologyConfig {
         factory.setPrefetchCount(50);
         factory.setDefaultRequeueRejected(false);
         factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
-        factory.setTaskExecutor(new org.springframework.core.task.VirtualThreadTaskExecutor());
+        factory.setObservationEnabled(true);
+        factory.setTaskExecutor(new org.springframework.core.task.VirtualThreadTaskExecutor("rabbit-listener-"));
         return factory;
     }
 }

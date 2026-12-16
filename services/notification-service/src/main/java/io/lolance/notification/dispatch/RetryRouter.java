@@ -5,14 +5,13 @@ import io.lolance.notification.domain.SendNotification;
 import org.springframework.amqp.core.AmqpTemplate;
 import org.springframework.stereotype.Component;
 
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Component
 public class RetryRouter {
 
     private final AmqpTemplate amqpTemplate;
     private final NotificationProperties props;
-    private final Random random = new Random();
 
     public RetryRouter(AmqpTemplate amqpTemplate, NotificationProperties props) {
         this.amqpTemplate = amqpTemplate;
@@ -20,37 +19,32 @@ public class RetryRouter {
     }
 
     public String route(SendNotification msg, int attempt, int retryAfterSeconds) {
-        // For 429 with retry_after, use the retry_after value (don't jitter below it)
         if (retryAfterSeconds > 0) {
             int requiredMs = retryAfterSeconds * 1000;
             return findQueueForAtLeast(requiredMs);
         }
-        // For other cases, use attempt-based queue with jitter
         return routeForAttempt(attempt);
     }
 
     public String routeForAttempt(int attempt) {
         var intervals = props.retry().intervalsMs();
-        int index = Math.min(attempt, intervals.size() - 1);
-        int baseMs = intervals.get(index);
-        return queueNameForInterval(baseMs);
+        int index = Math.min(Math.max(attempt, 0), intervals.size() - 1);
+        return queueNameForInterval(intervals.get(index));
     }
 
     public int jitteredExpirationMs(int baseMs) {
-        // ±15% jitter, not less than 1000ms, not more than queue TTL
-        double jitter = 1.0 + (random.nextDouble() - 0.5) * 0.3; // 0.85 to 1.15
+        double jitter = 1.0 + (ThreadLocalRandom.current().nextDouble() - 0.5) * 0.3;
         int jittered = (int) (baseMs * jitter);
-        return Math.max(1000, jittered);
+        return Math.max(1000, Math.min(baseMs, jittered));
     }
 
     private String findQueueForAtLeast(int requiredMs) {
         var intervals = props.retry().intervalsMs();
-        for (int i = 0; i < intervals.size(); i++) {
-            if (intervals.get(i) >= requiredMs) {
-                return queueNameForInterval(intervals.get(i));
+        for (int interval : intervals) {
+            if (interval >= requiredMs) {
+                return queueNameForInterval(interval);
             }
         }
-        // If required exceeds all, use the last (5m)
         return queueNameForInterval(intervals.get(intervals.size() - 1));
     }
 
@@ -65,8 +59,30 @@ public class RetryRouter {
         };
     }
 
-    public void publishToRetry(SendNotification notification, int attempt, String queue, int retryAfterSeconds) {
-        var nextAttempt = attempt + 1;
+    private String routingKeyForQueue(String queue) {
+        return switch (queue) {
+            case "notify.send.retry.5s" -> "retry.5s";
+            case "notify.send.retry.15s" -> "retry.15s";
+            case "notify.send.retry.45s" -> "retry.45s";
+            case "notify.send.retry.2m" -> "retry.2m";
+            case "notify.send.retry.5m" -> "retry.5m";
+            default -> "retry.5m";
+        };
+    }
+
+    private int ttlForQueue(String queue) {
+        var intervals = props.retry().intervalsMs();
+        return switch (queue) {
+            case "notify.send.retry.5s" -> intervals.get(0);
+            case "notify.send.retry.15s" -> intervals.get(1);
+            case "notify.send.retry.45s" -> intervals.get(2);
+            case "notify.send.retry.2m" -> intervals.get(3);
+            default -> intervals.get(4);
+        };
+    }
+
+    public void publishToRetry(SendNotification notification, int attempt, String queue, int retryAfterSeconds, String traceparent) {
+        int nextAttempt = attempt + 1;
         var updatedNotification = new SendNotification(
                 notification.notificationId(),
                 notification.subscriptionId(),
@@ -78,17 +94,22 @@ public class RetryRouter {
                 nextAttempt
         );
 
-        // Mark as RETRY_SCHEDULED in DB
-        // Note: this is done by the caller (NotificationDispatchService) via SentNotificationRepository
+        int queueTtlMs = ttlForQueue(queue);
+        int expirationMs = retryAfterSeconds > 0
+                ? Math.min(queueTtlMs, Math.max(1000, retryAfterSeconds * 1000))
+                : jitteredExpirationMs(queueTtlMs);
 
-        // Publish to retry queue
-        amqpTemplate.convertAndSend(props.bus().retryExchange(), queue, updatedNotification, message -> {
+        amqpTemplate.convertAndSend(props.bus().retryExchange(), routingKeyForQueue(queue), updatedNotification, message -> {
             message.getMessageProperties().setHeader("x-attempt", nextAttempt);
-            message.getMessageProperties().setExpiration(String.valueOf(jitteredExpirationMs(
-                    props.retry().intervalsMs().get(Math.min(nextAttempt, props.retry().intervalsMs().size() - 1))
-            )));
-            // Copy traceparent header
+            message.getMessageProperties().setExpiration(String.valueOf(expirationMs));
+            if (traceparent != null && !traceparent.isBlank()) {
+                message.getMessageProperties().setHeader("traceparent", traceparent);
+            }
             return message;
         });
+    }
+
+    public void publishToRetry(SendNotification notification, int attempt, String queue, int retryAfterSeconds) {
+        publishToRetry(notification, attempt, queue, retryAfterSeconds, null);
     }
 }

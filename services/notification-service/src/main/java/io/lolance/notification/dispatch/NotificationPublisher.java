@@ -30,8 +30,7 @@ public class NotificationPublisher {
 
     private void publish(String exchange, String routingKey, SendNotification notification, long expirationMs) {
         amqpTemplate.convertAndSend(exchange, routingKey, notification, message -> {
-            message.getMessageProperties().setHeader("x-attempt", 0);
-            message.getMessageProperties().setHeader("traceparent", java.util.UUID.randomUUID().toString());
+            message.getMessageProperties().setHeader("x-attempt", notification.attempt());
             if (expirationMs > 0) {
                 message.getMessageProperties().setExpiration(String.valueOf(expirationMs));
             }

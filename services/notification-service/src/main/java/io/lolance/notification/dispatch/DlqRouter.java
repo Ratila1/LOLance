@@ -17,9 +17,10 @@ public class DlqRouter {
     }
 
     public void toDlq(SendNotification msg) {
-        // Update status to FAILED_PERMANENT in DB (caller should do this)
-        
-        // Publish to DLQ with attempt=5
+        toDlq(msg, null);
+    }
+
+    public void toDlq(SendNotification msg, String traceparent) {
         var dlqMessage = new SendNotification(
                 msg.notificationId(),
                 msg.subscriptionId(),
@@ -33,7 +34,9 @@ public class DlqRouter {
 
         amqpTemplate.convertAndSend(props.bus().retryExchange(), "dlq", dlqMessage, message -> {
             message.getMessageProperties().setHeader("x-attempt", 5);
-            // Copy traceparent header
+            if (traceparent != null && !traceparent.isBlank()) {
+                message.getMessageProperties().setHeader("traceparent", traceparent);
+            }
             return message;
         });
     }
