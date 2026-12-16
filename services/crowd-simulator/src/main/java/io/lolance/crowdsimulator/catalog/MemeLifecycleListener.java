@@ -18,7 +18,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 @Component
 public class MemeLifecycleListener {
-    private static final Pattern TICKER = Pattern.compile("[A-Z0-9]{2,8}");
+    private static final Pattern TICKER = Pattern.compile("[A-Z0-9][A-Z0-9-]{1,15}");
     private final MemeRegistry registry;
     private final KafkaTemplate<String, String> kafka;
     private final ObjectMapper json;

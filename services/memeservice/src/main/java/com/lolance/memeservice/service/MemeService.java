@@ -1,10 +1,8 @@
 package com.lolance.memeservice.service;
 
-import com.lolance.memeservice.dto.CreateMemeCommentRequest;
 import com.lolance.memeservice.dto.CreateMemeRequest;
 import com.lolance.memeservice.dto.IngestedMemeDto;
 import com.lolance.memeservice.dto.MemeAnalyticsResponse;
-import com.lolance.memeservice.dto.MemeCommentResponse;
 import com.lolance.memeservice.dto.MemeDetailResponse;
 import com.lolance.memeservice.dto.MemeReactionRequest;
 import com.lolance.memeservice.dto.MemeResponse;
@@ -31,10 +29,6 @@ public interface MemeService {
     MemeDetailResponse getMemeDetail(UUID id, int historyLimit);
 
     MemeAnalyticsResponse getMemeAnalytics(UUID id, int historyLimit);
-
-    Page<MemeCommentResponse> getMemeComments(UUID id, Pageable pageable);
-
-    MemeCommentResponse addMemeComment(UUID id, CreateMemeCommentRequest request);
 
     MemeAnalyticsResponse recordReactions(UUID id, MemeReactionRequest request);
 

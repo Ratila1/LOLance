@@ -24,6 +24,8 @@ meme:
     url: jdbc:postgresql://localhost:5433/meme_starter
     username: ${STARTER_DB_USER:starter}
     password: ${STARTER_DB_PASSWORD:starter}
+  kafka:
+    enabled: ${MEME_KAFKA_ENABLED:true}
 
 lolance:
   security:

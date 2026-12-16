@@ -1,18 +1,15 @@
 package com.lolance.memeservice.service.impl;
 
 import com.lolance.memeservice.model.Meme;
-import com.lolance.memeservice.model.MemeComment;
 import com.lolance.memeservice.model.MemeViralitySnapshot;
 import com.lolance.memeservice.model.enums.ForecastDirection;
 import com.lolance.memeservice.model.enums.MemeStatus;
 import com.lolance.memeservice.model.enums.TrendPhase;
-import com.lolance.memeservice.repository.MemeCommentRepository;
 import com.lolance.memeservice.repository.MemeRepository;
 import com.lolance.memeservice.repository.MemeViralitySnapshotRepository;
 import com.lolance.memeservice.service.ViralityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,28 +21,10 @@ import java.util.concurrent.ThreadLocalRandom;
 @RequiredArgsConstructor
 public class ViralityServiceImpl implements ViralityService {
 
-    private static final List<String> SAMPLE_AUTHORS = List.of(
-        "@капибара_на_чилле",
-        "@кот_в_шоке",
-        "@мемный_брокер",
-        "@тренд_аналитик",
-        "@олды_тут"
-    );
-
-    private static final List<String> SAMPLE_COMMENTS = List.of(
-        "Этот мем точно уйдёт в топ сегодня!",
-        "Беру на всю котлету, потенциал иксов очевиден.",
-        "Жиза, буквально моя утренняя планёрка.",
-        "Вижу разворот тренда, скоро будет пик.",
-        "Классика, репостнул во все чаты."
-    );
-
     private final MemeRepository memeRepository;
     private final MemeViralitySnapshotRepository snapshotRepository;
-    private final MemeCommentRepository commentRepository;
 
     @Override
-    @Scheduled(fixedDelayString = "${meme.virality.fixed-delay-ms:60000}")
     @Transactional
     public void updateViralityTick() {
         List<Meme> activeMemes = memeRepository.findAllByStatus(MemeStatus.ACTIVE);
@@ -66,17 +45,6 @@ public class ViralityServiceImpl implements ViralityService {
             long addedViews = Math.max(5L, Math.round(nextScore * random.nextDouble(2.0, 8.0)));
             long addedLikes = Math.max(1L, Math.round(addedViews * random.nextDouble(0.05, 0.16)));
             long addedReposts = Math.max(0L, Math.round(addedLikes * random.nextDouble(0.10, 0.35)));
-            long addedComments = random.nextDouble() < 0.65 ? random.nextLong(1, 3) : 0L;
-
-            for (long i = 0; i < addedComments; i++) {
-                String author = SAMPLE_AUTHORS.get(random.nextInt(SAMPLE_AUTHORS.size()));
-                String text = SAMPLE_COMMENTS.get(random.nextInt(SAMPLE_COMMENTS.size()));
-                commentRepository.save(MemeComment.builder()
-                    .meme(meme)
-                    .author(author)
-                    .text(text)
-                    .build());
-            }
 
             double roundedVelocity = Math.round(velocity * 100.0) / 100.0;
             ForecastDirection forecastDirection = computeForecastDirection(roundedVelocity);
@@ -86,7 +54,6 @@ public class ViralityServiceImpl implements ViralityService {
                 addedViews,
                 addedLikes,
                 addedReposts,
-                addedComments,
                 nextScore,
                 nextPhase,
                 forecastScore,

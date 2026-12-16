@@ -1,0 +1,162 @@
+package com.lolance.memeservice.service.impl;
+
+import com.lolance.memeservice.event.MemeDelisted;
+import com.lolance.memeservice.event.MemeListed;
+import com.lolance.memeservice.event.ReactionType;
+import com.lolance.memeservice.exception.MemeDelistedException;
+import com.lolance.memeservice.exception.MemeNotFoundException;
+import com.lolance.memeservice.model.enums.MemeStatus;
+import com.lolance.memeservice.repository.MemeRepository;
+import com.lolance.memeservice.repository.MemeRepository.MemeReactionRef;
+import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
+
+/**
+ * Buffers high-throughput reaction events in memory, caches meme status,
+ * and flushes aggregated deltas to PostgreSQL in periodic atomic batches.
+ */
+@Slf4j
+@Service
+public class ReactionBufferService {
+
+    private static final class ReactionAccumulator {
+        private final LongAdder views = new LongAdder();
+        private final LongAdder likes = new LongAdder();
+        private final LongAdder reposts = new LongAdder();
+
+        void add(ReactionType type, long count) {
+            switch (type) {
+                case VIEW -> views.add(count);
+                case LIKE -> likes.add(count);
+                case REPOST -> reposts.add(count);
+            }
+        }
+    }
+
+    private record PendingDelta(UUID memeId, long views, long likes, long reposts) {
+    }
+
+    private final MemeRepository memeRepository;
+    private final TransactionTemplate transactionTemplate;
+    private final ConcurrentHashMap<UUID, MemeReactionRef> byIdCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, MemeReactionRef> byTickerCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, ReactionAccumulator> buffer = new ConcurrentHashMap<>();
+
+    public ReactionBufferService(MemeRepository memeRepository, PlatformTransactionManager transactionManager) {
+        this.memeRepository = memeRepository;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    public MemeReactionRef enqueueReaction(String idOrTicker, ReactionType type, long count) {
+        MemeReactionRef ref = resolveRef(idOrTicker);
+        if (ref.status() == MemeStatus.ARCHIVED) {
+            throw new MemeDelistedException(ref.ticker());
+        }
+        buffer.computeIfAbsent(ref.id(), ignored -> new ReactionAccumulator()).add(type, count);
+        return ref;
+    }
+
+    @Scheduled(fixedDelayString = "${meme.reactions.flush-delay-ms:1000}")
+    @PreDestroy
+    public void flush() {
+        if (buffer.isEmpty()) {
+            return;
+        }
+        List<PendingDelta> batch = drainBuffer();
+        if (batch.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        transactionTemplate.executeWithoutResult(status -> {
+            for (PendingDelta delta : batch) {
+                double boost = delta.likes() * 0.08 + delta.reposts() * 0.15 + delta.views() * 0.005;
+                double forecastBoost = Math.min(12.0, boost * 2.0);
+                memeRepository.applyReactionDelta(
+                    delta.memeId(),
+                    delta.views(),
+                    delta.likes(),
+                    delta.reposts(),
+                    boost,
+                    forecastBoost,
+                    now
+                );
+            }
+        });
+        log.debug("Flushed aggregated reactions for {} memes", batch.size());
+    }
+
+    @EventListener
+    public void onMemeListed(MemeListed event) {
+        cacheRef(new MemeReactionRef(event.memeId(), event.ticker(), MemeStatus.ACTIVE));
+    }
+
+    @EventListener
+    public void onMemeDelisted(MemeDelisted event) {
+        cacheRef(new MemeReactionRef(event.memeId(), event.ticker(), MemeStatus.ARCHIVED));
+    }
+
+    public void clear() {
+        buffer.clear();
+        byIdCache.clear();
+        byTickerCache.clear();
+    }
+
+    private List<PendingDelta> drainBuffer() {
+        List<PendingDelta> batch = new ArrayList<>();
+        buffer.forEach((memeId, acc) -> {
+            long views = acc.views.sumThenReset();
+            long likes = acc.likes.sumThenReset();
+            long reposts = acc.reposts.sumThenReset();
+            if (views > 0 || likes > 0 || reposts > 0) {
+                batch.add(new PendingDelta(memeId, views, likes, reposts));
+            }
+        });
+        return batch;
+    }
+
+    private MemeReactionRef resolveRef(String idOrTicker) {
+        if (idOrTicker == null || idOrTicker.isBlank()) {
+            throw new IllegalArgumentException("Meme id or ticker must not be blank");
+        }
+        String trimmed = idOrTicker.trim();
+        try {
+            UUID id = UUID.fromString(trimmed);
+            MemeReactionRef cached = byIdCache.get(id);
+            if (cached != null) {
+                return cached;
+            }
+            MemeReactionRef loaded = memeRepository.findReactionRefById(id)
+                .orElseThrow(() -> new MemeNotFoundException(id));
+            cacheRef(loaded);
+            return loaded;
+        } catch (IllegalArgumentException ignored) {
+            String ticker = trimmed.toUpperCase(Locale.ROOT);
+            MemeReactionRef cached = byTickerCache.get(ticker);
+            if (cached != null) {
+                return cached;
+            }
+            MemeReactionRef loaded = memeRepository.findReactionRefByTicker(ticker)
+                .orElseThrow(() -> new MemeNotFoundException(ticker));
+            cacheRef(loaded);
+            return loaded;
+        }
+    }
+
+    private void cacheRef(MemeReactionRef ref) {
+        byIdCache.put(ref.id(), ref);
+        byTickerCache.put(ref.ticker().toUpperCase(Locale.ROOT), ref);
+    }
+}

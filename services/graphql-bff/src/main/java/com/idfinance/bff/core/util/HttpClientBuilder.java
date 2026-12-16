@@ -15,12 +15,24 @@ import java.time.Duration;
 @RequiredArgsConstructor
 public class HttpClientBuilder {
 
+    private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofSeconds(5);
+
     private final ApiExceptionResolver apiExceptionResolver;
 
     public <T> T createHttpClient(String baseUrl, Class<T> clientType) {
+        return createHttpClient(baseUrl, clientType, DEFAULT_CONNECT_TIMEOUT, DEFAULT_RESPONSE_TIMEOUT);
+    }
+
+    public <T> T createHttpClient(
+            String baseUrl,
+            Class<T> clientType,
+            Duration connectTimeout,
+            Duration responseTimeout
+    ) {
         HttpClient httpClient = HttpClient.create()
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 3000)
-                .responseTimeout(Duration.ofSeconds(5));
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, Math.toIntExact(connectTimeout.toMillis()))
+                .responseTimeout(responseTimeout);
         WebClient webClient = WebClient.builder()
                 .baseUrl(baseUrl)
                 .clientConnector(new ReactorClientHttpConnector(httpClient))

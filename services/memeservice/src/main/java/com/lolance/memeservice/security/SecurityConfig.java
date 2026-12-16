@@ -1,6 +1,7 @@
 package com.lolance.memeservice.security;
 
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -45,14 +46,17 @@ public class SecurityConfig {
     }
 
     @Bean
-    ApiKeyVerifier apiKeyVerifier(SecurityProperties properties, RestClient.Builder restClientBuilder) {
+    ApiKeyVerifier apiKeyVerifier(
+        SecurityProperties properties,
+        ObjectProvider<RestClient.Builder> restClientBuilderProvider
+    ) {
         String mode = properties.apiKey().mode();
         return switch (mode) {
             case "introspect" -> {
                 var factory = new SimpleClientHttpRequestFactory();
                 factory.setConnectTimeout((int) Duration.ofSeconds(2).toMillis());
                 factory.setReadTimeout((int) Duration.ofSeconds(5).toMillis());
-                RestClient client = restClientBuilder
+                RestClient client = restClientBuilderProvider.getIfAvailable(RestClient::builder)
                     .baseUrl(properties.apiKey().exchangeUrl())
                     .requestFactory(factory)
                     .build();
@@ -139,9 +143,7 @@ public class SecurityConfig {
                         .permitAll();
                 }
 
-                auth.requestMatchers(HttpMethod.POST, "/api/v1/memes/*/comments")
-                        .hasAnyRole("PLAYER", "MARKET_MAKER", "INTERNAL", "ADMIN")
-                    .requestMatchers(HttpMethod.POST, "/api/v1/memes/ingest", "/api/v1/memes")
+                auth.requestMatchers(HttpMethod.POST, "/api/v1/memes/ingest", "/api/v1/memes")
                         .hasAnyRole("INTERNAL", "ADMIN")
                     .requestMatchers(HttpMethod.DELETE, "/api/v1/memes/*")
                         .hasAnyRole("INTERNAL", "ADMIN")

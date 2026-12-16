@@ -1,18 +1,15 @@
 package com.lolance.memeservice.service.impl;
 
 import com.lolance.memeservice.model.Meme;
-import com.lolance.memeservice.model.MemeComment;
 import com.lolance.memeservice.model.MemeViralitySnapshot;
 import com.lolance.memeservice.model.Tag;
 import com.lolance.memeservice.model.enums.ForecastDirection;
 import com.lolance.memeservice.model.enums.MemeSource;
 import com.lolance.memeservice.model.enums.MemeStatus;
 import com.lolance.memeservice.model.enums.TrendPhase;
-import com.lolance.memeservice.dto.CreateMemeCommentRequest;
 import com.lolance.memeservice.dto.CreateMemeRequest;
 import com.lolance.memeservice.dto.IngestedMemeDto;
 import com.lolance.memeservice.dto.MemeAnalyticsResponse;
-import com.lolance.memeservice.dto.MemeCommentResponse;
 import com.lolance.memeservice.dto.MemeDetailResponse;
 import com.lolance.memeservice.dto.MemeReactionRequest;
 import com.lolance.memeservice.dto.MemeResponse;
@@ -23,14 +20,15 @@ import com.lolance.memeservice.event.HypeEvent;
 import com.lolance.memeservice.event.MemeDelisted;
 import com.lolance.memeservice.event.MemeEventPublisher;
 import com.lolance.memeservice.event.MemeListed;
+import com.lolance.memeservice.event.ReactionType;
 import com.lolance.memeservice.exception.DuplicateMemeException;
 import com.lolance.memeservice.exception.MemeDelistedException;
 import com.lolance.memeservice.exception.MemeNotFoundException;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.NewsItem;
 import com.lolance.memeservice.model.enums.DelistReason;
-import com.lolance.memeservice.repository.MemeCommentRepository;
 import com.lolance.memeservice.repository.MemeRepository;
+import com.lolance.memeservice.repository.MemeRepository.MemeReactionRef;
 import com.lolance.memeservice.repository.MemeViralitySnapshotRepository;
 import com.lolance.memeservice.repository.NewsItemRepository;
 import com.lolance.memeservice.service.MemeService;
@@ -66,13 +64,13 @@ public class MemeServiceImpl implements MemeService {
 
     private final MemeRepository memeRepository;
     private final MemeViralitySnapshotRepository snapshotRepository;
-    private final MemeCommentRepository commentRepository;
     private final NewsItemRepository newsItemRepository;
     private final TagService tagService;
     private final MemeStorageService storageService;
     private final MemeMapper memeMapper;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final MemeEventPublisher memeEventPublisher;
+    private final ReactionBufferService reactionBufferService;
 
     @Value("${meme.listing.initial-price-minor:1000}")
     private long initialPriceMinor = MemeListed.DEFAULT_INITIAL_PRICE_MINOR;
@@ -145,42 +143,10 @@ public class MemeServiceImpl implements MemeService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public Page<MemeCommentResponse> getMemeComments(UUID id, Pageable pageable) {
-        if (!memeRepository.existsById(id)) {
-            throw new MemeNotFoundException(id);
-        }
-        return commentRepository.findByMemeIdOrderByCreatedAtDesc(id, pageable)
-            .map(memeMapper::toCommentResponse);
-    }
-
-    @Override
-    @Transactional
-    public MemeCommentResponse addMemeComment(UUID id, CreateMemeCommentRequest request) {
-        Meme meme = findActiveOrThrow(id);
-        MemeComment comment = MemeComment.builder()
-            .meme(meme)
-            .author(request.author().trim())
-            .text(request.text().trim())
-            .build();
-        MemeComment saved = commentRepository.save(comment);
-        meme.incrementCommentsCount();
-        return memeMapper.toCommentResponse(saved);
-    }
-
-    @Override
     @Transactional
     public MemeAnalyticsResponse recordReactions(UUID id, MemeReactionRequest request) {
         Meme meme = findActiveOrThrow(id);
-        meme.recordReactions(request.views(), request.likes(), request.reposts());
-
-        double boost = request.likes() * 0.08 + request.reposts() * 0.15 + request.views() * 0.005;
-        if (boost > 0) {
-            double nextScore = Math.round((meme.getViralityScore() + boost) * 100.0) / 100.0;
-            TrendPhase nextPhase = nextScore > 75.0 ? TrendPhase.PEAK : TrendPhase.RISING;
-            double forecastScore = Math.min(100.0, Math.round((nextScore + Math.min(12.0, boost * 2.0)) * 100.0) / 100.0);
-            meme.recordAnalyticsTick(0L, 0L, 0L, 0L, nextScore, nextPhase, forecastScore, ForecastDirection.UP);
-        }
+        applyReactions(meme, request.views(), request.likes(), request.reposts());
 
         List<MemeViralitySnapshot> snapshots = snapshotRepository
             .findByMemeIdOrderByRecordedAtDesc(id, PageRequest.of(0, 20));
@@ -326,22 +292,31 @@ public class MemeServiceImpl implements MemeService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public void publishReactionEvent(String idOrTicker, SpecReactionRequest request) {
-        Meme meme = findByIdOrTicker(idOrTicker);
-        if (meme.getStatus() == MemeStatus.ARCHIVED) {
-            throw new MemeDelistedException(meme.getTicker());
-        }
+        MemeReactionRef ref = reactionBufferService.enqueueReaction(idOrTicker, request.type(), request.count());
+
         String source = (request.source() != null && !request.source().isBlank())
             ? request.source().trim()
             : "api";
         memeEventPublisher.publishHypeEvent(HypeEvent.of(
-            meme.getId(),
-            meme.getTicker(),
+            ref.id(),
+            ref.ticker(),
             request.type(),
             request.count(),
             source
         ));
+    }
+
+    private void applyReactions(Meme meme, long views, long likes, long reposts) {
+        meme.recordReactions(views, likes, reposts);
+
+        double boost = likes * 0.08 + reposts * 0.15 + views * 0.005;
+        if (boost > 0) {
+            double nextScore = Math.round((meme.getViralityScore() + boost) * 100.0) / 100.0;
+            TrendPhase nextPhase = nextScore > 75.0 ? TrendPhase.PEAK : TrendPhase.RISING;
+            double forecastScore = Math.min(100.0, Math.round((nextScore + Math.min(12.0, boost * 2.0)) * 100.0) / 100.0);
+            meme.recordAnalyticsTick(0L, 0L, 0L, nextScore, nextPhase, forecastScore, ForecastDirection.UP);
+        }
     }
 
     @Override

@@ -1,9 +1,7 @@
 package com.lolance.memeservice.controller;
 
-import com.lolance.memeservice.dto.CreateMemeCommentRequest;
 import com.lolance.memeservice.dto.CreateMemeRequest;
 import com.lolance.memeservice.dto.MemeAnalyticsResponse;
-import com.lolance.memeservice.dto.MemeCommentResponse;
 import com.lolance.memeservice.dto.MemeDetailResponse;
 import com.lolance.memeservice.dto.MemeReactionRequest;
 import com.lolance.memeservice.dto.MemeResponse;
@@ -87,22 +85,6 @@ public class MemeController {
     ) {
         validateLimit(historyLimit, "historyLimit", MAX_HISTORY_LIMIT);
         return memeService.getMemeAnalytics(id, historyLimit);
-    }
-
-    @GetMapping("/{id}/comments")
-    public Page<MemeCommentResponse> getMemeComments(
-        @PathVariable UUID id,
-        @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
-    ) {
-        return memeService.getMemeComments(id, pageable);
-    }
-
-    @PostMapping("/{id}/comments")
-    public ResponseEntity<MemeCommentResponse> addMemeComment(
-        @PathVariable UUID id,
-        @Valid @RequestBody CreateMemeCommentRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(memeService.addMemeComment(id, request));
     }
 
     @PostMapping("/{id}/reactions")

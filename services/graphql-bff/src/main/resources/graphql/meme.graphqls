@@ -1,0 +1,135 @@
+enum MemeSource {
+    TELEGRAM_MEMACHH
+    TELEGRAM_ITHUMOR
+    TELEGRAM_TWITT_OTA
+    TELEGRAM_RETRA
+    PINTEREST
+    STARTER
+    MANUAL
+}
+
+enum TrendPhase {
+    RISING
+    PEAK
+    COOLING
+    STABLE
+}
+
+enum MemeStatus {
+    ACTIVE
+    ARCHIVED
+}
+
+enum ForecastDirection {
+    UP
+    DOWN
+    STABLE
+}
+
+enum ReactionType {
+    VIEW
+    LIKE
+    REPOST
+}
+
+type Meme {
+    id: ID!
+    ticker: String!
+    title: String!
+    description: String
+    imageUrl: String!
+    contentType: String!
+    fileSizeBytes: Long
+    source: MemeSource!
+    sourceChannel: String
+    viralityScore: Float!
+    trendPhase: TrendPhase!
+    status: MemeStatus!
+    viewsCount: Long!
+    likesCount: Long!
+    repostsCount: Long!
+    commentsCount: Long!
+    forecastScore: Float!
+    forecastDirection: ForecastDirection!
+    tags: [String!]!
+    createdAt: String!
+    updatedAt: String!
+}
+
+type ViralitySnapshot {
+    id: Long!
+    viralityScore: Float!
+    velocity: Float!
+    syntheticViews: Long!
+    syntheticReactions: Long!
+    phase: TrendPhase!
+    recordedAt: String!
+}
+
+type MemeDetail {
+    meme: Meme!
+    history: [ViralitySnapshot!]!
+}
+
+type MemeAnalytics {
+    memeId: ID!
+    ticker: String!
+    viewsCount: Long!
+    likesCount: Long!
+    repostsCount: Long!
+    commentsCount: Long!
+    viralityScore: Float!
+    trendPhase: TrendPhase!
+    forecastScore: Float!
+    forecastDirection: ForecastDirection!
+    history: [ViralitySnapshot!]!
+}
+
+type MemePage {
+    content: [Meme!]!
+    totalElements: Long!
+    totalPages: Int!
+    number: Int!
+    size: Int!
+}
+
+input CreateMemeInput {
+    ticker: String!
+    title: String!
+    description: String
+    imagePath: String!
+    contentType: String!
+    fileSizeBytes: Long
+    tags: [String!]
+}
+
+input MemeReactionInput {
+    views: Long! = 0
+    likes: Long! = 0
+    reposts: Long! = 0
+}
+
+input SpecReactionInput {
+    type: ReactionType!
+    count: Long!
+    source: String
+}
+
+extend type Query {
+    memes(tags: [String!], page: Int! = 0, size: Int! = 20, sort: String): MemePage!
+    searchMemes(q: String, tags: [String!], from: String, to: String, page: Int! = 0, size: Int! = 20, sort: String): MemePage!
+    memesBatch(tickers: [String!]): [Meme!]!
+    meme(idOrTicker: String!): Meme
+    memeDetail(id: ID!, historyLimit: Int! = 20): MemeDetail
+    memeAnalytics(id: ID!, historyLimit: Int! = 20): MemeAnalytics
+    memeVirality(id: ID!, limit: Int! = 50): [ViralitySnapshot!]!
+}
+
+extend type Mutation {
+    createMeme(input: CreateMemeInput!): Meme!
+    archiveMeme(id: ID!): Boolean!
+    recordMemeReactions(id: ID!, input: MemeReactionInput!): MemeAnalytics!
+    publishMemeReaction(idOrTicker: String!, input: SpecReactionInput!): Boolean!
+    syncStarterMemes: Int!
+    delistMeme(idOrTicker: String!): Boolean!
+}

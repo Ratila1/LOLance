@@ -1,8 +1,6 @@
 package com.lolance.memeservice.controller;
 
-import com.lolance.memeservice.dto.CreateMemeCommentRequest;
 import com.lolance.memeservice.dto.MemeAnalyticsResponse;
-import com.lolance.memeservice.dto.MemeCommentResponse;
 import com.lolance.memeservice.dto.MemeDetailResponse;
 import com.lolance.memeservice.dto.MemeReactionRequest;
 import com.lolance.memeservice.dto.MemeResponse;
@@ -206,7 +204,6 @@ class MemeControllerTest {
             1200L,
             248L,
             42L,
-            18L,
             88.5,
             TrendPhase.PEAK,
             94.2,
@@ -220,34 +217,7 @@ class MemeControllerTest {
             .andExpect(jsonPath("$.viewsCount").value(1200))
             .andExpect(jsonPath("$.likesCount").value(248))
             .andExpect(jsonPath("$.repostsCount").value(42))
-            .andExpect(jsonPath("$.commentsCount").value(18))
             .andExpect(jsonPath("$.forecastDirection").value("UP"));
-    }
-
-    @Test
-    void getMemeComments_returnsPage() throws Exception {
-        UUID id = UUID.randomUUID();
-        MemeCommentResponse comment = new MemeCommentResponse(1L, "@capy", "Топ мем!", Instant.now());
-        when(memeService.getMemeComments(eq(id), any(Pageable.class)))
-            .thenReturn(new PageImpl<>(List.of(comment), PageRequest.of(0, 20), 1));
-
-        mockMvc.perform(get("/api/v1/memes/{id}/comments", id))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.content[0].author").value("@capy"))
-            .andExpect(jsonPath("$.content[0].text").value("Топ мем!"));
-    }
-
-    @Test
-    void addMemeComment_returns201() throws Exception {
-        UUID id = UUID.randomUUID();
-        MemeCommentResponse comment = new MemeCommentResponse(2L, "@user", "Огонь", Instant.now());
-        when(memeService.addMemeComment(eq(id), any(CreateMemeCommentRequest.class))).thenReturn(comment);
-
-        mockMvc.perform(post("/api/v1/memes/{id}/comments", id)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"author\":\"@user\",\"text\":\"Огонь\"}"))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.author").value("@user"));
     }
 
     @Test
@@ -259,7 +229,6 @@ class MemeControllerTest {
             100L,
             10L,
             5L,
-            0L,
             12.0,
             TrendPhase.RISING,
             15.0,
@@ -291,7 +260,6 @@ class MemeControllerTest {
             10.0,
             TrendPhase.STABLE,
             MemeStatus.ACTIVE,
-            0L,
             0L,
             0L,
             0L,

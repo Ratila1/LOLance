@@ -77,9 +77,6 @@ public class Meme {
     @Column(name = "reposts_count", nullable = false)
     private long repostsCount;
 
-    @Column(name = "comments_count", nullable = false)
-    private long commentsCount;
-
     @Column(name = "forecast_score", nullable = false)
     private double forecastScore;
 
@@ -175,7 +172,6 @@ public class Meme {
         long addedViews,
         long addedLikes,
         long addedReposts,
-        long addedComments,
         double viralityScore,
         TrendPhase trendPhase,
         double forecastScore,
@@ -184,7 +180,6 @@ public class Meme {
         this.viewsCount += Math.max(0L, addedViews);
         this.likesCount += Math.max(0L, addedLikes);
         this.repostsCount += Math.max(0L, addedReposts);
-        this.commentsCount += Math.max(0L, addedComments);
         this.viralityScore = viralityScore;
         this.trendPhase = trendPhase;
         this.forecastScore = forecastScore;
@@ -195,10 +190,6 @@ public class Meme {
         this.viewsCount += Math.max(0L, addedViews);
         this.likesCount += Math.max(0L, addedLikes);
         this.repostsCount += Math.max(0L, addedReposts);
-    }
-
-    public void incrementCommentsCount() {
-        this.commentsCount += 1L;
     }
 
     public void addTag(Tag tag) {
