@@ -19,4 +19,6 @@ jobs:
           distribution: temurin
           java-version: '25'
       - run: bash gradlew --no-daemon :crowd-simulator:build
+      - name: Verify the Docker input
+        run: test -s services/crowd-simulator/build/libs/crowd-simulator.jar
       - run: docker build -t lolance/crowd-simulator:ci services/crowd-simulator

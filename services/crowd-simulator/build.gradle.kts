@@ -38,3 +38,7 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+tasks.bootJar {
+    archiveFileName.set("crowd-simulator.jar")
+}
