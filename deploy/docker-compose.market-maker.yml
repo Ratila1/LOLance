@@ -1,0 +1,48 @@
+# Compose overlay for the market-maker (EXCHANGE_TODO.md group 6, PLAN_DANIK §13.1).
+#
+# `deploy/docker-compose.yml` must not be edited by the market-maker task, so this overlay adds the
+# service instead:
+#
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.market-maker.yml up -d market-maker
+#
+# MM_API_KEY must match BOOTSTRAP_MM_API_KEY of the exchange service.
+# MARKET_DATA_URL points at the market-data service once it is part of the stack; until then the
+# market maker keeps quoting with hype = 0 (the hype feed is a soft dependency).
+#
+# SINGLE INSTANCE ONLY. The bot owns the player behind MM_API_KEY: two replicas see each other's
+# orders in GET /api/orders, cancel and replace them, and fight over the book forever (each one also
+# doubles the request rate against the exchange's per-player limit). Scaling this service requires a
+# shared lease first; see README "Operational constraints".
+#
+# Only values that differ from src/main/resources/application.yml are listed here on purpose, so the
+# default lives in exactly one place.
+
+services:
+  market-maker:
+    build:
+      context: ../services/market-maker
+      dockerfile: Dockerfile
+    image: meme-exchange-market-maker:latest
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      EXCHANGE_URL: http://exchange:8081
+      MARKET_DATA_URL: http://market-data:8083
+      MM_API_KEY: change-me-bootstrap-mm-key
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8093/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      exchange:
+        condition: service_healthy
