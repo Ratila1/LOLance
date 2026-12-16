@@ -1,7 +1,6 @@
 package io.lolance.notification.ingest;
 
 import io.lolance.contracts.Topics;
-import io.lolance.contracts.events.Side;
 import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.notification.support.AbstractIT;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -51,7 +50,7 @@ class KafkaErrorHandlingIT extends AbstractIT {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                Side.BUY,
+                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
         var validRecord = new ProducerRecord<String, Object>(Topics.TRADES, "STONKS", validEvent);

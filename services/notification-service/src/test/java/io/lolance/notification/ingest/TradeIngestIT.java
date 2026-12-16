@@ -1,6 +1,5 @@
 package io.lolance.notification.ingest;
 
-import io.lolance.contracts.events.Side;
 import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.notification.support.AbstractIT;
 import io.lolance.notification.support.TestAwait;
@@ -58,7 +57,7 @@ class TradeIngestIT extends AbstractIT {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                Side.BUY,
+                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
         sendTrade("TEST1", event);
@@ -88,7 +87,7 @@ class TradeIngestIT extends AbstractIT {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                Side.BUY,
+                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
 
@@ -118,7 +117,7 @@ class TradeIngestIT extends AbstractIT {
                 UUID.randomUUID(),
                 null,
                 null,
-                Side.BUY,
+                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.DELISTING_SETTLEMENT
         );
         sendTrade("TEST3", event);
@@ -147,7 +146,7 @@ class TradeIngestIT extends AbstractIT {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                Side.BUY,
+                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
         sendTrade("TEST4", event);

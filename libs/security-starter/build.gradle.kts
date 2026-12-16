@@ -7,7 +7,7 @@ plugins {
 }
 
 dependencies {
-    api(platform("org.springframework.boot:spring-boot-dependencies:4.0.0-M3"))
+    api(platform("org.springframework.boot:spring-boot-dependencies:4.0.9"))
     // Exposed to consumers: the starter's public API (filters, security config) requires them.
     api("org.springframework.boot:spring-boot-starter-security")
     api("org.springframework.boot:spring-boot-starter-webmvc")

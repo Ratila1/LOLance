@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPattern": "/api/orderbook/[^/]+"
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "ticker": "STONKS",
+      "lastPriceMinor": 120,
+      "bids": [
+        { "priceMinor": 119, "quantity": 5 }
+      ],
+      "asks": [
+        { "priceMinor": 121, "quantity": 7 }
+      ],
+      "asOf": "2026-12-09T10:10:00Z"
+    }
+  }
+}

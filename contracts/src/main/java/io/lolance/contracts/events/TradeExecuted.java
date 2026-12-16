@@ -1,8 +1,10 @@
 package io.lolance.contracts.events;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Instant;
 import java.util.UUID;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record TradeExecuted(
         UUID eventId,
         Instant occurredAt,
@@ -19,6 +21,6 @@ public record TradeExecuted(
         Side aggressorSide,
         TradeKind kind
 ) implements MemexEvent {
-
+    public enum Side { BUY, SELL }
     public enum TradeKind { MATCH, DELISTING_SETTLEMENT }
 }

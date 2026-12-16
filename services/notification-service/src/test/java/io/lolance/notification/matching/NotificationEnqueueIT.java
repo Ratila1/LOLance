@@ -1,7 +1,6 @@
 package io.lolance.notification.matching;
 
 import io.lolance.contracts.events.NewsPublished;
-import io.lolance.contracts.events.Side;
 import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.support.AbstractIT;
@@ -43,7 +42,7 @@ class NotificationEnqueueIT extends AbstractIT {
         var event = new TradeExecuted(
                 eventId, Instant.now(), 1, UUID.randomUUID(), 1L,
                 "TEST", 15000L, 10L, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), Side.BUY, TradeExecuted.TradeKind.MATCH
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH
         );
 
         // Matching only logs notifications for existing subscriptions.

@@ -10,6 +10,9 @@
 **/out/
 **/target/
 
+# Test tooling
+**/.jqwik-database
+
 # OS
 .DS_Store
 Thumbs.db
@@ -27,6 +30,21 @@ Thumbs.db
 
 # Temp
 /tmp/
+
+skills/
+kilo.json
+review.md
+
+# Python
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+*.pyc
+
+# Runtime / large raw media
+services/memeservice/data/
+services/meme-starter/raw_memes/
+services/meme-starter/processed_memes/
 
 work/
 scripts/

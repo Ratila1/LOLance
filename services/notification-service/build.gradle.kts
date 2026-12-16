@@ -8,7 +8,7 @@ plugins {
 }
 
 dependencies {
-    implementation(platform("org.springframework.boot:spring-boot-dependencies:4.0.0-M3"))
+    implementation(platform("org.springframework.boot:spring-boot-dependencies:4.0.9"))
     implementation(platform("com.fasterxml.jackson:jackson-bom:2.18.0"))
     implementation(platform("io.micrometer:micrometer-bom:1.14.0"))
     implementation(platform("org.testcontainers:testcontainers-bom:1.20.3"))
@@ -53,6 +53,9 @@ dependencies {
 
     // Test
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // Boot 4 split the test slices out of the core test starter.
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.kafka:spring-kafka-test")
     testImplementation("org.springframework.amqp:spring-rabbit-test")
