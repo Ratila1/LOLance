@@ -2,12 +2,16 @@ package com.idfinance.bff.core.resilience;
 
 import com.idfinance.bff.exchange.service.impl.DefaultAuthService;
 import com.idfinance.bff.exchange.service.impl.DefaultInstrumentService;
-import com.idfinance.bff.exchange.service.impl.DefaultMarketDataService;
 import com.idfinance.bff.exchange.service.impl.DefaultOrderService;
 import com.idfinance.bff.exchange.service.impl.DefaultPlayerService;
 import com.idfinance.bff.exchange.service.impl.DefaultPortfolioService;
 import com.idfinance.bff.exchange.service.impl.DefaultQuoteService;
 import com.idfinance.bff.exchange.service.impl.DefaultTradesService;
+import com.idfinance.bff.market_data.service.impl.DefaultCandleService;
+import com.idfinance.bff.market_data.service.impl.DefaultHypeService;
+import com.idfinance.bff.market_data.service.impl.DefaultLeaderboardService;
+import com.idfinance.bff.market_data.service.impl.DefaultMarketQuoteService;
+import com.idfinance.bff.market_data.service.impl.DefaultMoversService;
 import com.idfinance.bff.meme.service.impl.DefaultMemeAnalyticsService;
 import com.idfinance.bff.meme.service.impl.DefaultMemeReactionService;
 import com.idfinance.bff.meme.service.impl.DefaultMemeService;
@@ -30,6 +34,7 @@ class ServiceResilienceAnnotationCoverageTest {
 
     private static final String EXCHANGE_SERVICE = "exchange-service";
     private static final String MEME_SERVICE = "meme-service";
+    private static final String MARKET_DATA_SERVICE = "market-data-service";
 
     private static final Map<Class<?>, String> HTTP_CALLING_SERVICES = new LinkedHashMap<>();
 
@@ -46,6 +51,12 @@ class ServiceResilienceAnnotationCoverageTest {
         HTTP_CALLING_SERVICES.put(DefaultMemeAnalyticsService.class, MEME_SERVICE);
         HTTP_CALLING_SERVICES.put(DefaultMemeReactionService.class, MEME_SERVICE);
         HTTP_CALLING_SERVICES.put(DefaultNewsService.class, MEME_SERVICE);
+
+        HTTP_CALLING_SERVICES.put(DefaultMarketQuoteService.class, MARKET_DATA_SERVICE);
+        HTTP_CALLING_SERVICES.put(DefaultCandleService.class, MARKET_DATA_SERVICE);
+        HTTP_CALLING_SERVICES.put(DefaultHypeService.class, MARKET_DATA_SERVICE);
+        HTTP_CALLING_SERVICES.put(DefaultMoversService.class, MARKET_DATA_SERVICE);
+        HTTP_CALLING_SERVICES.put(DefaultLeaderboardService.class, MARKET_DATA_SERVICE);
     }
 
     @Test
@@ -110,16 +121,6 @@ class ServiceResilienceAnnotationCoverageTest {
                                 .isNotEqualTo("Bulkhead");
                     }
                 }));
-    }
-
-    @Test
-    void marketDataServiceIsExplicitlyExcludedBecauseItHasNoHttpCallsYet() {
-        assertThat(HTTP_CALLING_SERVICES)
-                .as("DefaultMarketDataService currently has no methods and is excluded from resilience annotation coverage")
-                .doesNotContainKey(DefaultMarketDataService.class);
-        assertThat(publicDeclaredMethods(DefaultMarketDataService.class))
-                .as("DefaultMarketDataService is expected to declare no public methods")
-                .isEmpty();
     }
 
     private static List<Method> publicDeclaredMethods(Class<?> type) {

@@ -4,14 +4,11 @@ import com.idfinance.bff.core.exception.ExchangeApiException;
 import com.idfinance.bff.core.exception.TransientUpstreamException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import io.netty.channel.ConnectTimeoutException;
-import io.netty.handler.timeout.ReadTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.service.annotation.GetExchange;
 import tools.jackson.databind.ObjectMapper;
 
@@ -21,7 +18,8 @@ import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.SocketTimeoutException;
-import java.net.URI;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
@@ -123,7 +121,7 @@ class HttpClientBuilderTest {
                     assertThat(ex.getCode()).isEqualTo("UPSTREAM_UNAVAILABLE");
                     assertThat(ex.getMessage()).isEqualTo("Upstream service is unavailable");
                     assertThat(ex.getMessage()).doesNotContain("127.0.0.1");
-                    assertThat(ex.getCause()).isNotNull();
+                    assertThat(ex.getCause()).isInstanceOf(ResourceAccessException.class);
                     assertThat(ex.getExtensions())
                             .containsEntry("type", "about:blank")
                             .containsEntry("title", "Service Unavailable")
@@ -146,18 +144,19 @@ class HttpClientBuilderTest {
         assertThat(classify(new SocketTimeoutException("read timed out")))
                 .isInstanceOfSatisfying(TransientUpstreamException.class,
                         ex -> assertThat(ex.getKind()).isEqualTo(TransientUpstreamException.Kind.TIMEOUT));
-        assertThat(classify(new ReadTimeoutException()))
+        assertThat(classify(new HttpTimeoutException("request timed out")))
                 .isInstanceOfSatisfying(TransientUpstreamException.class,
                         ex -> assertThat(ex.getKind()).isEqualTo(TransientUpstreamException.Kind.TIMEOUT));
-        assertThat(classify(new ConnectTimeoutException("connect timed out")))
+        assertThat(classify(new HttpConnectTimeoutException("connect timed out")))
                 .isInstanceOfSatisfying(TransientUpstreamException.class,
                         ex -> assertThat(ex.getKind()).isEqualTo(TransientUpstreamException.Kind.TIMEOUT));
     }
 
     @Test
-    void timeoutCauseInsideWebClientRequestExceptionIsClassifiedAsTimeout() {
-        WebClientRequestException wrapper = webClientRequestException(
-                new java.util.concurrent.TimeoutException("timed out"));
+    void timeoutCauseInsideResourceAccessExceptionIsClassifiedAsTimeout() {
+        ResourceAccessException wrapper = new ResourceAccessException(
+                "I/O error on GET request for \"http://internal-secret-host:8082/api/memes\": timed out",
+                new HttpTimeoutException("timed out"));
 
         assertThat(HttpClientBuilder.translateTransientFailure(wrapper))
                 .isInstanceOfSatisfying(TransientUpstreamException.class, ex -> {
@@ -170,8 +169,9 @@ class HttpClientBuilderTest {
     }
 
     @Test
-    void connectionFailureInsideWebClientRequestExceptionIsClassifiedAsUnavailable() {
-        WebClientRequestException wrapper = webClientRequestException(
+    void connectionFailureInsideResourceAccessExceptionIsClassifiedAsUnavailable() {
+        ResourceAccessException wrapper = new ResourceAccessException(
+                "I/O error on GET request for \"http://internal-secret-host:8082/api/memes\"",
                 new ConnectException("Connection refused"));
 
         assertThat(HttpClientBuilder.translateTransientFailure(wrapper))
@@ -198,15 +198,6 @@ class HttpClientBuilderTest {
 
     private Throwable classify(Throwable cause) {
         return HttpClientBuilder.translateTransientFailure(cause);
-    }
-
-    private WebClientRequestException webClientRequestException(Throwable cause) {
-        return new WebClientRequestException(
-                cause,
-                HttpMethod.GET,
-                URI.create("http://internal-secret-host:8082/api/memes"),
-                new HttpHeaders()
-        );
     }
 
     private String baseUrl() {

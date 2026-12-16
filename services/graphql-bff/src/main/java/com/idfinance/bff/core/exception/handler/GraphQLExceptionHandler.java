@@ -14,9 +14,10 @@ import org.springframework.graphql.execution.DataFetcherExceptionResolverAdapter
 import org.springframework.stereotype.Component;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
-import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
@@ -159,7 +160,7 @@ public class GraphQLExceptionHandler extends DataFetcherExceptionResolverAdapter
     }
 
     private boolean isTransportFailure(Throwable ex) {
-        return hasCause(ex, WebClientRequestException.class) || hasTimeoutCause(ex);
+        return hasCause(ex, ResourceAccessException.class) || hasTimeoutCause(ex);
     }
 
     private boolean hasTimeoutCause(Throwable ex) {
@@ -167,8 +168,7 @@ public class GraphQLExceptionHandler extends DataFetcherExceptionResolverAdapter
         while (current != null) {
             if (current instanceof TimeoutException
                     || current instanceof SocketTimeoutException
-                    || current instanceof io.netty.handler.timeout.TimeoutException
-                    || current instanceof io.netty.channel.ConnectTimeoutException) {
+                    || current instanceof HttpTimeoutException) {
                 return true;
             }
             current = current.getCause() == current ? null : current.getCause();

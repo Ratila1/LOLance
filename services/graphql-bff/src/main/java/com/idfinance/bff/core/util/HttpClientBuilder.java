@@ -2,20 +2,25 @@ package com.idfinance.bff.core.util;
 
 import com.idfinance.bff.core.exception.ExchangeApiException;
 import com.idfinance.bff.core.exception.TransientUpstreamException;
-import io.netty.channel.ChannelOption;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
-import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientRequestException;
-import org.springframework.web.reactive.function.client.support.WebClientAdapter;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.support.RestClientAdapter;
+import org.springframework.web.service.invoker.HttpExchangeAdapter;
+import org.springframework.web.service.invoker.HttpRequestValues;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
-import reactor.netty.http.client.HttpClient;
 
 import java.net.SocketTimeoutException;
+import java.net.http.HttpClient;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 
 @Component
 @RequiredArgsConstructor
@@ -36,26 +41,83 @@ public class HttpClientBuilder {
             Duration connectTimeout,
             Duration responseTimeout
     ) {
-        HttpClient httpClient = HttpClient.create()
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, Math.toIntExact(connectTimeout.toMillis()))
-                .responseTimeout(responseTimeout);
-        WebClient webClient = WebClient.builder()
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(connectTimeout)
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(responseTimeout);
+
+        RestClient restClient = RestClient.builder()
                 .baseUrl(baseUrl)
-                .clientConnector(new ReactorClientHttpConnector(httpClient))
-                .filter(transientErrorTranslationFilter())
+                .requestFactory(requestFactory)
                 .defaultStatusHandler(
                         status -> status.is4xxClientError() || status.is5xxServerError(),
                         apiExceptionResolver::toExchangeApiException
                 )
                 .build();
-        WebClientAdapter adapter = WebClientAdapter.create(webClient);
-        HttpServiceProxyFactory factory = HttpServiceProxyFactory.builderFor(adapter).build();
+        RestClientAdapter adapter = RestClientAdapter.create(restClient);
+        HttpServiceProxyFactory factory = HttpServiceProxyFactory
+                .builderFor(transientErrorTranslationFilter(adapter))
+                .build();
         return factory.createClient(clientType);
     }
 
-    static ExchangeFilterFunction transientErrorTranslationFilter() {
-        return (request, next) -> next.exchange(request)
-                .onErrorMap(HttpClientBuilder::translateTransientFailure);
+    static HttpExchangeAdapter transientErrorTranslationFilter(HttpExchangeAdapter delegate) {
+        return new HttpExchangeAdapter() {
+            @Override
+            public boolean supportsRequestAttributes() {
+                return delegate.supportsRequestAttributes();
+            }
+
+            @Override
+            public void exchange(HttpRequestValues requestValues) {
+                translate(() -> {
+                    delegate.exchange(requestValues);
+                    return null;
+                });
+            }
+
+            @Override
+            public HttpHeaders exchangeForHeaders(HttpRequestValues requestValues) {
+                return translate(() -> delegate.exchangeForHeaders(requestValues));
+            }
+
+            @Override
+            public <T> T exchangeForBody(
+                    HttpRequestValues requestValues,
+                    ParameterizedTypeReference<T> bodyType
+            ) {
+                return translate(() -> delegate.exchangeForBody(requestValues, bodyType));
+            }
+
+            @Override
+            public ResponseEntity<Void> exchangeForBodilessEntity(HttpRequestValues requestValues) {
+                return translate(() -> delegate.exchangeForBodilessEntity(requestValues));
+            }
+
+            @Override
+            public <T> ResponseEntity<T> exchangeForEntity(
+                    HttpRequestValues requestValues,
+                    ParameterizedTypeReference<T> bodyType
+            ) {
+                return translate(() -> delegate.exchangeForEntity(requestValues, bodyType));
+            }
+        };
+    }
+
+    private static <T> T translate(Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (Throwable throwable) {
+            Throwable translated = translateTransientFailure(throwable);
+            if (translated instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            if (translated instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException(translated);
+        }
     }
 
     static Throwable translateTransientFailure(Throwable throwable) {
@@ -65,7 +127,7 @@ public class HttpClientBuilder {
         if (hasTimeoutCause(throwable)) {
             return TransientUpstreamException.timeout(throwable);
         }
-        if (hasCause(throwable, WebClientRequestException.class)) {
+        if (hasCause(throwable, ResourceAccessException.class)) {
             return TransientUpstreamException.unavailable(throwable);
         }
         return throwable;
@@ -76,8 +138,7 @@ public class HttpClientBuilder {
         while (current != null) {
             if (current instanceof TimeoutException
                     || current instanceof SocketTimeoutException
-                    || current instanceof io.netty.handler.timeout.TimeoutException
-                    || current instanceof io.netty.channel.ConnectTimeoutException) {
+                    || current instanceof HttpTimeoutException) {
                 return true;
             }
             current = nextCause(current);

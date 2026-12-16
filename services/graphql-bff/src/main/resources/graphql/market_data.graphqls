@@ -1,0 +1,91 @@
+type MarketQuote {
+    ticker: String!
+    lastPriceMinor: Long!
+    change1mPct: Float!
+    change15mPct: Float!
+    volume15m: Long!
+    asOf: String!
+}
+
+type Candle {
+    ticker: String!
+    interval: String!
+    openTime: String!
+    open: Long!
+    high: Long!
+    low: Long!
+    close: Long!
+    volume: Long!
+    trades: Long!
+}
+
+type HypeTotals {
+    views: Long!
+    likes: Long!
+    reposts: Long!
+}
+
+type Hype {
+    ticker: String!
+    window: String!
+    index: Float!
+    eventsCount: Long!
+    ratePerMin: Float!
+    velocity: Float!
+    trend: String!
+    totals: HypeTotals!
+    computedAt: String!
+}
+
+type HypeBatch {
+    items: [Hype!]!
+}
+
+type HypePoint {
+    t: String!
+    value: Float!
+}
+
+type HypeSeries {
+    ticker: String!
+    step: String!
+    points: [HypePoint!]!
+}
+
+type Mover {
+    ticker: String!
+    changePct: Float!
+    lastPriceMinor: Long!
+    hypeIndex: Float!
+    velocity: Float!
+    trend: String!
+}
+
+type Movers {
+    window: String!
+    items: [Mover!]!
+}
+
+type LeaderboardEntry {
+    rank: Int!
+    playerId: ID!
+    displayName: String!
+    portfolioValueMinor: Long!
+    cashMinor: Long!
+    positionsValueMinor: Long!
+}
+
+type Leaderboard {
+    asOf: String!
+    entries: [LeaderboardEntry!]!
+}
+
+extend type Query {
+    marketQuotes: [MarketQuote!]!
+    marketCandles(ticker: String!, interval: String! = "1m", from: String, to: String, limit: Int! = 100): [Candle!]!
+    marketHype(ticker: String!, window: String! = "15m"): Hype!
+    marketHypeBatch(tickers: [String!]!, window: String! = "15m"): HypeBatch!
+    marketHypeSeries(ticker: String!, window: String! = "1h", step: String! = "1m"): HypeSeries!
+    marketTopMovers(window: String! = "15m", by: String! = "price", limit: Int! = 10, offset: Int! = 0): Movers!
+    marketLeaderboard(limit: Int! = 50): Leaderboard!
+}

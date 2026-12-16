@@ -26,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class Resilience4jConfigurationTest {
 
-    private static final List<String> INSTANCE_NAMES = List.of("exchange-service", "meme-service");
+    private static final List<String> INSTANCE_NAMES = List.of(
+            "exchange-service", "meme-service", "market-data-service");
 
     @Autowired
     private CircuitBreakerRegistry circuitBreakerRegistry;

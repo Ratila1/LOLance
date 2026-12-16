@@ -3,24 +3,34 @@ package com.idfinance.bff.core.util;
 import com.idfinance.bff.core.exception.ExchangeApiException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRequest;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 
 @Component
 @RequiredArgsConstructor
 public class ApiExceptionResolver {
     private final ObjectMapper objectMapper;
 
-    public Mono<Throwable> toExchangeApiException(ClientResponse response) {
-        int status = response.statusCode().value();
-        var headers = response.headers().asHttpHeaders();
-        return response.bodyToMono(String.class)
-                .defaultIfEmpty("")
-                .map(body -> parseProblem(status, body, headers));
+    public void toExchangeApiException(HttpRequest request, ClientHttpResponse response) throws IOException {
+        int status = response.getStatusCode().value();
+        HttpHeaders headers = response.getHeaders();
+        String body = new String(response.getBody().readAllBytes(), charset(headers));
+        throw parseProblem(status, body, headers);
+    }
+
+    private static Charset charset(HttpHeaders headers) {
+        MediaType contentType = headers.getContentType();
+        return contentType != null && contentType.getCharset() != null
+                ? contentType.getCharset()
+                : StandardCharsets.UTF_8;
     }
 
     private ExchangeApiException parseProblem(int status, String body, HttpHeaders headers) {

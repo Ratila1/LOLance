@@ -19,9 +19,16 @@ resilience4j:
         minimum-number-of-calls: 5
         wait-duration-in-open-state: 5s
         permitted-number-of-calls-in-half-open-state: 2
+      market-data-service:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        wait-duration-in-open-state: 5s
+        permitted-number-of-calls-in-half-open-state: 2
   retry:
     instances:
       exchange-service:
         wait-duration: 200ms
       meme-service:
+        wait-duration: 200ms
+      market-data-service:
         wait-duration: 200ms

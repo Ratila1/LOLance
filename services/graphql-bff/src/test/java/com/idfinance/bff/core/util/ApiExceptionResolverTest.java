@@ -3,13 +3,16 @@ package com.idfinance.bff.core.util;
 import com.idfinance.bff.core.exception.ExchangeApiException;
 import com.idfinance.bff.core.exception.TransientUpstreamException;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class ApiExceptionResolverTest {
 
@@ -17,16 +20,18 @@ class ApiExceptionResolverTest {
 
     @Test
     void clientErrorProducesProblemDetailsInExchangeApiException() {
-        ClientResponse response = ClientResponse.create(HttpStatus.BAD_REQUEST)
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_PROBLEM_JSON_VALUE)
-                .body("""
-                        {"type":"https://errors.example.com/invalid-ticker",
-                         "title":"Invalid ticker","detail":"Ticker must not be blank",
-                         "instance":"/api/orders","code":"BAD_REQUEST","traceId":"trace-4xx","status":400}
-                        """)
-                .build();
+        MockClientHttpResponse response = response(
+                HttpStatus.BAD_REQUEST,
+                MediaType.APPLICATION_PROBLEM_JSON,
+                """
+                {"type":"https://errors.example.com/invalid-ticker",
+                 "title":"Invalid ticker","detail":"Ticker must not be blank",
+                 "instance":"/api/orders","code":"BAD_REQUEST","traceId":"trace-4xx","status":400}
+                """
+        );
 
-        Throwable thrown = resolver.toExchangeApiException(response).block();
+        Throwable thrown = catchThrowable(
+                () -> resolver.toExchangeApiException(null, response));
 
         assertThat(thrown).isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
             assertThat(ex.getStatus()).isEqualTo(400);
@@ -52,14 +57,17 @@ class ApiExceptionResolverTest {
 
     @Test
     void clientErrorRateLimitHeadersArePreserved() {
-        ClientResponse response = ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
-                .header("Retry-After", "30")
-                .header("X-RateLimit-Limit", "100")
-                .header("X-RateLimit-Remaining", "0")
-                .body("{\"title\":\"Too many requests\",\"code\":\"RATE_LIMITED\"}")
-                .build();
+        MockClientHttpResponse response = response(
+                HttpStatus.TOO_MANY_REQUESTS,
+                MediaType.APPLICATION_PROBLEM_JSON,
+                "{\"title\":\"Too many requests\",\"code\":\"RATE_LIMITED\"}"
+        );
+        response.getHeaders().add("Retry-After", "30");
+        response.getHeaders().add("X-RateLimit-Limit", "100");
+        response.getHeaders().add("X-RateLimit-Remaining", "0");
 
-        Throwable thrown = resolver.toExchangeApiException(response).block();
+        Throwable thrown = catchThrowable(
+                () -> resolver.toExchangeApiException(null, response));
 
         assertThat(thrown).isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
             assertThat(ex.getStatus()).isEqualTo(429);
@@ -69,26 +77,28 @@ class ApiExceptionResolverTest {
                     .containsEntry("title", "Too many requests")
                     .containsEntry("status", 429)
                     .containsEntry("httpStatus", 429)
-                    .containsEntry("retryAfter", java.util.List.of("30"))
-                    .containsEntry("rateLimitLimit", java.util.List.of("100"))
-                    .containsEntry("rateLimitRemaining", java.util.List.of("0"));
+                    .containsEntry("retryAfter", List.of("30"))
+                    .containsEntry("rateLimitLimit", List.of("100"))
+                    .containsEntry("rateLimitRemaining", List.of("0"));
         });
     }
 
     @Test
     void serverErrorPassesThroughUpstreamProblemDetails() {
-        ClientResponse response = ClientResponse.create(HttpStatus.BAD_GATEWAY)
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_PROBLEM_JSON_VALUE)
-                .body("""
-                        {"type":"https://errors.example.com/upstream-failure",
-                         "title":"Upstream failure",
-                         "detail":"Upstream database unavailable",
-                         "instance":"/api/memes/STONKS",
-                         "code":"STORAGE_ERROR","traceId":"trace-5xx","status":502}
-                        """)
-                .build();
+        MockClientHttpResponse response = response(
+                HttpStatus.BAD_GATEWAY,
+                MediaType.APPLICATION_PROBLEM_JSON,
+                """
+                {"type":"https://errors.example.com/upstream-failure",
+                 "title":"Upstream failure",
+                 "detail":"Upstream database unavailable",
+                 "instance":"/api/memes/STONKS",
+                 "code":"STORAGE_ERROR","traceId":"trace-5xx","status":502}
+                """
+        );
 
-        Throwable thrown = resolver.toExchangeApiException(response).block();
+        Throwable thrown = catchThrowable(
+                () -> resolver.toExchangeApiException(null, response));
 
         assertThat(thrown).isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
             assertThat(ex.getStatus()).isEqualTo(502);
@@ -114,11 +124,14 @@ class ApiExceptionResolverTest {
 
     @Test
     void serverErrorWithNonJsonBodyStillProducesExchangeApiException() {
-        ClientResponse response = ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
-                .body("upstream service unavailable")
-                .build();
+        MockClientHttpResponse response = response(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                MediaType.TEXT_PLAIN,
+                "upstream service unavailable"
+        );
 
-        Throwable thrown = resolver.toExchangeApiException(response).block();
+        Throwable thrown = catchThrowable(
+                () -> resolver.toExchangeApiException(null, response));
 
         assertThat(thrown).isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
             assertThat(ex.getStatus()).isEqualTo(503);
@@ -136,5 +149,35 @@ class ApiExceptionResolverTest {
                     .doesNotContainKey("traceId");
         });
         assertThat(thrown).isNotInstanceOf(TransientUpstreamException.class);
+    }
+
+    @Test
+    void serverErrorWithEmptyBodyStillProducesExchangeApiException() {
+        MockClientHttpResponse response = response(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                MediaType.APPLICATION_PROBLEM_JSON,
+                ""
+        );
+
+        Throwable thrown = catchThrowable(
+                () -> resolver.toExchangeApiException(null, response));
+
+        assertThat(thrown).isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
+            assertThat(ex.getStatus()).isEqualTo(500);
+            assertThat(ex.getTitle()).isEqualTo("HTTP 500");
+            assertThat(ex.getDetail()).isNull();
+            assertThat(ex.getExtensions())
+                    .containsEntry("title", "HTTP 500")
+                    .containsEntry("status", 500)
+                    .containsEntry("httpStatus", 500)
+                    .doesNotContainKey("detail");
+        });
+    }
+
+    private static MockClientHttpResponse response(HttpStatus status, MediaType contentType, String body) {
+        MockClientHttpResponse response = new MockClientHttpResponse(
+                body.getBytes(StandardCharsets.UTF_8), status);
+        response.getHeaders().setContentType(contentType);
+        return response;
     }
 }

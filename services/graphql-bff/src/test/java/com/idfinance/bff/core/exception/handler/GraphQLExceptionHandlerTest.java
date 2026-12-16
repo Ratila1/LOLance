@@ -14,13 +14,12 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
-import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.net.ConnectException;
-import java.net.URI;
+import java.net.http.HttpTimeoutException;
 import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -226,11 +225,9 @@ class GraphQLExceptionHandlerTest {
 
     @Test
     void transportFailureMapsToSafeUpstreamError() {
-        WebClientRequestException ex = new WebClientRequestException(
-                new ConnectException("Connection refused"),
-                HttpMethod.GET,
-                URI.create("http://internal-secret-host:8082/api/memes"),
-                new HttpHeaders()
+        ResourceAccessException ex = new ResourceAccessException(
+                "I/O error on GET request for \"http://internal-secret-host:8082/api/memes\": Connection refused",
+                new ConnectException("Connection refused")
         );
 
         GraphQLError error = handler.resolveToSingleError(ex, env);
@@ -256,6 +253,28 @@ class GraphQLExceptionHandlerTest {
         assertThat(error).isNotNull();
         assertThat(error.getErrorType()).isEqualTo(ErrorType.DataFetchingException);
         assertThat(error.getMessage()).isEqualTo("Upstream request timed out");
+        assertThat(error.getExtensions())
+                .containsEntry("type", "about:blank")
+                .containsEntry("title", "Gateway Timeout")
+                .containsEntry("status", 504)
+                .containsEntry("detail", "Upstream request timed out")
+                .containsEntry("code", "UPSTREAM_TIMEOUT")
+                .containsEntry("httpStatus", 504);
+    }
+
+    @Test
+    void restClientTimeoutMapsToSafeUpstreamTimeoutError() {
+        ResourceAccessException ex = new ResourceAccessException(
+                "I/O error on GET request for \"http://internal-secret-host:8082/api/memes\": timed out",
+                new HttpTimeoutException("request timed out")
+        );
+
+        GraphQLError error = handler.resolveToSingleError(ex, env);
+
+        assertThat(error).isNotNull();
+        assertThat(error.getErrorType()).isEqualTo(ErrorType.DataFetchingException);
+        assertThat(error.getMessage()).isEqualTo("Upstream request timed out");
+        assertThat(error.getMessage()).doesNotContain("internal-secret-host");
         assertThat(error.getExtensions())
                 .containsEntry("type", "about:blank")
                 .containsEntry("title", "Gateway Timeout")
