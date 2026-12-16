@@ -5,7 +5,6 @@ import com.lolance.memeservice.model.MemeViralitySnapshot;
 import com.lolance.memeservice.model.enums.MemeSource;
 import com.lolance.memeservice.model.enums.MemeStatus;
 import com.lolance.memeservice.model.enums.TrendPhase;
-import com.lolance.memeservice.repository.MemeCommentRepository;
 import com.lolance.memeservice.repository.MemeRepository;
 import com.lolance.memeservice.repository.MemeViralitySnapshotRepository;
 import org.junit.jupiter.api.Test;
@@ -30,9 +29,6 @@ class ViralityServiceImplTest {
 
     @Mock
     private MemeViralitySnapshotRepository snapshotRepository;
-
-    @Mock
-    private MemeCommentRepository commentRepository;
 
     @InjectMocks
     private ViralityServiceImpl viralityService;

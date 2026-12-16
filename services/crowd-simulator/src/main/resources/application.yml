@@ -23,7 +23,7 @@ spring:
 
 crowd:
   tick-ms: ${CROWD_TICK_MS:500}
-  meme-url: ${MEME_SERVICE_URL:http://localhost:8082}
+  meme-url: ${MEME_SERVICE_URL:http://localhost:8080}
   workers: 32
   queue-size: 2048
   max-age-ms: 2000

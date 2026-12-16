@@ -3,12 +3,12 @@ package com.lolance.memeservice.integration;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.lolance.memeservice.repository.IngestionCheckpointRepository;
-import com.lolance.memeservice.repository.MemeCommentRepository;
 import com.lolance.memeservice.repository.MemeRepository;
 import com.lolance.memeservice.repository.MemeViralitySnapshotRepository;
 import com.lolance.memeservice.repository.NewsItemRepository;
 import com.lolance.memeservice.repository.OutboxEventRepository;
 import com.lolance.memeservice.repository.TagRepository;
+import com.lolance.memeservice.service.impl.ReactionBufferService;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -80,8 +80,6 @@ public abstract class BaseIntegrationTest {
     @Autowired
     protected MemeViralitySnapshotRepository snapshotRepository;
     @Autowired
-    protected MemeCommentRepository commentRepository;
-    @Autowired
     protected NewsItemRepository newsItemRepository;
     @Autowired
     protected OutboxEventRepository outboxEventRepository;
@@ -89,6 +87,8 @@ public abstract class BaseIntegrationTest {
     protected IngestionCheckpointRepository checkpointRepository;
     @Autowired
     protected TagRepository tagRepository;
+    @Autowired
+    protected ReactionBufferService reactionBufferService;
 
     protected RestClient restClient;
 
@@ -108,9 +108,9 @@ public abstract class BaseIntegrationTest {
         newsItemRepository.deleteAllInBatch();
         outboxEventRepository.deleteAllInBatch();
         checkpointRepository.deleteAllInBatch();
-        commentRepository.deleteAllInBatch();
         snapshotRepository.deleteAllInBatch();
         memeRepository.deleteAll();
         tagRepository.deleteAllInBatch();
+        reactionBufferService.clear();
     }
 }

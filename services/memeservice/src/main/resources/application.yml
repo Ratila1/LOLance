@@ -62,8 +62,6 @@ meme:
     poll-delay-ms: ${HYPE_NEWS_POLL_DELAY_MS:5000}
     connect-timeout-ms: ${HYPE_NEWS_CONNECT_TIMEOUT_MS:1000}
     read-timeout-ms: ${HYPE_NEWS_READ_TIMEOUT_MS:3000}
-  virality:
-    fixed-delay-ms: ${MEME_VIRALITY_DELAY_MS:60000}
   reactions:
     require-token: ${MEME_REACTIONS_REQUIRE_TOKEN:true}
 

@@ -3,7 +3,6 @@ package com.lolance.memeservice.security;
 import com.lolance.memeservice.controller.MemeController;
 import com.lolance.memeservice.controller.MemeIngestionController;
 import com.lolance.memeservice.controller.SpecMemeController;
-import com.lolance.memeservice.dto.MemeCommentResponse;
 import com.lolance.memeservice.dto.MemeResponse;
 import com.lolance.memeservice.integration.hypenews.HypeNewsSyncService;
 import com.lolance.memeservice.integration.starter.StarterMemeLoader;
@@ -131,32 +130,6 @@ class SecurityConfigTest {
     }
 
     @Test
-    void commentEndpoint_allowsAuthenticatedPlayer_andRejectsAnonymous() throws Exception {
-        UUID memeId = UUID.randomUUID();
-        UUID playerId = UUID.randomUUID();
-        String body = """
-            {"author":"Alice","text":"To the moon!"}
-            """;
-
-        mockMvc.perform(post("/api/v1/memes/{id}/comments", memeId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body))
-            .andExpect(status().isUnauthorized());
-
-        when(apiKeyVerifier.verify("player-key"))
-            .thenReturn(Optional.of(new PlayerPrincipal(playerId, "Alice", "PLAYER")));
-        when(memeService.addMemeComment(eq(memeId), any()))
-            .thenReturn(new MemeCommentResponse(1L, "Alice", "To the moon!", Instant.now()));
-
-        mockMvc.perform(post("/api/v1/memes/{id}/comments", memeId)
-                .header(ApiKeyAuthenticationFilter.API_KEY_HEADER, "player-key")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.author").value("Alice"));
-    }
-
-    @Test
     void ingestAndDeleteEndpoints_requireInternalOrAdminRole() throws Exception {
         UUID memeId = UUID.randomUUID();
 
@@ -196,7 +169,6 @@ class SecurityConfigTest {
             10L,
             2L,
             1L,
-            0L,
             10.0,
             ForecastDirection.UP,
             Set.of("classic"),

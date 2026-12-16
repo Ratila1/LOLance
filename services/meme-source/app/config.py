@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MEME_SOURCE_", env_file=".env", extra="ignore")
 
     memeservice_url: str = "http://localhost:8080"
+    internal_token: str = ""
     poll_interval_seconds: int = Field(default=300, ge=10)
     enable_scheduler: bool = True
 
