@@ -1,0 +1,15 @@
+FROM eclipse-temurin:25-jre-alpine AS layers
+WORKDIR /builder
+COPY build/libs/crowd-simulator.jar application.jar
+RUN java -Djarmode=tools -jar application.jar extract --layers --destination extracted
+
+FROM eclipse-temurin:25-jre-alpine
+RUN addgroup -S app && adduser -S -G app app
+WORKDIR /app
+COPY --from=layers /builder/extracted/dependencies/ ./
+COPY --from=layers /builder/extracted/spring-boot-loader/ ./
+COPY --from=layers /builder/extracted/snapshot-dependencies/ ./
+COPY --from=layers /builder/extracted/application/ ./
+USER app
+EXPOSE 8090
+ENTRYPOINT ["java", "-jar", "application.jar"]

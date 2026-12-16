@@ -1,0 +1,81 @@
+{
+  "title": "LOLance / crowd-simulator",
+  "uid": "lolance-crowd-simulator",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Реакции в секунду",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(crowd_reactions_sent_total[1m])) by (type)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Вирусные мемы",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "crowd_active_viral"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Отброшенные пачки",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(crowd_batches_dropped_total[1m])) by (reason)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Очередь",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "crowd_queue_size"
+        }
+      ]
+    }
+  ]
+}
