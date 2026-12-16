@@ -7,6 +7,8 @@
 
 include:
   - docker-compose.infra.yml
+  - compose.market.yml
+  - compose.crowd.yml
 
 services:
   exchange:
@@ -79,6 +81,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      notification-db-init:
+        condition: service_completed_successfully
       kafka:
         condition: service_healthy
       rabbitmq:
