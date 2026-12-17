@@ -3,6 +3,7 @@ import { Navigate, useParams } from 'react-router-dom'
 import { fetchOrderBook, fetchTrades, type OrderBookDto, type TradeDto } from '@/api/exchange'
 import { CardLabel, ExchangeShell, InfoCard } from '@/components/exchange/parts'
 import { PriceChart } from '@/components/exchange/PriceChart'
+import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
 import { ButtonLink } from '@/components/ui/Button'
 import { MemeTile } from '@/components/ui/MemeTile'
 import { Reveal } from '@/components/ui/Reveal'
@@ -146,7 +147,10 @@ export default function MemeCardPage() {
                 )}
               </div>
             )}
-            <div className="aside-action"><ButtonLink to={`/exchange/trade?asset=${meme.id}`} variant="primary" icon="arrow">К торговле</ButtonLink></div>
+            <div className="aside-action" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <ButtonLink to={`/exchange/trade?asset=${meme.id}`} variant="primary" icon="arrow">К торговле</ButtonLink>
+              <TickerAlertButton ticker={meme.ticker} />
+            </div>
           </InfoCard>
           <InfoCard label="Подсказка" title="О данных" delay={140}>
             <p className="aside-text">На графике показана цена актива за выбранный период.</p>

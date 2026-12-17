@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import ConfirmEmailPage from './pages/ConfirmEmailPage'
 import ProfilePage from './pages/ProfilePage'
+import AdminNotificationsPage from './pages/AdminNotificationsPage'
 import SocialPage from './pages/SocialPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import HistoryPage from './pages/exchange/HistoryPage'
@@ -15,12 +16,14 @@ import PortfolioPage from './pages/exchange/PortfolioPage'
 import TradePage from './pages/exchange/TradePage'
 import { ExchangeProvider } from './store/ExchangeContext'
 import { AuthProvider } from './store/AuthContext'
+import { NotificationsProvider } from './store/NotificationsContext'
 
 export default function App() {
   return (
     <AuthProvider>
       <ExchangeProvider>
-        <Routes>
+        <NotificationsProvider>
+          <Routes>
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
             <Route path="exchange" element={<MarketPage />} />
@@ -34,10 +37,12 @@ export default function App() {
             <Route path="confirm-email" element={<ConfirmEmailPage />} />
             <Route path="social" element={<SocialPage />} />
             <Route path="profile" element={<ProfilePage />} />
+            <Route path="admin" element={<AdminNotificationsPage />} />
             <Route path="wallet" element={<PlaceholderPage label="Кошелёк" title="Кошелёк" lead="Биллы, игровые оплаты и история будут здесь." />} />
             <Route path="*" element={<PlaceholderPage label="404" title="Не найдено" lead="Такой страницы нет." />} />
           </Route>
         </Routes>
+        </NotificationsProvider>
       </ExchangeProvider>
     </AuthProvider>
   )

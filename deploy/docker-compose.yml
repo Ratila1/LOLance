@@ -17,6 +17,8 @@ services:
         condition: service_healthy
       graphql-bff:
         condition: service_healthy
+      notification:
+        condition: service_healthy
 
   meme-service:
     build:
