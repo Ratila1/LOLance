@@ -35,15 +35,20 @@ public class CrowdSimulation {
     private final Clock clock;
     private final int tickMillis;
     private final int fadeSeconds;
+    private final double tickMemesPercent;
     private volatile Settings settings;
 
     CrowdSimulation(MemeRegistry registry, CrowdReactionGenerator generator, MemeReactionClient client,
                     Clock clock, MeterRegistry metrics, @Value("${crowd.tick-ms}") int tickMillis,
                     @Value("${crowd.fade-seconds}") int fadeSeconds,
+                    @Value("${crowd.tick-memes-percent:0.25}") double tickMemesPercent,
                     @Value("${crowd.base-rate}") double baseRate,
                     @Value("${crowd.viral-probability-per-min}") double viralProbabilityPerMin) {
         if (tickMillis < 10 || tickMillis > 10_000 || fadeSeconds < 1) {
             throw new IllegalArgumentException("Invalid tick or fade duration");
+        }
+        if (tickMemesPercent <= 0 || tickMemesPercent > 1) {
+            throw new IllegalArgumentException("tick-memes-percent must be in (0, 1]");
         }
         this.registry = registry;
         this.generator = generator;
@@ -51,14 +56,15 @@ public class CrowdSimulation {
         this.clock = clock;
         this.tickMillis = tickMillis;
         this.fadeSeconds = fadeSeconds;
+        this.tickMemesPercent = tickMemesPercent;
         settings = new Settings(baseRate, viralProbabilityPerMin);
         metrics.gauge("crowd.active.viral", this, simulation -> simulation.activeSurges());
         metrics.gauge("crowd.catalog.ready", registry, memes -> memes.ready() ? 1 : 0);
     }
 
     /**
-     * Generates one tick of activity. Randomizing the first ticker distributes drops when the queue is
-     * full.
+     * Generates one tick of activity. Only a random subset of memes is processed per tick to bound CPU
+     * and to spread load unevenly across the catalog.
      */
     @Scheduled(fixedRateString = "${crowd.tick-ms}")
     void tick() {
@@ -68,10 +74,10 @@ public class CrowdSimulation {
         if (tickRate == 0 || activeMemes.isEmpty()) {
             return;
         }
-        // Rotate the first ticker so overload does not always starve the same memes.
-        int start = ThreadLocalRandom.current().nextInt(activeMemes.size());
-        for (int i = 0; i < activeMemes.size(); i++) {
-            enqueueReactions(activeMemes.get((start + i) % activeMemes.size()), now, tickRate);
+        int toProcess = Math.max(1, (int) Math.ceil(activeMemes.size() * tickMemesPercent));
+        var random = ThreadLocalRandom.current();
+        for (int i = 0; i < toProcess; i++) {
+            enqueueReactions(activeMemes.get(random.nextInt(activeMemes.size())), now, tickRate);
         }
     }
 
