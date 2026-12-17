@@ -1,23 +1,55 @@
-FROM eclipse-temurin:25-jdk-alpine AS builder
-WORKDIR /app
-COPY gradlew .
-COPY gradle gradle
-COPY settings.gradle.kts .
-COPY build.gradle.kts .
-COPY gradle.properties .
-COPY contracts contracts
-COPY libs libs
-COPY services/graphql-bff services/graphql-bff
-COPY services/hype-news services/hype-news
-COPY services/market-data-service services/market-data-service
-COPY services/crowd-simulator services/crowd-simulator
-COPY services/notification-service services/notification-service
-RUN ./gradlew :services:notification-service:bootJar --no-daemon
+# syntax=docker/dockerfile:1.7
 
-FROM eclipse-temurin:25-jre-alpine
+FROM gradle:9.5.1-jdk25-alpine AS builder
+
+WORKDIR /workspace
+USER root
+ENV GRADLE_USER_HOME=/gradle-cache
+
+COPY . .
+
+RUN --mount=type=cache,target=/gradle-cache,sharing=locked \
+    --mount=type=cache,target=/workspace/.gradle,sharing=locked \
+    set -eu; \
+    gradle --no-daemon --console=plain :services:notification-service:bootJar; \
+    jar_file="$(find services/notification-service/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar' | head -n 1)"; \
+    test -n "$jar_file"; \
+    cp "$jar_file" /workspace/notification-service.jar; \
+    "${JAVA_HOME}/bin/java" -Djarmode=tools -jar /workspace/notification-service.jar extract --layers --destination /workspace/extracted; \
+    test -s /workspace/extracted/application/notification-service.jar; \
+    "${JAVA_HOME}/bin/jlink" \
+        --add-modules java.base,java.compiler,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.prefs,java.scripting,java.security.jgss,java.security.sasl,java.sql,java.xml,jdk.crypto.ec,jdk.jfr,jdk.management,jdk.net,jdk.unsupported,jdk.zipfs \
+        --strip-debug \
+        --no-header-files \
+        --no-man-pages \
+        --compress=zip-9 \
+        --output /workspace/jre; \
+    test -x /workspace/jre/bin/java
+
+FROM alpine:3.22 AS runtime
+
+RUN addgroup -g 10001 -S app \
+ && adduser -u 10001 -S -G app app \
+ && mkdir -p /app \
+ && chown 10001:10001 /app
+
 WORKDIR /app
-RUN addgroup -g 1000 -S lolance && adduser -u 1000 -S lolance -G lolance
-COPY --from=builder /app/services/notification-service/build/libs/*.jar app.jar
-USER lolance
+
+COPY --from=builder --chown=10001:10001 /workspace/jre/ /opt/java/openjdk/
+COPY --from=builder --chown=10001:10001 /workspace/extracted/dependencies/ ./
+COPY --from=builder --chown=10001:10001 /workspace/extracted/spring-boot-loader/ ./
+COPY --from=builder --chown=10001:10001 /workspace/extracted/snapshot-dependencies/ ./
+COPY --from=builder --chown=10001:10001 /workspace/extracted/application/ ./
+
+ENV JAVA_HOME=/opt/java/openjdk \
+    PATH="/opt/java/openjdk/bin:${PATH}" \
+    SERVER_PORT=8084
+
+USER app
+
 EXPOSE 8084
-ENTRYPOINT ["java", "-jar", "app.jar"]
+
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=20 \
+    CMD wget -q -O /dev/null "http://127.0.0.1:${SERVER_PORT:-8084}/actuator/health" || exit 1
+
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:InitialRAMPercentage=50", "-XX:+ExitOnOutOfMemoryError", "-XX:+UseG1GC", "-jar", "/app/notification-service.jar"]

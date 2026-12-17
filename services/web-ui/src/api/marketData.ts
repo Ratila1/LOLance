@@ -24,10 +24,29 @@ export interface TopMoversResponse {
   items: MoverDto[]
 }
 
+export interface MarketQuoteDto {
+  ticker: string
+  lastPriceMinor: number
+  change24hPct: number
+}
+
+export async function fetchMarketQuotes(signal?: AbortSignal): Promise<MarketQuoteDto[]> {
+  const res = await fetch('/api/quotes', { signal })
+  if (!res.ok) {
+    throw new Error(`Quotes request failed (${res.status})`)
+  }
+  const quotes: unknown = await res.json()
+  if (!Array.isArray(quotes)) {
+    throw new Error('Invalid quotes response')
+  }
+  return quotes as MarketQuoteDto[]
+}
+
 export interface PriceTickDto {
   ticker: string
   priceMinor: number
   change1mPct: number
+  change24hPct?: number
   ts: string
 }
 

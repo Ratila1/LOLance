@@ -28,7 +28,7 @@ class CrowdAdminController {
     /** Applies a timed boost to an active meme and returns 404 if the meme is unavailable. */
     @PostMapping("/viral/{ticker}")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    void boost(@PathVariable @Pattern(regexp = "[A-Z0-9]{2,8}") String ticker,
+    void boost(@PathVariable @Pattern(regexp = "[A-Z0-9][A-Z0-9-]{1,15}") String ticker,
                @RequestParam(defaultValue = "30") @Min(1) @Max(100) int multiplier,
                @RequestParam(defaultValue = "60") @Min(1) @Max(3600) int durationSec) {
         if (!simulation.boost(ticker, multiplier, durationSec)) {

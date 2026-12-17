@@ -177,6 +177,9 @@ public class MemeServiceImpl implements MemeService {
     @Transactional
     public MemeResponse createMeme(CreateMemeRequest request) {
         String ticker = request.ticker().trim().toUpperCase(Locale.ROOT);
+        if (!ticker.matches("[A-Z0-9][A-Z0-9-]{1,15}")) {
+            throw new IllegalArgumentException("Invalid ticker format");
+        }
         if (memeRepository.findByTicker(ticker).isPresent()) {
             throw new DuplicateMemeException("Meme with ticker already exists: " + ticker);
         }

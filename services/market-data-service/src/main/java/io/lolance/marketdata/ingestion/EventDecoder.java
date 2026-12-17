@@ -51,7 +51,7 @@ class EventDecoder {
             return decodePlayer(record, node);
         }
 
-        String ticker = text(node, "ticker", 8);
+        String ticker = text(node, "ticker", TickerFormat.MAX_LENGTH);
         if (!TickerFormat.isValid(ticker) || !ticker.equals(record.key())) {
             throw new IllegalArgumentException("Invalid ticker key");
         }

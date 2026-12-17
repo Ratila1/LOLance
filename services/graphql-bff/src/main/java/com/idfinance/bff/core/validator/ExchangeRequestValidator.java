@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 @Component
 public class ExchangeRequestValidator {
 
-    private static final Pattern TICKER_PATTERN = Pattern.compile("^[A-Z0-9]{2,8}$");
+    private static final Pattern TICKER_PATTERN = Pattern.compile("^[A-Z0-9][A-Z0-9-]{1,15}$");
 
     public void validateRegister(RegisterRequest input) {
         if (input == null || isBlank(input.email()) || isBlank(input.password()) || isBlank(input.displayName())) {
@@ -33,7 +33,7 @@ public class ExchangeRequestValidator {
 
     public void validateTicker(String ticker) {
         if (ticker == null || !TICKER_PATTERN.matcher(ticker).matches()) {
-            throw new IllegalArgumentException("ticker must match ^[A-Z0-9]{2,8}$");
+            throw new IllegalArgumentException("ticker must match ^[A-Z0-9][A-Z0-9-]{1,15}$");
         }
     }
 

@@ -104,7 +104,7 @@ public class MemeEventService {
     @Transactional
     public void handleMemeListed(MemeListedEvent event) {
         validateListed(event);
-        String ticker = event.ticker().trim().toUpperCase();
+        String ticker = event.ticker().trim().toUpperCase(java.util.Locale.ROOT);
         var existingByMeme = instrumentRepository.findByMemeId(event.memeId());
         if (existingByMeme.isPresent()) {
             log.info("MemeListed ignored (meme already has instrument): memeId={} ticker={}", event.memeId(), existingByMeme.get().ticker());
@@ -155,7 +155,7 @@ public class MemeEventService {
     @Transactional
     public void handleMemeDelisted(MemeDelistedEvent event) {
         validateDelisted(event);
-        String ticker = event.ticker().trim().toUpperCase();
+        String ticker = event.ticker().trim().toUpperCase(java.util.Locale.ROOT);
         Instrument instrument = instrumentRepository.findByTickerForUpdate(ticker).orElse(null);
         if (instrument == null) {
             log.info("MemeDelisted ignored (unknown ticker): ticker={}", ticker);
@@ -405,7 +405,8 @@ public class MemeEventService {
     }
 
     private void validateListed(MemeListedEvent event) {
-        if (event == null || event.memeId() == null || isBlank(event.ticker())
+        if (event == null || event.memeId() == null || (isBlank(event.ticker()) || !event.ticker().trim().toUpperCase(java.util.Locale.ROOT)
+                        .matches("[A-Z0-9][A-Z0-9-]{1,15}"))
                 || event.initialPriceMinor() == null
                 || event.initialPriceMinor() < 1 || event.initialPriceMinor() > 1_000_000_000_000L
                 || (event.totalShares() != null && (event.totalShares() < 1 || event.totalShares() > 1_000_000_000L))) {

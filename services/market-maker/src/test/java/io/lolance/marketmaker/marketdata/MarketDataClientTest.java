@@ -16,6 +16,7 @@ import java.util.Map;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -78,6 +79,31 @@ class MarketDataClientTest {
 
         assertThat(hype).containsEntry("STONKS", 7.5);
         MARKET_DATA.verify(getRequestedFor(urlPathEqualTo("/api/hype")));
+    }
+
+    @Test
+    void splitsLargeCatalogAndRetainsSuccessfulBatches() {
+        var tickers = java.util.stream.IntStream.range(0, 201)
+                .mapToObj(index -> "PIN-%03d".formatted(index)).toList();
+        MARKET_DATA.stubFor(get(urlPathEqualTo("/api/hype"))
+                .withQueryParam("tickers", equalTo(String.join(",", tickers.subList(0, 100))))
+                .willReturn(okJson("""
+                        {"items":[{"ticker":"PIN-000","index":7.5}]}
+                        """)));
+        MARKET_DATA.stubFor(get(urlPathEqualTo("/api/hype"))
+                .withQueryParam("tickers", equalTo(String.join(",", tickers.subList(100, 200))))
+                .willReturn(aResponse().withStatus(500)));
+        MARKET_DATA.stubFor(get(urlPathEqualTo("/api/hype"))
+                .withQueryParam("tickers", equalTo("PIN-200"))
+                .willReturn(okJson("""
+                        {"items":[{"ticker":"PIN-200","index":3.0}]}
+                        """)));
+
+        assertThat(client(new FakeTimeSource()).fetchHype(tickers, deadline()))
+                .containsOnlyKeys("PIN-000", "PIN-200")
+                .containsEntry("PIN-000", 7.5)
+                .containsEntry("PIN-200", 3.0);
+        MARKET_DATA.verify(3, getRequestedFor(urlPathEqualTo("/api/hype")));
     }
 
     @Test
