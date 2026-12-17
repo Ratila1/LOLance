@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CardLabel, ExchangeShell, InfoCard, StatTiles } from '@/components/exchange/parts'
+import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
 import { ButtonLink } from '@/components/ui/Button'
 import { Reveal } from '@/components/ui/Reveal'
 import { useAuth } from '@/store/AuthContext'
@@ -143,7 +144,10 @@ export default function TradePage() {
           <InfoCard label={isLive ? 'Счёт' : 'Учебный счёт'} title="Баланс и цена" delay={60}>
             <p className="aside-big">{formatPrice(cash)}</p>
             <p className="aside-text">{side === 'buy' ? `Доступно для покупки · ${meme.ticker} по ${formatPrice(meme.price)}` : `Доступно для продажи · ${available} ${meme.ticker}`}</p>
-            <div className="aside-action"><ButtonLink to="/wallet" icon="arrow-up-right">Открыть кошелёк</ButtonLink></div>
+            <div className="aside-action" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <ButtonLink to="/wallet" icon="arrow-up-right">Открыть кошелёк</ButtonLink>
+              <TickerAlertButton ticker={meme.ticker} />
+            </div>
           </InfoCard>
           <InfoCard label="Подсказка" title={type === 'market' ? 'Что значит рыночная?' : 'Что значит лимитная?'} delay={140}>
             <p className="aside-text">{type === 'market' ? 'Рыночная заявка исполняется по лучшей доступной цене.' : 'Лимитная заявка ждёт подходящей цены и появляется в разделе «Заявки». Под неё резервируются средства или мемы.'}</p>

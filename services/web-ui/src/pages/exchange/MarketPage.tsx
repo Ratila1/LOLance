@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CardLabel, ExchangeShell, InfoCard, MemeCell, StatTiles } from '@/components/exchange/parts'
+import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
 import { ButtonLink } from '@/components/ui/Button'
 import { ArrowDown, ArrowUp, SearchIcon } from '@/components/ui/icons'
 import { Reveal } from '@/components/ui/Reveal'
@@ -55,7 +56,7 @@ export default function MarketPage() {
 
               <table className="data-table market-table">
                 <caption className="sr-only">Котировки мемов</caption>
-                <thead><tr><th scope="col">Мем</th><th scope="col">Цена</th><th scope="col">За 24 ч</th><th scope="col" colSpan={2}>Сигнал</th></tr></thead>
+                <thead><tr><th scope="col">Мем</th><th scope="col">Цена</th><th scope="col">За 24 ч</th><th scope="col" colSpan={2}>Сигнал</th><th scope="col" className="col-right">Уведомл.</th></tr></thead>
                 <tbody>
                   {rows.map((m) => {
                     const dir = changeDirection(m.change24h)
@@ -66,10 +67,11 @@ export default function MarketPage() {
                         <td className={`change change--${dir}`}>{formatChange(m.change24h)}</td>
                         <td className="signal"><span className={`change change--${dir}`}>{dir === 'down' ? <ArrowDown width={11} height={11} /> : <ArrowUp width={11} height={11} />}{dir === 'down' ? 'Снижение' : 'Рост'}</span></td>
                         <td className="col-spark"><Sparkline values={m.series} direction={dir} /></td>
+                        <td className="col-right"><TickerAlertButton ticker={m.ticker} compact /></td>
                       </tr>
                     )
                   })}
-                  {rows.length === 0 && <tr><td colSpan={5} className="empty">Ничего не найдено. Попробуйте другой запрос.</td></tr>}
+                  {rows.length === 0 && <tr><td colSpan={6} className="empty">Ничего не найдено. Попробуйте другой запрос.</td></tr>}
                 </tbody>
               </table>
               <p className="table-note mono">
