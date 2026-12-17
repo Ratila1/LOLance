@@ -15,7 +15,7 @@ import tools.jackson.databind.JsonNode;
 public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String, HypeCalculator.History> histories,
                       Map<UUID, Portfolio> accounts, List<Entry> leaderboard, Set<String> delisted) {
     public record Quote(String ticker, long lastPriceMinor, double change1mPct, double change15mPct,
-                 long volume15m, Instant asOf) {}
+                 double change24hPct, long volume15m, Instant asOf) {}
     public record Price(Quote quote, double change5m, double change1h, long sequence) {
         public double change(String window) {
             return switch (window) {
@@ -23,6 +23,7 @@ public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String
                 case "5m" -> change5m;
                 case "15m" -> quote.change15mPct();
                 case "1h" -> change1h;
+                case "24h" -> quote.change24hPct();
                 default -> throw new IllegalArgumentException("Invalid window");
             };
         }
@@ -61,7 +62,7 @@ public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String
             if (item.get("active").asInt() == 0) {
                 removed.add(ticker);
             } else {
-                var quote = new Quote(ticker, item.get("initialPriceMinor").asLong(), 0, 0, 0,
+                var quote = new Quote(ticker, item.get("initialPriceMinor").asLong(), 0, 0, 0, 0,
                         Instant.ofEpochMilli(item.get("timeMs").asLong()));
                 prices.put(ticker, new Price(quote, 0, 0, -1));
             }
@@ -79,7 +80,8 @@ public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String
             long initial = prices.containsKey(ticker)
                     ? prices.get(ticker).quote().lastPriceMinor() : row.get("firstPrice").asLong();
             var quote = new Quote(ticker, price, change(price, row.get("p1").asLong(), initial),
-                    change(price, row.get("p15").asLong(), initial), row.get("volume").asLong(),
+                    change(price, row.get("p15").asLong(), initial),
+                    change(price, row.get("p1440").asLong(), initial), row.get("volume").asLong(),
                     Instant.ofEpochMilli(row.get("lastMs").asLong()));
             prices.put(ticker, new Price(quote, change(price, row.get("p5").asLong(), initial),
                     change(price, row.get("p60").asLong(), initial), row.get("seq").asLong()));

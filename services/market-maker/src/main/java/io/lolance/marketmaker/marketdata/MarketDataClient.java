@@ -18,7 +18,6 @@ import java.net.http.HttpRequest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +39,8 @@ import java.util.Map;
 public class MarketDataClient {
 
     private static final Logger log = LoggerFactory.getLogger(MarketDataClient.class);
+
+    private static final int MAX_BATCH_TICKERS = 100;
 
     private final HttpTransport transport;
     private final TimeSource time;
@@ -68,9 +69,21 @@ public class MarketDataClient {
                 .distinct()
                 .sorted()
                 .toList();
-        if (requested.isEmpty()) {
-            return Map.of();
+        Map<String, Double> result = new HashMap<>();
+        for (int offset = 0; offset < requested.size() && !deadline.expired(); offset += MAX_BATCH_TICKERS) {
+            var batch = requested.subList(offset, Math.min(offset + MAX_BATCH_TICKERS, requested.size()));
+            result.putAll(fetchBatch(batch, deadline));
         }
+        long missing = requested.stream().filter(ticker -> !result.containsKey(ticker)).count();
+        if (missing > 0) {
+            log.warn("reason=hype_missing missing_count={} requested_count={} quoting_at_base=true",
+                    missing, requested.size());
+        }
+        return Map.copyOf(result);
+    }
+
+    /** Reads one API-sized batch using the original cycle deadline. */
+    private Map<String, Double> fetchBatch(List<String> requested, Deadline deadline) {
         URI uri = URI.create(baseUrl + "/api/hype?tickers=" + HttpSupport.encodeQuery(String.join(",", requested))
                 + "&window=" + HttpSupport.encodeQuery(window));
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
@@ -90,17 +103,9 @@ public class MarketDataClient {
             log.debug("reason=hype_http_status status={}", response.status());
             return Map.of();
         }
-        Map<String, Double> result = fresh(parse(response.body()));
-        List<String> missing = new ArrayList<>();
-        for (String ticker : requested) {
-            if (!result.containsKey(ticker)) {
-                missing.add(ticker);
-            }
-        }
-        if (!missing.isEmpty()) {
-            log.warn("reason=hype_missing tickers={} quoting_at_base=true", missing);
-        }
-        return Map.copyOf(result);
+        var result = fresh(parse(response.body()));
+        result.keySet().retainAll(requested);
+        return result;
     }
 
     private Map<String, Double> fresh(Map<String, HypeSample> parsed) {
