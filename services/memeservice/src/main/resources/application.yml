@@ -64,6 +64,10 @@ meme:
     read-timeout-ms: ${HYPE_NEWS_READ_TIMEOUT_MS:3000}
   reactions:
     require-token: ${MEME_REACTIONS_REQUIRE_TOKEN:true}
+  virality:
+    enabled: ${MEME_VIRALITY_ENABLED:true}
+    initial-delay-ms: ${MEME_VIRALITY_INITIAL_DELAY_MS:5000}
+    tick-delay-ms: ${MEME_VIRALITY_TICK_DELAY_MS:30000}
 
 lolance:
   security:

@@ -184,14 +184,22 @@ public class MemeServiceImpl implements MemeService {
             throw new DuplicateMemeException("Meme with ticker already exists: " + ticker);
         }
 
+        String imagePath = request.imagePath();
+        Long fileSizeBytes = request.fileSizeBytes();
+        if (request.imageBase64() != null && !request.imageBase64().isBlank()) {
+            MemeStorageService.StoredImage stored = storageService.saveBase64(request.imageBase64(), request.contentType());
+            imagePath = stored.relativePath();
+            fileSizeBytes = stored.sizeBytes();
+        }
+
         Set<Tag> tags = tagService.resolveTags(request.tags());
         Meme meme = Meme.builder()
             .ticker(ticker)
             .title(request.title().trim())
             .description(request.description())
-            .imagePath(request.imagePath())
+            .imagePath(imagePath)
             .contentType(request.contentType())
-            .fileSizeBytes(request.fileSizeBytes())
+            .fileSizeBytes(fileSizeBytes)
             .source(MemeSource.MANUAL)
             .viralityScore(10.0)
             .trendPhase(TrendPhase.STABLE)
@@ -315,10 +323,20 @@ public class MemeServiceImpl implements MemeService {
 
         double boost = likes * 0.08 + reposts * 0.15 + views * 0.005;
         if (boost > 0) {
-            double nextScore = Math.round((meme.getViralityScore() + boost) * 100.0) / 100.0;
+            double prevScore = meme.getViralityScore();
+            double nextScore = Math.min(100.0, Math.round((prevScore + boost) * 100.0) / 100.0);
+            double velocity = Math.round((nextScore - prevScore) * 100.0) / 100.0;
             TrendPhase nextPhase = nextScore > 75.0 ? TrendPhase.PEAK : TrendPhase.RISING;
             double forecastScore = Math.min(100.0, Math.round((nextScore + Math.min(12.0, boost * 2.0)) * 100.0) / 100.0);
             meme.recordAnalyticsTick(0L, 0L, 0L, nextScore, nextPhase, forecastScore, ForecastDirection.UP);
+            snapshotRepository.save(MemeViralitySnapshot.builder()
+                .meme(meme)
+                .viralityScore(nextScore)
+                .velocity(velocity)
+                .syntheticViews(meme.getViewsCount())
+                .syntheticReactions(meme.getLikesCount() + meme.getRepostsCount())
+                .phase(nextPhase)
+                .build());
         }
     }
 
