@@ -4,6 +4,7 @@ import {
   fetchMemeDetail,
   reactToMeme,
   type ForecastDirectionType,
+  type MemeAnalyticsApiResponse,
   type MemeApiItem,
   type MemeDetailApiResponse,
   type TrendPhaseType,
@@ -29,11 +30,13 @@ interface MemeDetailModalProps {
   meme: MemeApiItem
   isDemo?: boolean
   onClose: () => void
+  onMemeUpdated?: (updated: MemeAnalyticsApiResponse) => void
 }
 
-export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailModalProps) {
+export function MemeDetailModal({ meme, isDemo = false, onClose, onMemeUpdated }: MemeDetailModalProps) {
   const { isAuthenticated } = useAuth()
   const [detail, setDetail] = useState<MemeDetailApiResponse | null>(null)
+  const [localStats, setLocalStats] = useState<MemeAnalyticsApiResponse | null>(null)
   const [loading, setLoading] = useState(!isDemo)
   const [error, setError] = useState<string | null>(null)
   const [authPrompt, setAuthPrompt] = useState<string | null>(null)
@@ -68,25 +71,29 @@ export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailMod
   }, [meme.id, isDemo])
 
   const current = detail?.meme ?? meme
-  const history = detail?.history ?? []
+  const history = localStats?.history ?? detail?.history ?? []
   const latest = history[0]
 
-  const viewsCount = current.viewsCount ?? latest?.syntheticViews ?? Math.round(current.viralityScore * 18)
-  const likesCount = current.likesCount ?? latest?.syntheticReactions ?? Math.round(current.viralityScore * 2.6)
-  const repostsCount = current.repostsCount ?? Math.round(likesCount * 0.22)
-  const commentsCount = current.commentsCount ?? 0
-  const forecastScore = current.forecastScore ?? current.viralityScore
-  const forecastDirection = current.forecastDirection ?? 'STABLE'
+  const viewsCount = localStats?.viewsCount ?? current.viewsCount ?? latest?.syntheticViews ?? Math.round(current.viralityScore * 18)
+  const likesCount = localStats?.likesCount ?? current.likesCount ?? latest?.syntheticReactions ?? Math.round(current.viralityScore * 2.6)
+  const repostsCount = localStats?.repostsCount ?? current.repostsCount ?? Math.round(likesCount * 0.22)
+  const commentsCount = localStats?.commentsCount ?? current.commentsCount ?? 0
+  const viralityScore = localStats?.viralityScore ?? current.viralityScore
+  const trendPhase = localStats?.trendPhase ?? current.trendPhase
+  const forecastScore = localStats?.forecastScore ?? current.forecastScore ?? viralityScore
+  const forecastDirection = localStats?.forecastDirection ?? current.forecastDirection ?? 'STABLE'
 
   async function handleReaction(type: 'like' | 'repost') {
-    if (type === 'like' && !isAuthenticated) {
-      setAuthPrompt('Чтобы ставить лайки, войдите в аккаунт.')
+    if (!isAuthenticated) {
+      setAuthPrompt('Чтобы ставить лайки и делать репосты, войдите в аккаунт.')
       return
     }
     setAuthPrompt(null)
+    setError(null)
     if (isDemo) return
     try {
       const updated = await reactToMeme(current.id, type === 'like' ? { likes: 1 } : { reposts: 1 })
+      setLocalStats(updated)
       setDetail((prev) =>
         prev
           ? {
@@ -105,8 +112,9 @@ export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailMod
             }
           : prev,
       )
-    } catch {
-      // ignore transient error in modal
+      onMemeUpdated?.(updated)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Не удалось отправить реакцию. Попробуйте ещё раз.')
     }
   }
 
@@ -124,7 +132,7 @@ export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailMod
         <div className="social-modal__head">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <span className="tag">МЕМ · {current.ticker}</span>
-            <span className="tag tag--lavender">{PHASE_LABELS[current.trendPhase]}</span>
+            <span className="tag tag--lavender">{PHASE_LABELS[trendPhase]}</span>
             <span className="tag tag--paper">Прогноз: {FORECAST_LABELS[forecastDirection]}</span>
           </div>
           <button
@@ -178,7 +186,7 @@ export function MemeDetailModal({ meme, isDemo = false, onClose }: MemeDetailMod
           </div>
           <div className="stat-tile stat-tile--lime">
             <p className="stat-tile__label">Вирусность</p>
-            <p className="stat-tile__value">{current.viralityScore.toFixed(1)}</p>
+            <p className="stat-tile__value">{viralityScore.toFixed(1)}</p>
           </div>
           <div className="stat-tile stat-tile--lime">
             <p className="stat-tile__label">Прогноз</p>

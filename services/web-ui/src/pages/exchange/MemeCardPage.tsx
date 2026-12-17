@@ -113,9 +113,38 @@ export default function MemeCardPage() {
             <p className="aside-name">{meme.name} / {meme.ticker}</p>
             <p className="aside-text">{aboutText}</p>
             {orderBook && (
-              <p className="aside-meta" style={{ marginTop: 8 }}>
-                Стакан: {orderBook.bids.length} покупка · {orderBook.asks.length} продажа
-              </p>
+              <div style={{ marginTop: 12 }}>
+                <p className="aside-meta" style={{ marginBottom: 6 }}>
+                  Стакан: {orderBook.bids.length} покупка · {orderBook.asks.length} продажа
+                </p>
+                {(orderBook.asks.length > 0 || orderBook.bids.length > 0) && (
+                  <table className="data-table" style={{ fontSize: '0.82rem' }}>
+                    <thead>
+                      <tr>
+                        <th scope="col">Сторона</th>
+                        <th scope="col" className="col-right">Цена</th>
+                        <th scope="col" className="col-right">Кол-во</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orderBook.asks.slice(0, 3).reverse().map((lvl) => (
+                        <tr key={`ask-${lvl.priceMinor}`}>
+                          <td className="change change--down">Продажа</td>
+                          <td className="price col-right">{formatPrice(lvl.priceMinor / 100)}</td>
+                          <td className="col-num col-right">{lvl.quantity}</td>
+                        </tr>
+                      ))}
+                      {orderBook.bids.slice(0, 3).map((lvl) => (
+                        <tr key={`bid-${lvl.priceMinor}`}>
+                          <td className="change change--up">Покупка</td>
+                          <td className="price col-right">{formatPrice(lvl.priceMinor / 100)}</td>
+                          <td className="col-num col-right">{lvl.quantity}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             )}
             <div className="aside-action"><ButtonLink to={`/exchange/trade?asset=${meme.id}`} variant="primary" icon="arrow">К торговле</ButtonLink></div>
           </InfoCard>

@@ -16,11 +16,31 @@ export default defineConfig({
   server: {
     proxy: {
       '/graphql': {
-        target: process.env.BFF_URL || 'http://localhost:8080',
+        target: process.env.BFF_URL || 'http://localhost:8085',
         changeOrigin: true,
       },
       '/api/v1/memes': {
         target: process.env.MEME_SERVICE_URL || 'http://localhost:8080',
+        changeOrigin: true,
+      },
+      '/api/quotes': {
+        target: process.env.MARKET_DATA_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/candles': {
+        target: process.env.MARKET_DATA_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/hype': {
+        target: process.env.MARKET_DATA_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/analytics': {
+        target: process.env.MARKET_DATA_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/leaderboard': {
+        target: process.env.MARKET_DATA_URL || 'http://localhost:8083',
         changeOrigin: true,
       },
       '/api': {
