@@ -23,6 +23,7 @@
 !services/market-data-service/src/main/**
 !services/memeservice/
 !services/memeservice/build.gradle.kts
+!services/memeservice/src/main/**
 !services/notification-service/
 !services/notification-service/build.gradle.kts
 !services/notification-service/src/main/**

@@ -1,3 +1,5 @@
+# syntax=docker/dockerfile:1.7
+
 FROM gradle:9.5.1-jdk25-alpine AS builder
 
 WORKDIR /workspace
