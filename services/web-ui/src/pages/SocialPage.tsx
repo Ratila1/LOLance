@@ -528,6 +528,25 @@ export default function SocialPage() {
           meme={selectedMeme}
           isDemo={isDemoMode}
           onClose={() => setSelectedMeme(null)}
+          onMemeUpdated={(updated) => {
+            setMemes((prev) =>
+              prev.map((m) =>
+                m.id === updated.memeId
+                  ? {
+                      ...m,
+                      likesCount: updated.likesCount,
+                      viewsCount: updated.viewsCount,
+                      repostsCount: updated.repostsCount,
+                      commentsCount: updated.commentsCount,
+                      viralityScore: updated.viralityScore,
+                      trendPhase: updated.trendPhase,
+                      forecastScore: updated.forecastScore,
+                      forecastDirection: updated.forecastDirection,
+                    }
+                  : m,
+              ),
+            )
+          }}
         />
       )}
 

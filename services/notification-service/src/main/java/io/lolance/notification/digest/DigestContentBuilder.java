@@ -33,13 +33,14 @@ public class DigestContentBuilder {
 
         LocalDate digestDay = Instant.now().atZone(props.digest().zone()).toLocalDate();
 
-        var playerStats = dsl.selectFrom(DAILY_STATS)
+        var playerStats = dsl.select(DAILY_STATS.TRADES_COUNT, DAILY_STATS.VOLUME_MINOR)
+                .from(DAILY_STATS)
                 .where(DAILY_STATS.DAY.eq(digestDay))
                 .and(DAILY_STATS.PLAYER_ID.eq(notification.playerId()))
                 .fetchOne();
 
-        int tradesCount = playerStats != null ? playerStats.getTradesCount() : 0;
-        long volumeMinor = playerStats != null ? playerStats.getVolumeMinor() : 0L;
+        int tradesCount = playerStats != null ? playerStats.get(DAILY_STATS.TRADES_COUNT) : 0;
+        long volumeMinor = playerStats != null ? playerStats.get(DAILY_STATS.VOLUME_MINOR) : 0L;
 
         var portfolio = portfolios.get(notification.playerId());
 
@@ -54,6 +55,7 @@ public class DigestContentBuilder {
         if (portfolio != null && !portfolio.positions().isEmpty()) {
             Map<String, Long> lastPrices = dsl.select(LAST_PRICES.TICKER, LAST_PRICES.PRICE_MINOR)
                     .from(LAST_PRICES)
+                    .where(LAST_PRICES.TICKER.in(portfolio.positions().keySet()))
                     .fetchMap(LAST_PRICES.TICKER, LAST_PRICES.PRICE_MINOR);
 
             long totalPnl = 0;

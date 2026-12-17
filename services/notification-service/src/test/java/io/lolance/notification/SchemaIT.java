@@ -41,6 +41,7 @@ class SchemaIT extends PostgresContainerBase {
         assertThat(indexNames).contains("idx_subscriptions_player_active");
         assertThat(indexNames).contains("idx_subscriptions_active_type_ticker");
         assertThat(indexNames).contains("uq_subscriptions_active_digest");
+        assertThat(indexNames).contains("idx_link_codes_player_id");
 
         // Check sent_notifications PK
         Result<Record> pk = dsl.fetch("""

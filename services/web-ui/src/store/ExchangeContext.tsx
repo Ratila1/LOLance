@@ -11,6 +11,7 @@ import {
   type PortfolioDto,
   type TradeDto,
 } from '@/api/exchange'
+import { fetchTopMovers, subscribeQuotesStream } from '@/api/marketData'
 import { MEMES, MEME_ABOUT, MEME_IMAGES, getMeme, type MemeId } from '@/data/memes'
 import { useAuth } from '@/store/AuthContext'
 import { formatPrice } from '@/utils/format'
@@ -134,19 +135,26 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
 
   const loadMarket = useCallback(async (signal?: AbortSignal) => {
     try {
-      const insts = await fetchInstruments(signal)
+      const [insts, moversRes] = await Promise.all([
+        fetchInstruments(signal),
+        fetchTopMovers('24h', 'price', 100, signal).catch(() => null),
+      ])
       const tickers = insts.map((i) => i.ticker)
       const memes = await fetchMemesBatch(tickers, signal).catch(() => [])
       const memeByTicker = new Map(memes.map((m) => [m.ticker.toUpperCase(), m]))
+      const moverByTicker = new Map((moversRes?.items ?? []).map((m) => [m.ticker.toUpperCase(), m]))
 
       const mapped: MarketInstrument[] = insts.map((inst) => {
-        const meme = memeByTicker.get(inst.ticker.toUpperCase())
-        const price = inst.lastPriceMinor / 100
-        const virality = meme?.viralityScore ?? 50
-        const change24h = Number(((virality - 50) / 4).toFixed(1))
+        const tickerUpper = inst.ticker.toUpperCase()
+        const meme = memeByTicker.get(tickerUpper)
+        const mover = moverByTicker.get(tickerUpper)
+        const rawPriceMinor =
+          mover?.lastPriceMinor && mover.lastPriceMinor > 0 ? mover.lastPriceMinor : inst.lastPriceMinor
+        const price = rawPriceMinor / 100
+        const change24h = mover ? Number(mover.changePct.toFixed(1)) : 0
         return {
           id: inst.ticker.toLowerCase(),
-          ticker: inst.ticker.toUpperCase(),
+          ticker: tickerUpper,
           memeId: inst.memeId,
           name: meme?.title ?? inst.ticker,
           price,
@@ -210,6 +218,24 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refreshAccount()
   }, [refreshAccount])
+
+  useEffect(() => {
+    if (!isLive) return
+    return subscribeQuotesStream((tick) => {
+      const targetTicker = tick.ticker.toUpperCase()
+      const nextPrice = tick.priceMinor / 100
+      setLiveInstruments((prev) =>
+        prev.map((inst) => {
+          if (inst.ticker !== targetTicker) return inst
+          return {
+            ...inst,
+            price: nextPrice,
+            series: [...inst.series.slice(-23), nextPrice],
+          }
+        }),
+      )
+    })
+  }, [isLive])
 
   const instruments = isLive ? liveInstruments : DEMO_INSTRUMENTS
 

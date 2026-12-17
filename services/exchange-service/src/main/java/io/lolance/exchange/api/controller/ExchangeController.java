@@ -119,8 +119,8 @@ public class ExchangeController {
             @Parameter(schema = @Schema(type = "integer", format = "int32", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") int size
     ) {
-        Player player = requirePlayer(principal);
-        return tradingService.listTrades(ticker, player.id(), mine, page, size);
+        UUID playerId = mine ? requirePlayer(principal).id() : null;
+        return tradingService.listTrades(ticker, playerId, mine, page, size);
     }
 
     private Player requirePlayer(PlayerPrincipal principal) {
