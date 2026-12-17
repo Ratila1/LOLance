@@ -165,6 +165,12 @@ else
         build.gradle.kts|settings.gradle.kts|gradle.properties|gradlew|gradlew.bat|gradle/*)
           mark_group "${ROOT_GRADLE_SERVICES[@]}"
           ;;
+        .dockerignore)
+          # The standalone service workflows build their images with the
+          # repository root as the Docker build context.
+          mark market_data_service
+          mark crowd_simulator
+          ;;
         .github/gradle-retry.sh)
           mark_group "${RETRY_SCRIPT_SERVICES[@]}"
           ;;
