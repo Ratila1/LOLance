@@ -6,6 +6,7 @@ import io.lolance.notification.dispatch.NotificationPublisher;
 import io.lolance.notification.dispatch.SentNotificationRepository;
 import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.domain.SendNotification;
+import io.lolance.notification.domain.SentNotificationStatus;
 import org.jooq.DSLContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -130,6 +131,11 @@ public class AdminDlqController {
 
         if (record == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "DLQ entry not found: " + notificationId);
+        }
+
+        String status = record.get(SENT_NOTIFICATIONS.STATUS);
+        if (!SentNotificationStatus.FAILED_PERMANENT.name().equals(status)) {
+            throw new IllegalStateException("Only FAILED_PERMANENT notifications can be replayed, current status: " + status);
         }
 
         var notification = new SendNotification(

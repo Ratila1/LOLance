@@ -22,6 +22,20 @@ class SubscriptionValidationTest {
     }
 
     @Test
+    void tickerWithHyphenPasses() {
+        var request = new CreateSubscriptionRequest("PRICE_ABOVE", "PIN-001", 15000L, false);
+        Set<ConstraintViolation<CreateSubscriptionRequest>> violations = validator.validate(request);
+        assertThat(violations).isEmpty();
+    }
+
+    @Test
+    void hyphenOnlyTickerFails() {
+        var request = new CreateSubscriptionRequest("PRICE_ABOVE", "--", 15000L, false);
+        Set<ConstraintViolation<CreateSubscriptionRequest>> violations = validator.validate(request);
+        assertThat(violations).hasSize(1);
+    }
+
+    @Test
     void invalidTypeFails() {
         var request = new CreateSubscriptionRequest("INVALID_TYPE", "STONKS", 15000L, false);
         Set<ConstraintViolation<CreateSubscriptionRequest>> violations = validator.validate(request);

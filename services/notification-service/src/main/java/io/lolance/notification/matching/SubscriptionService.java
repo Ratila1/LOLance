@@ -23,6 +23,8 @@ import static io.lolance.notification.db.Tables.TELEGRAM_LINKS;
 @Service
 public class SubscriptionService {
 
+    private static final int MAX_ACTIVE_SUBSCRIPTIONS = 100;
+
     private final DSLContext dsl;
     private final LinkCodeService linkCodeService;
     private final NotificationProperties props;
@@ -37,6 +39,14 @@ public class SubscriptionService {
     public SubscriptionResponse create(UUID playerId, CreateSubscriptionRequest request) {
         validateRequestParams(request);
 
+        int activeCount = dsl.fetchCount(
+                dsl.selectFrom(SUBSCRIPTIONS)
+                        .where(SUBSCRIPTIONS.PLAYER_ID.eq(playerId))
+                        .and(SUBSCRIPTIONS.ACTIVE.isTrue()));
+        if (activeCount >= MAX_ACTIVE_SUBSCRIPTIONS) {
+            throw new IllegalStateException("Maximum active subscriptions limit reached (" + MAX_ACTIVE_SUBSCRIPTIONS + ")");
+        }
+
         if ("DAILY_DIGEST".equals(request.type())) {
             boolean existing = dsl.fetchExists(
                     dsl.selectOne()
@@ -46,6 +56,21 @@ public class SubscriptionService {
                             .and(SUBSCRIPTIONS.ACTIVE.isTrue()));
             if (existing) {
                 throw new IllegalStateException("Daily digest subscription already exists");
+            }
+        } else {
+            var dupQuery = dsl.selectOne()
+                    .from(SUBSCRIPTIONS)
+                    .where(SUBSCRIPTIONS.PLAYER_ID.eq(playerId))
+                    .and(SUBSCRIPTIONS.TYPE.eq(request.type()))
+                    .and(SUBSCRIPTIONS.ACTIVE.isTrue())
+                    .and(request.ticker() == null
+                            ? SUBSCRIPTIONS.TICKER.isNull()
+                            : SUBSCRIPTIONS.TICKER.eq(request.ticker()))
+                    .and(request.thresholdMinor() == null
+                            ? SUBSCRIPTIONS.THRESHOLD_MINOR.isNull()
+                            : SUBSCRIPTIONS.THRESHOLD_MINOR.eq(request.thresholdMinor()));
+            if (dsl.fetchExists(dupQuery)) {
+                throw new IllegalStateException("Subscription already exists");
             }
         }
 

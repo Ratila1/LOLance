@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 
 @RestController
 @RequestMapping("/admin/digest")
@@ -25,7 +26,16 @@ public class AdminDigestController {
 
     @PostMapping("/run")
     public ResponseEntity<DigestRunResponse> runDigest(@RequestParam(required = false) String day) {
-        String digestDay = day != null ? day : LocalDate.now(props.digest().zone()).toString();
+        String digestDay;
+        if (day != null) {
+            try {
+                digestDay = LocalDate.parse(day).toString();
+            } catch (DateTimeParseException ex) {
+                throw new IllegalArgumentException("day must be in YYYY-MM-DD format");
+            }
+        } else {
+            digestDay = LocalDate.now(props.digest().zone()).toString();
+        }
         log.info("event=admin_call action=digest_run digestDay={}", digestDay);
         int count = enqueuer.enqueueImmediate(digestDay);
         return ResponseEntity.ok(new DigestRunResponse(digestDay, count));

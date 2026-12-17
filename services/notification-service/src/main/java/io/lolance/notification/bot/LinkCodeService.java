@@ -4,8 +4,8 @@ import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.Random;
 import java.util.UUID;
 
 import static io.lolance.notification.db.Tables.LINK_CODES;
@@ -15,7 +15,7 @@ import static io.lolance.notification.db.Tables.TELEGRAM_LINKS;
 public class LinkCodeService {
 
     private final DSLContext dsl;
-    private final Random random = new Random();
+    private final SecureRandom random = new SecureRandom();
 
     public LinkCodeService(DSLContext dsl) {
         this.dsl = dsl;
