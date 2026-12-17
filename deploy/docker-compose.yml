@@ -41,7 +41,7 @@ services:
       EXCHANGE_URL: "http://exchange:8081"
       MEME_SOURCE_URL: "http://meme-source:8090"
       HYPE_NEWS_URL: "http://hype-news:8092"
-      MEME_PUBLIC_BASE_URL: "http://${PUBLIC_HOST:-localhost}:${MEME_SERVICE_PORT:-8080}"
+      MEME_PUBLIC_BASE_URL: "http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-5173}"
       MINIO_ENDPOINT: "http://minio:9000"
       MINIO_BUCKET: "${MINIO_BUCKET:-memes}"
       MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
@@ -81,6 +81,7 @@ services:
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}
       ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in deploy/.env}
+      EMAIL_CODE_SECRET: ${EMAIL_CODE_SECRET:?Set EMAIL_CODE_SECRET in deploy/.env}
       JWT_ISSUER: ${JWT_ISSUER:-lolance-exchange}
       JWT_TTL_SECONDS: "${JWT_TTL_SECONDS:-3600}"
       MAIL_HOST: mailpit

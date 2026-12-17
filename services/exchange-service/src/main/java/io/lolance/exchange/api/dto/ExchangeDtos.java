@@ -67,6 +67,7 @@ public final class ExchangeDtos {
             long filledQuantity,
             @Schema(nullable = true) Long avgFillPriceMinor,
             OrderStatus status,
+            @Schema(nullable = true) String statusReason,
             Instant createdAt,
             Instant updatedAt
     ) {

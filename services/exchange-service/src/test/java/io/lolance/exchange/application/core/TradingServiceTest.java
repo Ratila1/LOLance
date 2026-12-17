@@ -96,7 +96,7 @@ class TradingServiceTest {
         // different owner - service does not leak existence
         when(orderRepository.findById(orderId)).thenReturn(Optional.of(new io.lolance.exchange.domain.model.Order(
                 orderId, UUID.randomUUID(), "PEPE", OrderSide.BUY, OrderType.LIMIT, 1, 100L, 0,
-                io.lolance.exchange.domain.enums.OrderStatus.OPEN, 1L, java.time.Instant.now(), java.time.Instant.now())));
+                io.lolance.exchange.domain.enums.OrderStatus.OPEN, 1L, java.time.Instant.now(), java.time.Instant.now(), null)));
         assertThatThrownBy(() -> service.cancelOrder(player, orderId))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).status().value()).isIn(403, 404));
@@ -142,7 +142,10 @@ class TradingServiceTest {
         UUID buyer = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
         stubCancellableOrder(buyer, orderId);
-        service.cancelOrder(buyer, orderId);
+        var cancelled = service.cancelOrder(buyer, orderId);
+        assertThat(cancelled.statusReason()).isEqualTo("USER_CANCEL");
+        verify(orderRepository).updateStatusAndReason(
+                eq(orderId), eq(io.lolance.exchange.domain.enums.OrderStatus.CANCELLED), eq("USER_CANCEL"), any());
         var inOrder = inOrder(broadcast);
         inOrder.verify(broadcast, times(1)).publishOrderBook(eq("PEPE"), any());
         inOrder.verify(broadcast, times(1)).publishOrderUpdate(eq(buyer), any());
@@ -155,11 +158,33 @@ class TradingServiceTest {
         UUID orderId = UUID.randomUUID();
         stubCancellableOrder(buyer, orderId);
         doThrow(new RuntimeException("boom cancel"))
-                .when(orderRepository).updateStatus(eq(orderId), any(), any());
+                .when(orderRepository).updateStatusAndReason(eq(orderId), any(), any(), any());
         assertThatThrownBy(() -> service.cancelOrder(buyer, orderId))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("boom cancel");
         verifyNoInteractions(broadcast);
+    }
+
+    @Test
+    void placeOrder_marketNoLiquidity_setsRejectionReason() {
+        UUID buyer = UUID.randomUUID();
+        var now = java.time.Instant.now();
+        var instrument = new Instrument("PEPE", UUID.randomUUID(),
+                io.lolance.exchange.domain.enums.InstrumentStatus.TRADING, 100, 1000, now);
+        when(idempotencyKeyRepository.find(buyer, "k-no-liquidity")).thenReturn(Optional.empty());
+        when(instrumentRepository.findByTickerForUpdate("PEPE")).thenReturn(Optional.of(instrument));
+        when(orderRepository.nextSeq("PEPE")).thenReturn(1L);
+        when(orderRepository.findOppositePrefixForUpdate(eq("PEPE"), any(), any(), anyLong()))
+                .thenReturn(java.util.List.of());
+
+        var result = service.placeOrder(buyer, "k-no-liquidity",
+                new ExchangeDtos.PlaceOrderRequest("PEPE", OrderSide.BUY, OrderType.MARKET, 1, null));
+
+        assertThat(result.order().status()).isEqualTo(io.lolance.exchange.domain.enums.OrderStatus.REJECTED);
+        assertThat(result.order().statusReason()).isEqualTo("MARKET_NO_LIQUIDITY");
+        verify(orderRepository).updateStatusAndReason(
+                any(), eq(io.lolance.exchange.domain.enums.OrderStatus.REJECTED),
+                eq("MARKET_NO_LIQUIDITY"), any());
     }
 
     @Test
@@ -226,7 +251,8 @@ class TradingServiceTest {
         var instrument = new Instrument("PEPE", UUID.randomUUID(),
                 io.lolance.exchange.domain.enums.InstrumentStatus.TRADING, 100, 1000, now);
         var restingSell = new Order(UUID.randomUUID(), seller, "PEPE", OrderSide.SELL, OrderType.LIMIT, 10, 100L, 0,
-                io.lolance.exchange.domain.enums.OrderStatus.OPEN, 1L, now, now);
+                io.lolance.exchange.domain.enums.OrderStatus.OPEN, 1L, now, now,
+                null);
         when(idempotencyKeyRepository.find(buyer, "k-ok")).thenReturn(Optional.empty());
         when(idempotencyKeyRepository.find(buyer, "k-fail")).thenReturn(Optional.empty());
         when(instrumentRepository.findByTickerForUpdate("PEPE")).thenReturn(Optional.of(instrument));
@@ -253,7 +279,8 @@ class TradingServiceTest {
         var instrument = new Instrument("PEPE", UUID.randomUUID(),
                 io.lolance.exchange.domain.enums.InstrumentStatus.TRADING, 100, 1000, now);
         var order = new Order(orderId, buyer, "PEPE", OrderSide.BUY, OrderType.LIMIT, 4, 200L, 0,
-                io.lolance.exchange.domain.enums.OrderStatus.OPEN, 1L, now, now);
+                io.lolance.exchange.domain.enums.OrderStatus.OPEN, 1L, now, now,
+                null);
         when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
         when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
         when(accountRepository.findByPlayerIdForUpdate(buyer)).thenReturn(Optional.of(new Account(buyer, 1_000_000L, 800L)));

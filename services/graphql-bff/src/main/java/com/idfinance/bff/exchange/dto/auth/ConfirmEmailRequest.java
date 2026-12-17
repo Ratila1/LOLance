@@ -1,3 +1,3 @@
 package com.idfinance.bff.exchange.dto.auth;
 
-public record ConfirmEmailRequest(String token) {}
+public record ConfirmEmailRequest(String email, String code) {}

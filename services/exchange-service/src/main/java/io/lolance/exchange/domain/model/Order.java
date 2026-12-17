@@ -19,7 +19,8 @@ public record Order(
         OrderStatus status,
         long seq,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        String statusReason
 ) {
     public long remainingQuantity() {
         return quantity - filledQuantity;

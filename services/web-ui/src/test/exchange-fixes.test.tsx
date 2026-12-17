@@ -1,0 +1,171 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import App from '@/App'
+
+const pepeInstrument = {
+  ticker: 'PEPE',
+  memeId: 'meme-pepe-1',
+  status: 'TRADING',
+  lastPriceMinor: 15000,
+  totalShares: 1000,
+  listedAt: '2026-12-16T10:00:00Z',
+}
+
+const pepeMeme = {
+  id: 'meme-pepe-1',
+  ticker: 'PEPE',
+  title: 'Лягушонок Пепе',
+  description: 'Классика рынка.',
+  imageUrl: '/images/meme-pepe.webp',
+  contentType: 'image/webp',
+  fileSizeBytes: null,
+  source: 'STARTER',
+  sourceChannel: 'pepe',
+  viralityScore: 70,
+  trendPhase: 'RISING',
+  status: 'ACTIVE',
+  tags: [],
+  createdAt: '2026-12-16T10:00:00Z',
+  updatedAt: '2026-12-16T10:00:00Z',
+}
+
+function json(body: unknown, status = 200) {
+  return Promise.resolve(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  )
+}
+
+function installMock({
+  failInstruments = false,
+  allowInstruments = () => true,
+  candles = [],
+}: {
+  failInstruments?: boolean
+  allowInstruments?: () => boolean
+  candles?: unknown[]
+} = {}) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    const url = String(input)
+    const body = init?.body ? JSON.parse(String(init.body)) : {}
+    const query = String(body.query ?? '')
+
+    if (url.includes('/api/candles/')) return Promise.resolve(Response.json(candles))
+    if (url === '/api/quotes') return Promise.resolve(Response.json([]))
+    if (url.includes('/graphql')) {
+      if (query.includes('GetInstruments')) {
+        if (failInstruments && !allowInstruments()) {
+          return Promise.resolve(new Response('{}', { status: 500 }))
+        }
+        return json({ data: { instruments: [pepeInstrument] } })
+      }
+      if (query.includes('GetMemesBatch')) return json({ data: { memesBatch: [pepeMeme] } })
+      if (query.includes('GetOrderBook')) {
+        return json({
+          data: {
+            orderBook: {
+              ticker: 'PEPE',
+              lastPriceMinor: 15000,
+              bids: [],
+              asks: [],
+              asOf: '2026-12-17T10:00:00Z',
+            },
+          },
+        })
+      }
+      if (query.includes('GetTrades')) return json({ data: { trades: [] } })
+      if (query.includes('GetPortfolio')) {
+        return json({
+          data: {
+            portfolio: {
+              balanceMinor: 100000,
+              reservedMinor: 0,
+              positions: [],
+            },
+          },
+        })
+      }
+      if (query.includes('GetMyOrders')) return json({ data: { myOrders: [] } })
+      return json({ data: {} })
+    }
+    return json({})
+  })
+}
+
+const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.removeItem('lolance_demo')
+})
+
+describe('exchange frontend fixes', () => {
+  it('shows a retry error instead of silently falling back to demo', async () => {
+    localStorage.removeItem('lolance_demo')
+    let allowInstruments = false
+    installMock({ failInstruments: true, allowInstruments: () => allowInstruments })
+
+    renderAt('/exchange')
+    expect(await screen.findByText('Биржу не удалось загрузить', {}, { timeout: 5000 })).toBeInTheDocument()
+
+    allowInstruments = true
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByText('Лягушонок Пепе', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.queryByText('Демо-котировки')).not.toBeInTheDocument()
+  })
+
+  it('opens the meme picker from the tab and navigates to the card', async () => {
+    localStorage.setItem('lolance_demo', '1')
+    renderAt('/exchange')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Карточка мема' }))
+    const dialog = await screen.findByRole('dialog')
+    const search = within(dialog).getByPlaceholderText('Поиск по названию или тикеру')
+    expect(search).toBeInTheDocument()
+
+    await userEvent.type(search, 'кап')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Капибара/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Капибара' })).toBeInTheDocument()
+  })
+
+  it('shows the meme index picker at /exchange/meme', async () => {
+    localStorage.setItem('lolance_demo', '1')
+    renderAt('/exchange/meme')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Карточка мема' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Поиск по названию или тикеру')).toBeInTheDocument()
+  })
+
+  it('renders the wallet with demo positions and operations', async () => {
+    localStorage.setItem('lolance_demo', '1')
+    renderAt('/wallet')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Кошелёк' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Мемы в портфеле/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Последние сделки' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Активные заявки' })).toBeInTheDocument()
+  })
+
+  it('asks for login when the wallet is live but the user is not authenticated', async () => {
+    localStorage.removeItem('lolance_demo')
+    installMock()
+
+    renderAt('/wallet')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Кошелёк' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Нужен вход' })).toBeInTheDocument()
+  })
+
+  it('shows an empty chart instead of a fake series when candles are missing', async () => {
+    localStorage.removeItem('lolance_demo')
+    installMock({ candles: [] })
+
+    renderAt('/exchange/meme/pepe')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Лягушонок Пепе' })).toBeInTheDocument()
+    expect(await screen.findByText('Данных за выбранный период пока нет.')).toBeInTheDocument()
+  })
+})

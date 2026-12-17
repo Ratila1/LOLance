@@ -1,18 +1,20 @@
-import { NavLink, useMatch } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Diamond, StarIcon } from '../ui/icons'
 import { PageHero } from '../layout/PageHero'
 import { Ticker } from '../layout/Ticker'
 import { Reveal } from '../ui/Reveal'
 import { MemeTile } from '../ui/MemeTile'
+import { MemePickerModal } from './MemePickerModal'
 import { useExchange } from '@/store/ExchangeContext'
 
-/** Вкладки раздела «Биржа». */
-export function ExchangeTabs() {
-  const onMeme = !!useMatch('/exchange/meme/*')
+/** Вкладки раздела «Биржа». «Карточка мема» открывает пикер, а не уводит на фиксированный мем. */
+export function ExchangeTabs({ onOpenMeme }: { onOpenMeme: () => void }) {
+  const location = useLocation()
+  const onMeme = location.pathname === '/exchange/meme' || location.pathname.startsWith('/exchange/meme/')
   const items = [
     { to: '/exchange', label: 'Рынок', end: true },
-    { to: '/exchange/meme/capy', label: 'Карточка мема', manual: onMeme },
+    { to: '/exchange/meme', label: 'Карточка мема', manual: true },
     { to: '/exchange/trade', label: 'Торговля', end: true },
     { to: '/exchange/portfolio', label: 'Портфель', end: true },
     { to: '/exchange/orders', label: 'Заявки', end: true },
@@ -22,7 +24,15 @@ export function ExchangeTabs() {
     <nav aria-label="Разделы биржи" className="tabs exchange-tabs">
       {items.map((t) =>
         'manual' in t ? (
-          <NavLink key={t.to} to={t.to} className="tab" aria-current={t.manual ? 'page' : undefined}>{t.label}</NavLink>
+          <button
+            key={t.to}
+            type="button"
+            className="tab"
+            aria-current={onMeme ? 'page' : undefined}
+            onClick={onOpenMeme}
+          >
+            {t.label}
+          </button>
         ) : (
           <NavLink key={t.to} to={t.to} end={t.end} className="tab">{t.label}</NavLink>
         ),
@@ -33,17 +43,27 @@ export function ExchangeTabs() {
 
 interface ShellProps { label: string; title: string; lead: string; tone?: 'lavender' | 'pink'; children: ReactNode }
 
-/** Общий каркас страниц биржи: полоса-заголовок, табло, вкладки. */
+/** Общий каркас страниц биржи: полоса-заголовок, табло, вкладки и пикер мема. */
 export function ExchangeShell({ label, title, lead, tone = 'lavender', children }: ShellProps) {
-  const { isLive } = useExchange()
+  const { isDemo } = useExchange()
+  const navigate = useNavigate()
+  const [pickerOpen, setPickerOpen] = useState(false)
   return (
     <>
       <PageHero label={label} title={title} lead={lead} tone={tone} />
-      <Ticker compact demo={!isLive} />
+      <Ticker compact />
       <div className="container exchange-body">
-        <ExchangeTabs />
+        <ExchangeTabs onOpenMeme={() => setPickerOpen(true)} />
         {children}
       </div>
+      <MemePickerModal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onSelect={(instrument) => {
+          setPickerOpen(false)
+          navigate(`/exchange/meme/${instrument.id}`)
+        }}
+      />
     </>
   )
 }

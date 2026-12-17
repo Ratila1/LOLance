@@ -35,9 +35,9 @@ function Group({
  * Табло «Сводка / 24 ч»: строка бесконечно едет влево (две одинаковые группы + сдвиг на -50%).
  * Пауза при наведении/фокусе; при prefers-reduced-motion — статичная строка с прокруткой.
  */
-export function Ticker({ compact = false, demo = false }: { compact?: boolean; demo?: boolean }) {
-  const { instruments, isLive } = useExchange()
-  const showDemo = demo && !isLive
+export function Ticker({ compact = false }: { compact?: boolean }) {
+  const { instruments, status, error, isDemo, isStale } = useExchange()
+  const showDemo = isDemo
 
   const { items, repeats, durationSec } = useMemo(() => {
     const visible = instruments.length > MAX_TICKER_ITEMS
@@ -55,16 +55,32 @@ export function Ticker({ compact = false, demo = false }: { compact?: boolean; d
   }, [instruments])
 
   return (
-    <section className={`ticker${compact ? ' ticker--compact' : ''}`} aria-label="Сводка за 24 часа (демо-данные)">
+    <section
+      className={`ticker${compact ? ' ticker--compact' : ''}`}
+      aria-label={`Сводка за 24 часа${showDemo ? ', демо-данные' : ''}${isStale ? ', данные могут быть устаревшими' : ''}`}
+    >
       <div className="container ticker__inner">
         <span className="ticker__label"><Diamond />Сводка / 24 ч</span>
-        <div className="ticker__viewport" tabIndex={0} aria-label="Бегущая строка с курсами мемов">
-          <div className="ticker__track" style={{ animationDuration: `${durationSec}s` }}>
-            <Group items={items} repeats={repeats} />
-            <Group items={items} repeats={repeats} hidden />
+        {instruments.length === 0 ? (
+          <div className="ticker__viewport">
+            <div className="ticker__track ticker__track--static">
+              {status === 'loading'
+                ? 'Загрузка курсов…'
+                : status === 'error'
+                  ? `Курсы временно недоступны${error ? `: ${error}` : ''}`
+                  : 'Демо-рынок'}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="ticker__viewport" tabIndex={0} aria-label="Бегущая строка с курсами мемов">
+            <div className="ticker__track" style={{ animationDuration: `${durationSec}s` }}>
+              <Group items={items} repeats={repeats} />
+              <Group items={items} repeats={repeats} hidden />
+            </div>
+          </div>
+        )}
         {showDemo && <span className="ticker__demo">Демо-рынок</span>}
+        {isStale && !showDemo && <span className="ticker__demo">Данные могут быть устаревшими</span>}
       </div>
     </section>
   )

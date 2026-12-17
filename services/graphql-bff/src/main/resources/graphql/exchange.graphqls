@@ -120,6 +120,7 @@ type Order {
     filledQuantity: Long!
     avgFillPriceMinor: Long
     status: OrderStatus!
+    statusReason: String
     createdAt: String!
     updatedAt: String!
 }
@@ -196,8 +197,7 @@ extend type Query {
 extend type Mutation {
     register(input: RegisterInput!): RegisterPayload!
     login(input: LoginInput!): AuthPayload!
-    confirmEmail(token: String!): AuthPayload!
-    confirmEmailByLink(token: String!): AuthPayload!
+    confirmEmail(email: String!, code: String!): AuthPayload!
     resendVerification(email: String!): Boolean!
     rotateMyApiKey: ApiKeyPayload!
     placeOrder(input: PlaceOrderInput!): Order!

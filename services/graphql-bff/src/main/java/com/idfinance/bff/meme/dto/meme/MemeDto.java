@@ -35,5 +35,21 @@ public record MemeDto(
         if (commentsCount == null) {
             commentsCount = 0L;
         }
+        imageUrl = normalizeImageUrl(imageUrl, id);
+    }
+
+    private static String normalizeImageUrl(String url, UUID memeId) {
+        if (url == null || memeId == null) {
+            return url;
+        }
+        try {
+            var parsed = java.net.URI.create(url);
+            if (parsed.getPath() != null && parsed.getPath().startsWith("/api/v1/memes/")) {
+                return "/api/v1/memes/" + memeId + "/image";
+            }
+        } catch (Exception ignored) {
+            // Relative or non-HTTP URL: leave unchanged.
+        }
+        return url;
     }
 }

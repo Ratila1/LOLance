@@ -13,26 +13,20 @@ public class MailService {
 
     private final JavaMailSender mailSender;
     private final String from;
-    private final String baseUrl;
 
     public MailService(JavaMailSender mailSender,
-                       @Value("${exchange.mail.from:no-reply@lolance.local}") String from,
-                       @Value("${exchange.mail.base-url:http://localhost:8081}") String baseUrl) {
+                       @Value("${exchange.mail.from:no-reply@lolance.local}") String from) {
         this.mailSender = mailSender;
         this.from = from;
-        this.baseUrl = baseUrl;
     }
 
-    public void sendEmailConfirmation(String to, String token) {
-        // Frontend page at /confirm-email reads the token and POSTs it to /api/auth/confirm.
-        // Fragment (#token=) keeps the raw token out of server/proxy request logs.
-        String link = baseUrl + "/confirm-email#token=" + token;
+    public void sendEmailVerificationCode(String to, String code) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(to);
-        message.setSubject("LOLance: confirm your email");
-        message.setText("Confirm your email by opening this link:\n" + link + "\n\nToken: " + token);
+        message.setSubject("LOLance: код подтверждения");
+        message.setText("Ваш код подтверждения: " + code + "\nКод действует 10 минут. Никакая ссылка не требуется.");
         mailSender.send(message);
-        log.info("confirmation email sent to={}", to);
+        log.info("confirmation code sent to={}", to);
     }
 }

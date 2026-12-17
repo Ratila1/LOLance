@@ -16,8 +16,6 @@ import io.lolance.exchange.infrastructure.security.JwtService;
 import io.lolance.exchange.infrastructure.tracing.TraceContextPropagator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,25 +24,30 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Base64;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static io.lolance.exchange.infrastructure.security.ApiKeyAuthenticationFilter.sha256Hex;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String TOPIC_PLAYERS = "players";
-    static final String REGISTER_MESSAGE =
-            "Registration successful. Confirm your email using the link sent by mail.";
+    private static final String CODE_PATTERN = "\\d{6}";
+    static final String REGISTER_MESSAGE = "Код подтверждения отправлен на email.";
     // Valid BCrypt hash (of "password") used only to spend the same time as a real
     // password check when the email is unknown, killing the timing enumeration oracle.
     static final String DUMMY_PASSWORD_HASH =
@@ -63,6 +66,10 @@ public class AuthService {
     private final long initialBalanceMinor;
     private final int maxFailedLoginAttempts;
     private final Duration lockoutDuration;
+    private final String codeSecret;
+    private final Duration codeTtl;
+    private final int maxCodeAttempts;
+    private final Duration resendCooldown;
 
     public AuthService(PlayerRepository playerRepository,
                        CredentialsRepository credentialsRepository,
@@ -71,12 +78,19 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        MailService mailService,
-OutboxRepository outboxRepository,
-                        ObjectMapper objectMapper,
-                        TraceContextPropagator traceContextPropagator,
-                        @Value("${exchange.bootstrap.initial-balance-minor:1000000}") long initialBalanceMinor,
+                       OutboxRepository outboxRepository,
+                       ObjectMapper objectMapper,
+                       TraceContextPropagator traceContextPropagator,
+                       @Value("${exchange.bootstrap.initial-balance-minor:1000000}") long initialBalanceMinor,
                        @Value("${exchange.security.login.max-failed-attempts:5}") int maxFailedLoginAttempts,
-                       @Value("${exchange.security.login.lockout-minutes:15}") long lockoutMinutes) {
+                       @Value("${exchange.security.login.lockout-minutes:15}") long lockoutMinutes,
+                       @Value("${exchange.auth.code-secret:}") String codeSecret,
+                       @Value("${exchange.auth.code-ttl-minutes:10}") long codeTtlMinutes,
+                       @Value("${exchange.auth.code-max-attempts:5}") int maxCodeAttempts,
+                       @Value("${exchange.auth.code-resend-cooldown-seconds:60}") long resendCooldownSeconds) {
+        if (codeSecret == null || codeSecret.isBlank()) {
+            throw new IllegalStateException("exchange.auth.code-secret must be set");
+        }
         this.playerRepository = playerRepository;
         this.credentialsRepository = credentialsRepository;
         this.tokenRepository = tokenRepository;
@@ -90,6 +104,10 @@ OutboxRepository outboxRepository,
         this.initialBalanceMinor = initialBalanceMinor;
         this.maxFailedLoginAttempts = maxFailedLoginAttempts;
         this.lockoutDuration = Duration.ofMinutes(lockoutMinutes);
+        this.codeSecret = codeSecret;
+        this.codeTtl = Duration.ofMinutes(codeTtlMinutes);
+        this.maxCodeAttempts = maxCodeAttempts;
+        this.resendCooldown = Duration.ofSeconds(resendCooldownSeconds);
     }
 
     @Transactional
@@ -100,7 +118,7 @@ OutboxRepository outboxRepository,
         if (existing.isPresent()) {
             // Anti-enumeration: same success-shaped response, no player creation, no mail.
             return new AuthDtos.RegisterResponse(REGISTER_MESSAGE,
-                    new AuthDtos.PlayerResponse(existing.get().playerId().toString(), email, displayName, false));
+                    new AuthDtos.PlayerResponse(existing.get().playerId().toString(), email, displayName, existing.get().emailVerified()));
         }
 
         Instant now = Instant.now();
@@ -119,32 +137,53 @@ OutboxRepository outboxRepository,
         credentialsRepository.insert(playerId, email, passwordEncoder.encode(request.password()), now);
         exchangeCoreService.createAccount(playerId, initialBalanceMinor);
         publishPlayerRegistered(player, initialBalanceMinor, now);
-
-        String rawToken = generateToken();
-        tokenRepository.insert(sha256Hex(rawToken), playerId, now.plus(24, ChronoUnit.HOURS), now);
-        sendConfirmationAfterCommit(email, rawToken);
+        issueCode(playerId, email, now);
 
         return new AuthDtos.RegisterResponse(REGISTER_MESSAGE,
                 new AuthDtos.PlayerResponse(playerId.toString(), email, player.displayName(), false)
         );
     }
 
-    @Transactional
-    public AuthDtos.AuthResponse confirmEmail(String token) {
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthDtos.AuthResponse confirmEmail(String email, String code) {
+        String normalizedEmail = normalizeEmail(email);
+        if (normalizedEmail == null || !code.matches(CODE_PATTERN)) {
+            throw invalidCode();
+        }
+        Optional<CredentialsRepository.CredentialsRecord> credsOpt = credentialsRepository.findByEmail(normalizedEmail);
+        if (credsOpt.isEmpty() || credsOpt.get().emailVerified()) {
+            throw invalidCode();
+        }
+        CredentialsRepository.CredentialsRecord creds = credsOpt.get();
         Instant now = Instant.now();
-        UUID playerId = tokenRepository.redeem(sha256Hex(token), now)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOKEN", "Token is invalid or expired"));
+        EmailVerificationTokenRepository.CodeRecord record = tokenRepository.findActiveCode(creds.playerId(), now)
+                .orElseThrow(AuthService::invalidCode);
 
-        credentialsRepository.markEmailVerified(playerId, now);
+        if (record.expiresAt().isBefore(now)) {
+            tokenRepository.markConsumed(record.token(), now);
+            throw invalidCode();
+        }
+        if (!MessageDigest.isEqual(
+                record.codeHash().getBytes(StandardCharsets.UTF_8),
+                hashCode(code).getBytes(StandardCharsets.UTF_8))) {
+            tokenRepository.incrementAttempts(record.token(), now);
+            if (record.attempts() + 1 >= maxCodeAttempts) {
+                tokenRepository.markConsumed(record.token(), now);
+            }
+            throw invalidCode();
+        }
 
-        Player player = playerRepository.findById(playerId)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOKEN", "Token is invalid or expired"));
-        CredentialsRepository.CredentialsRecord creds = credentialsRepository.findByPlayerId(player.id())
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOKEN", "Token is invalid or expired"));
+        tokenRepository.markConsumed(record.token(), now);
+        credentialsRepository.markEmailVerified(creds.playerId(), now);
 
-        String jwt = jwtService.generate(player.id(), creds.email(), player.kind().name());
+        Player player = playerRepository.findById(creds.playerId())
+                .orElseThrow(AuthService::invalidCode);
+        CredentialsRepository.CredentialsRecord current = credentialsRepository.findByPlayerId(creds.playerId())
+                .orElseThrow(AuthService::invalidCode);
+
+        String jwt = jwtService.generate(player.id(), current.email(), player.kind().name());
         return new AuthDtos.AuthResponse(jwt, "Bearer", jwtService.ttlSeconds(),
-                new AuthDtos.PlayerResponse(player.id().toString(), creds.email(), player.displayName(), true));
+                new AuthDtos.PlayerResponse(player.id().toString(), current.email(), player.displayName(), true));
     }
 
     @Transactional
@@ -157,10 +196,11 @@ OutboxRepository outboxRepository,
         }
         CredentialsRepository.CredentialsRecord creds = credsOpt.get();
         Instant now = Instant.now();
-        tokenRepository.invalidateAllForPlayer(creds.playerId(), now);
-        String rawToken = generateToken();
-        tokenRepository.insert(sha256Hex(rawToken), creds.playerId(), now.plus(24, ChronoUnit.HOURS), now);
-        sendConfirmationAfterCommit(normalized, rawToken);
+        EmailVerificationTokenRepository.CodeRecord active = tokenRepository.findActiveCode(creds.playerId(), now).orElse(null);
+        if (active != null && active.resendAfter() != null && active.resendAfter().isAfter(now)) {
+            return;
+        }
+        issueCode(creds.playerId(), normalized, now);
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -204,16 +244,47 @@ OutboxRepository outboxRepository,
                 new AuthDtos.PlayerResponse(player.id().toString(), creds.email(), player.displayName(), true));
     }
 
+    private void issueCode(UUID playerId, String email, Instant now) {
+        tokenRepository.invalidateAllForPlayer(playerId, now);
+        String code = generateCode();
+        tokenRepository.insertCode(
+                UUID.randomUUID().toString(),
+                hashCode(code),
+                playerId,
+                now.plus(codeTtl),
+                now.plus(resendCooldown),
+                now);
+        sendCodeAfterCommit(email, code);
+    }
+
+    private static ApiException invalidCode() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "Code is invalid or expired");
+    }
+
     private static ApiException invalidCredentials() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password");
     }
 
-    private void sendConfirmationAfterCommit(String email, String rawToken) {
+    private String generateCode() {
+        return String.format("%06d", RANDOM.nextInt(1_000_000));
+    }
+
+    String hashCode(String code) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(codeSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(code.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Failed to hash email code", e);
+        }
+    }
+
+    private void sendCodeAfterCommit(String email, String code) {
         Runnable send = () -> {
             try {
-                mailService.sendEmailConfirmation(email, rawToken);
+                mailService.sendEmailVerificationCode(email, code);
             } catch (RuntimeException e) {
-                log.warn("failed to send confirmation email to={}", email, e);
+                log.warn("failed to send confirmation code to={}", email, e);
             }
         };
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -249,11 +320,5 @@ OutboxRepository outboxRepository,
 
     private String normalizeEmail(String email) {
         return email == null ? null : email.trim().toLowerCase();
-    }
-
-    private String generateToken() {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }

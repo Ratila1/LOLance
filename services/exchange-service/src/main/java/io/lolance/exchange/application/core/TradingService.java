@@ -330,7 +330,7 @@ PlayerRepository playerRepository,
         long seq = orderRepository.nextSeq(request.ticker());
         UUID orderId = UUID.randomUUID();
         Order order = new Order(orderId, playerId, request.ticker(), request.side(), request.type(),
-                request.quantity(), request.priceMinor(), 0L, OrderStatus.OPEN, seq, now, now);
+                request.quantity(), request.priceMinor(), 0L, OrderStatus.OPEN, seq, now, now, null);
 
         // Idempotency gate: order row first (FK from idempotency_keys.order_id), then the
         // key row immediately — BEFORE any reserve/match side effects. A concurrent
@@ -364,8 +364,8 @@ PlayerRepository playerRepository,
                     releaseSellShares(playerId, request.ticker(), request.quantity());
                 }
                 order = new Order(orderId, playerId, request.ticker(), request.side(), request.type(),
-                        request.quantity(), null, 0L, OrderStatus.REJECTED, seq, now, now);
-                orderRepository.updateStatus(orderId, OrderStatus.REJECTED, now);
+                        request.quantity(), null, 0L, OrderStatus.REJECTED, seq, now, now, "MARKET_NO_LIQUIDITY");
+                orderRepository.updateStatusAndReason(orderId, OrderStatus.REJECTED, "MARKET_NO_LIQUIDITY", now);
                 insertOrderEvent(order, "OrderRejected", "MARKET_NO_LIQUIDITY", now);
                 return new PlaceOrderResult(toOrderResponse(order), false);
             }
@@ -469,8 +469,8 @@ PlayerRepository playerRepository,
             else finalStatus = OrderStatus.CANCELLED;
             current = new Order(current.id(), current.playerId(), current.ticker(), current.side(), current.type(),
                     current.quantity(), current.priceMinor(), current.filledQuantity(), finalStatus,
-                    current.seq(), current.createdAt(), now);
-            orderRepository.updateStatus(current.id(), finalStatus, now);
+                    current.seq(), current.createdAt(), now, "MARKET_REMAINDER");
+            orderRepository.updateStatusAndReason(current.id(), finalStatus, "MARKET_REMAINDER", now);
             insertOrderEvent(current, finalStatus == OrderStatus.REJECTED ? "OrderRejected" : "OrderCancelled", "MARKET_REMAINDER", now);
         } else if (current.remainingQuantity() == 0) {
             insertOrderEvent(current, "OrderFilled", null, now);
@@ -502,7 +502,8 @@ PlayerRepository playerRepository,
         long filled = order.filledQuantity() + fillQty;
         OrderStatus status = filled >= order.quantity() ? OrderStatus.FILLED : OrderStatus.PARTIALLY_FILLED;
         return new Order(order.id(), order.playerId(), order.ticker(), order.side(), order.type(),
-                order.quantity(), order.priceMinor(), filled, status, order.seq(), order.createdAt(), now);
+                order.quantity(), order.priceMinor(), filled, status, order.seq(), order.createdAt(), now,
+                order.statusReason());
     }
 
     private List<Order> loadOppositeBook(String ticker, OrderSide aggressorSide, UUID aggressorPlayerId, long neededQty) {
@@ -657,10 +658,10 @@ PlayerRepository playerRepository,
         }
 
         Instant now = Instant.now();
-        orderRepository.updateStatus(orderId, OrderStatus.CANCELLED, now);
+        orderRepository.updateStatusAndReason(orderId, OrderStatus.CANCELLED, "USER_CANCEL", now);
         Order cancelled = new Order(order.id(), order.playerId(), order.ticker(), order.side(), order.type(),
                 order.quantity(), order.priceMinor(), order.filledQuantity(), OrderStatus.CANCELLED,
-                order.seq(), order.createdAt(), now);
+                order.seq(), order.createdAt(), now, "USER_CANCEL");
         insertOrderEvent(cancelled, "OrderCancelled", "USER_CANCEL", now);
         broadcasts.addOrderBook(order.ticker(), getOrderBookInternal(order.ticker(), 10));
         broadcasts.addOrderUpdate(order.playerId(), toOrderResponse(cancelled));
@@ -758,7 +759,8 @@ PlayerRepository playerRepository,
         Long avgFill = null; // not tracked per order in schema; could be computed from trades, but keep null/simple for now
         return new ExchangeDtos.OrderResponse(
                 order.id(), order.ticker(), order.side(), order.type(), order.quantity(),
-                order.priceMinor(), order.filledQuantity(), avgFill, order.status(), order.createdAt(), order.updatedAt()
+                order.priceMinor(), order.filledQuantity(), avgFill, order.status(), order.statusReason(),
+                order.createdAt(), order.updatedAt()
         );
     }
 

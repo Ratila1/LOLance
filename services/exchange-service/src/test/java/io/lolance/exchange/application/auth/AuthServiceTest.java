@@ -11,7 +11,6 @@ import io.lolance.exchange.infrastructure.persistence.CredentialsRepository;
 import io.lolance.exchange.infrastructure.persistence.EmailVerificationTokenRepository;
 import io.lolance.exchange.infrastructure.persistence.OutboxRepository;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
-import io.lolance.exchange.infrastructure.security.ApiKeyAuthenticationFilter;
 import io.lolance.exchange.infrastructure.security.JwtService;
 import io.lolance.exchange.infrastructure.tracing.TraceContextPropagator;
 import org.junit.jupiter.api.Test;
@@ -51,7 +50,8 @@ class AuthServiceTest {
     private final AuthService service = new AuthService(
             playerRepository, credentialsRepository, tokenRepository, exchangeCoreService,
             passwordEncoder, jwtService, mailService, outboxRepository,
-            new tools.jackson.databind.ObjectMapper(), traceContextPropagator, 1_000_000L, 5, 15L);
+            new tools.jackson.databind.ObjectMapper(), traceContextPropagator,
+            1_000_000L, 5, 15L, "test-secret", 10, 5, 60);
 
     @Test
     void loginUnknownEmailRunsDummyMatchesAndReturnsUnified401() {
@@ -131,26 +131,47 @@ class AuthServiceTest {
         assertThat(response.message()).isEqualTo(AuthService.REGISTER_MESSAGE);
         assertThat(response.player().playerId()).isEqualTo(existingId.toString());
         verify(playerRepository, never()).insert(any());
-        verify(mailService, never()).sendEmailConfirmation(anyString(), anyString());
-        verify(tokenRepository, never()).insert(anyString(), any(), any(), any());
+        verify(mailService, never()).sendEmailVerificationCode(anyString(), anyString());
+        verify(tokenRepository, never()).insertCode(anyString(), anyString(), any(), any(), any(), any());
     }
 
     @Test
-    void resendVerificationInvalidatesOldTokensAndStoresOnlyHash() {
+    void resendVerificationIssuesCodeAndStoresOnlyHash() {
         UUID playerId = UUID.randomUUID();
         var creds = new CredentialsRepository.CredentialsRecord(
                 playerId, "user@example.com", "hash", null, 0);
         when(credentialsRepository.findByEmail("user@example.com")).thenReturn(Optional.of(creds));
+        when(tokenRepository.findActiveCode(eq(playerId), any(Instant.class))).thenReturn(Optional.empty());
 
         service.resendVerification("user@example.com");
 
         verify(tokenRepository).invalidateAllForPlayer(eq(playerId), any(Instant.class));
-        ArgumentCaptor<String> mailToken = ArgumentCaptor.forClass(String.class);
-        verify(mailService).sendEmailConfirmation(eq("user@example.com"), mailToken.capture());
-        ArgumentCaptor<String> stored = ArgumentCaptor.forClass(String.class);
-        verify(tokenRepository).insert(stored.capture(), eq(playerId), any(Instant.class), any(Instant.class));
-        assertThat(stored.getValue()).isEqualTo(ApiKeyAuthenticationFilter.sha256Hex(mailToken.getValue()));
-        assertThat(stored.getValue()).isNotEqualTo(mailToken.getValue());
+        ArgumentCaptor<String> mailCode = ArgumentCaptor.forClass(String.class);
+        verify(mailService).sendEmailVerificationCode(eq("user@example.com"), mailCode.capture());
+        assertThat(mailCode.getValue()).matches("\\d{6}");
+
+        ArgumentCaptor<String> storedHash = ArgumentCaptor.forClass(String.class);
+        verify(tokenRepository).insertCode(
+                anyString(), storedHash.capture(), eq(playerId), any(Instant.class), any(Instant.class), any(Instant.class));
+        assertThat(storedHash.getValue()).isEqualTo(service.hashCode(mailCode.getValue()));
+        assertThat(storedHash.getValue()).isNotEqualTo(mailCode.getValue());
+    }
+
+    @Test
+    void resendWithinCooldownIsSilentNoOp() {
+        UUID playerId = UUID.randomUUID();
+        var creds = new CredentialsRepository.CredentialsRecord(
+                playerId, "user@example.com", "hash", null, 0);
+        when(credentialsRepository.findByEmail("user@example.com")).thenReturn(Optional.of(creds));
+        when(tokenRepository.findActiveCode(eq(playerId), any(Instant.class))).thenReturn(Optional.of(
+                new EmailVerificationTokenRepository.CodeRecord(
+                        UUID.randomUUID().toString(), "hash", 0,
+                        Instant.now().plusSeconds(600), Instant.now().plusSeconds(60))));
+
+        service.resendVerification("user@example.com");
+
+        verify(tokenRepository, never()).insertCode(anyString(), anyString(), any(), any(), any(), any());
+        verify(mailService, never()).sendEmailVerificationCode(anyString(), anyString());
     }
 
     @Test
@@ -159,39 +180,111 @@ class AuthServiceTest {
 
         service.resendVerification("ghost@example.com");
 
-        verify(tokenRepository, never()).insert(anyString(), any(), any(), any());
-        verify(mailService, never()).sendEmailConfirmation(anyString(), anyString());
+        verify(tokenRepository, never()).insertCode(anyString(), anyString(), any(), any(), any(), any());
+        verify(mailService, never()).sendEmailVerificationCode(anyString(), anyString());
     }
 
     @Test
-    void doubleConfirmSecondRedemptionFailsInvalidToken() {
+    void confirmSuccessMarksCodeConsumedAndReturnsToken() {
         UUID playerId = UUID.randomUUID();
-        String rawToken = "raw-token-value";
-        String hash = ApiKeyAuthenticationFilter.sha256Hex(rawToken);
-        when(tokenRepository.redeem(eq(hash), any(Instant.class)))
-                .thenReturn(Optional.of(playerId))
-                .thenReturn(Optional.empty());
-
-        Instant now = Instant.now();
-        Player player = new Player(playerId, "User", PlayerKind.HUMAN, PlayerStatus.ACTIVE, null, null, now, now);
+        String code = "123456";
+        var creds = new CredentialsRepository.CredentialsRecord(playerId, "user@example.com", "hash", null, 0);
+        when(credentialsRepository.findByEmail("user@example.com")).thenReturn(Optional.of(creds));
+        when(tokenRepository.findActiveCode(eq(playerId), any(Instant.class))).thenReturn(Optional.of(
+                new EmailVerificationTokenRepository.CodeRecord(
+                        UUID.randomUUID().toString(), service.hashCode(code), 0,
+                        Instant.now().plusSeconds(600), Instant.now().plusSeconds(60))));
+        Player player = new Player(playerId, "User", PlayerKind.HUMAN, PlayerStatus.ACTIVE, null, null,
+                Instant.now(), Instant.now());
         when(playerRepository.findById(playerId)).thenReturn(Optional.of(player));
-        when(credentialsRepository.findByPlayerId(playerId)).thenReturn(Optional.of(
-                new CredentialsRepository.CredentialsRecord(playerId, "user@example.com", "hash", now, 0)));
+        when(credentialsRepository.findByPlayerId(playerId)).thenReturn(Optional.of(creds));
         when(jwtService.generate(playerId, "user@example.com", "HUMAN")).thenReturn("jwt-token");
         when(jwtService.ttlSeconds()).thenReturn(3600L);
 
-        var first = service.confirmEmail(rawToken);
+        var result = service.confirmEmail("user@example.com", code);
+
+        assertThat(result.accessToken()).isEqualTo("jwt-token");
+        verify(tokenRepository).markConsumed(any(), any(Instant.class));
+        verify(credentialsRepository).markEmailVerified(eq(playerId), any(Instant.class));
+    }
+
+    @Test
+    void doubleConfirmSecondRedemptionFailsInvalidCode() {
+        UUID playerId = UUID.randomUUID();
+        String code = "123456";
+        var creds = new CredentialsRepository.CredentialsRecord(playerId, "user@example.com", "hash", null, 0);
+        when(credentialsRepository.findByEmail("user@example.com")).thenReturn(Optional.of(creds));
+        when(tokenRepository.findActiveCode(eq(playerId), any(Instant.class)))
+                .thenReturn(Optional.of(new EmailVerificationTokenRepository.CodeRecord(
+                        UUID.randomUUID().toString(), service.hashCode(code), 0,
+                        Instant.now().plusSeconds(600), Instant.now().plusSeconds(60))))
+                .thenReturn(Optional.empty());
+        Player player = new Player(playerId, "User", PlayerKind.HUMAN, PlayerStatus.ACTIVE, null, null,
+                Instant.now(), Instant.now());
+        when(playerRepository.findById(playerId)).thenReturn(Optional.of(player));
+        when(credentialsRepository.findByPlayerId(playerId)).thenReturn(Optional.of(creds));
+        when(jwtService.generate(playerId, "user@example.com", "HUMAN")).thenReturn("jwt-token");
+        when(jwtService.ttlSeconds()).thenReturn(3600L);
+
+        var first = service.confirmEmail("user@example.com", code);
         assertThat(first.accessToken()).isEqualTo("jwt-token");
 
-        assertThatThrownBy(() -> service.confirmEmail(rawToken))
+        assertThatThrownBy(() -> service.confirmEmail("user@example.com", code))
                 .isInstanceOfSatisfying(ApiException.class, e -> {
                     assertThat(e.status()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(e.code()).isEqualTo("INVALID_TOKEN");
+                    assertThat(e.code()).isEqualTo("INVALID_CODE");
                 });
     }
 
     @Test
-    void registerNewUserPublishesPlayerRegisteredOutbox() {
+    void confirmWrongCodeIncrementsAttemptsAndLocksCode() {
+        UUID playerId = UUID.randomUUID();
+        var creds = new CredentialsRepository.CredentialsRecord(playerId, "user@example.com", "hash", null, 0);
+        when(credentialsRepository.findByEmail("user@example.com")).thenReturn(Optional.of(creds));
+        when(tokenRepository.findActiveCode(eq(playerId), any(Instant.class))).thenReturn(Optional.of(
+                new EmailVerificationTokenRepository.CodeRecord(
+                        UUID.randomUUID().toString(), service.hashCode("000000"), 4,
+                        Instant.now().plusSeconds(600), Instant.now().plusSeconds(60))));
+
+        assertThatThrownBy(() -> service.confirmEmail("user@example.com", "111111"))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.code()).isEqualTo("INVALID_CODE");
+                });
+
+        verify(tokenRepository).incrementAttempts(any(), any(Instant.class));
+        verify(tokenRepository).markConsumed(any(), any(Instant.class));
+        verify(credentialsRepository, never()).markEmailVerified(any(), any());
+    }
+
+    @Test
+    void confirmMissingOrExpiredCodeReturnsInvalidCode() {
+        UUID playerId = UUID.randomUUID();
+        var creds = new CredentialsRepository.CredentialsRecord(playerId, "user@example.com", "hash", null, 0);
+        when(credentialsRepository.findByEmail("user@example.com")).thenReturn(Optional.of(creds));
+        when(tokenRepository.findActiveCode(eq(playerId), any(Instant.class))).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.confirmEmail("user@example.com", "123456"))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.code()).isEqualTo("INVALID_CODE");
+                });
+
+        when(tokenRepository.findActiveCode(eq(playerId), any(Instant.class))).thenReturn(Optional.of(
+                new EmailVerificationTokenRepository.CodeRecord(
+                        UUID.randomUUID().toString(), service.hashCode("123456"), 0,
+                        Instant.now().minusSeconds(1), null)));
+        assertThatThrownBy(() -> service.confirmEmail("user@example.com", "123456"))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.code()).isEqualTo("INVALID_CODE");
+                });
+        verify(tokenRepository).markConsumed(any(), any(Instant.class));
+        verify(credentialsRepository, never()).markEmailVerified(any(), any());
+    }
+
+    @Test
+    void registerNewUserPublishesPlayerRegisteredOutboxAndCode() {
         when(credentialsRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
         when(passwordEncoder.encode("password123")).thenReturn("encoded");
 
@@ -204,5 +297,15 @@ class AuthServiceTest {
         assertThat(captor.getValue().eventType()).isEqualTo("PlayerRegistered");
         assertThat(captor.getValue().topic()).isEqualTo("players");
         verify(exchangeCoreService).createAccount(any(), eq(1_000_000L));
+
+        ArgumentCaptor<String> mailCode = ArgumentCaptor.forClass(String.class);
+        verify(mailService).sendEmailVerificationCode(eq("new@example.com"), mailCode.capture());
+        assertThat(mailCode.getValue()).matches("\\d{6}");
+
+        ArgumentCaptor<String> storedHash = ArgumentCaptor.forClass(String.class);
+        verify(tokenRepository).insertCode(
+                anyString(), storedHash.capture(), any(), any(Instant.class), any(Instant.class), any(Instant.class));
+        assertThat(storedHash.getValue()).isEqualTo(service.hashCode(mailCode.getValue()));
+        assertThat(storedHash.getValue()).isNotEqualTo(mailCode.getValue());
     }
 }
