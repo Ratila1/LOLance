@@ -12,6 +12,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Every Gradle step goes through .github/gradle-retry.sh: parallel CI
+# jobs with empty caches can trigger a transient HTTP 429 from Maven Central
+# during dependency resolution, which otherwise fails the build before tests.
+
 jobs:
   exchange-service:
     runs-on: ubuntu-latest
@@ -54,7 +58,9 @@ jobs:
             sh -c 'for f in /migrations/V*.sql; do echo "Applying $f"; psql -h localhost -U exchange -d exchange -v ON_ERROR_STOP=1 -f "$f"; done'
       - name: Build and test exchange-service
         # `check` includes `test` + jacocoTestCoverageVerification (Phase 7 gate).
-        run: chmod +x ./gradlew && ./gradlew check
+        run: |
+          chmod +x ./gradlew
+          bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew check
 
   market-maker:
     runs-on: ubuntu-latest
@@ -71,7 +77,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Build and test market-maker
-        run: chmod +x ./gradlew && ./gradlew check
+        run: |
+          chmod +x ./gradlew
+          bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew check
       - name: Build market-maker Docker image
         run: docker build -t meme-exchange-market-maker:ci .
 
@@ -112,7 +120,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Build and test contracts
-        run: chmod +x ./gradlew && ./gradlew :contracts:check
+        run: |
+          chmod +x ./gradlew
+          bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew :contracts:check
 
   security-starter:
     runs-on: ubuntu-latest
@@ -126,7 +136,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Build and test security-starter
-        run: chmod +x ./gradlew && ./gradlew :libs:security-starter:check
+        run: |
+          chmod +x ./gradlew
+          bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew :libs:security-starter:check
 
   graphql-bff:
     runs-on: ubuntu-latest
@@ -140,7 +152,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Build and test graphql-bff
-        run: chmod +x ./gradlew && ./gradlew :services:graphql-bff:check
+        run: |
+          chmod +x ./gradlew
+          bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew :services:graphql-bff:check
 
   hype-news:
     runs-on: ubuntu-latest
@@ -154,7 +168,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Build and test hype-news
-        run: chmod +x ./gradlew && ./gradlew :hype-news:check
+        run: |
+          chmod +x ./gradlew
+          bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew :hype-news:check
 
   notification-service:
     runs-on: ubuntu-latest
@@ -169,7 +185,9 @@ jobs:
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Build and test notification-service
         # Integration tests start PostgreSQL, Kafka and RabbitMQ via Testcontainers.
-        run: chmod +x ./gradlew && ./gradlew :services:notification-service:check
+        run: |
+          chmod +x ./gradlew
+          bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew :services:notification-service:check
 
   memeservice:
     runs-on: ubuntu-latest
@@ -184,7 +202,9 @@ jobs:
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Build and test memeservice
         # Integration tests start PostgreSQL via Testcontainers.
-        run: chmod +x ./gradlew && ./gradlew :memeservice:check
+        run: |
+          chmod +x ./gradlew
+          bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew :memeservice:check
 
   meme-source:
     runs-on: ubuntu-latest
