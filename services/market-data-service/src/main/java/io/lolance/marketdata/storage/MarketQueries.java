@@ -25,6 +25,7 @@ public class MarketQueries {
                        argMaxIf(priceMinor, sequence, timeMs <= %1$d - 300000) AS p5,
                        argMaxIf(priceMinor, sequence, timeMs <= %1$d - 900000) AS p15,
                        argMaxIf(priceMinor, sequence, timeMs <= %1$d - 3600000) AS p60,
+                       argMaxIf(priceMinor, sequence, timeMs <= %1$d - 86400000) AS p1440,
                        sumIf(quantity, timeMs > %1$d - 900000) AS volume
                 FROM trades_raw FINAL WHERE kind = 'MATCH' GROUP BY ticker
                 """.formatted(millis));

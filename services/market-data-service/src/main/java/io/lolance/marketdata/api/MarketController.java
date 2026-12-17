@@ -97,7 +97,13 @@ class MarketController {
                @RequestParam(defaultValue = "price") String by, @RequestParam(defaultValue = "10") int limit,
                @RequestParam(defaultValue = "0") int offset) {
         checkPage(limit, offset);
-        HypeCalculator.minutes(window);
+        boolean daily = "24h".equals(window);
+        if (daily && !"price".equals(by)) {
+            throw new IllegalArgumentException("24h is supported for price sorting only");
+        }
+        // Daily movers use a 24h price reference and the existing 1h hype window.
+        String hypeWindow = daily ? "1h" : window;
+        HypeCalculator.minutes(hypeWindow);
         Comparator<Mover> order = switch (by) {
             case "price" -> Comparator.comparingDouble(Mover::changePct);
             case "hype" -> Comparator.comparingDouble(Mover::hypeIndex);
@@ -107,7 +113,7 @@ class MarketController {
         var snapshot = projection.current();
         var rows = snapshot.prices().values().stream().map(price -> {
             String ticker = price.quote().ticker();
-            var hype = calculator.calculate(ticker, window, snapshot.history(ticker), snapshot.asOf());
+            var hype = calculator.calculate(ticker, hypeWindow, snapshot.history(ticker), snapshot.asOf());
             return new Mover(ticker, price.change(window), price.quote().lastPriceMinor(),
                     hype.index(), hype.velocity(), hype.trend());
         }).sorted(order.reversed().thenComparing(Mover::ticker)).skip(offset).limit(limit).toList();

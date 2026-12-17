@@ -21,7 +21,12 @@ services:
         condition: service_healthy
 
   meme-service:
-    build: ../services/memeservice
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.jvm
+      args:
+        MODULE_DIR: memeservice
+        GRADLE_TASK: :memeservice:bootJar
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${MEME_SERVICE_PORT:-8080}:8080"
     environment:
@@ -132,6 +137,7 @@ services:
       dockerfile: deploy/Dockerfile.jvm
       args:
         MODULE_DIR: market-data-service
+        GRADLE_TASK: :market-data-service:bootJar
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${MARKET_DATA_PORT:-8083}:8083"
     environment:
@@ -169,6 +175,7 @@ services:
       dockerfile: deploy/Dockerfile.jvm
       args:
         MODULE_DIR: notification-service
+        GRADLE_TASK: :services:notification-service:bootJar
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${NOTIFICATION_PORT:-8084}:8084"
     environment:
@@ -211,6 +218,7 @@ services:
       dockerfile: deploy/Dockerfile.jvm
       args:
         MODULE_DIR: graphql-bff
+        GRADLE_TASK: :services:graphql-bff:bootJar
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${GRAPHQL_BFF_PORT:-8085}:8085"
     environment:
@@ -240,6 +248,7 @@ services:
       dockerfile: deploy/Dockerfile.jvm
       args:
         MODULE_DIR: crowd-simulator
+        GRADLE_TASK: :crowd-simulator:bootJar
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${CROWD_PORT:-8090}:8090"
     environment:
@@ -267,6 +276,7 @@ services:
       dockerfile: deploy/Dockerfile.jvm
       args:
         MODULE_DIR: hype-news
+        GRADLE_TASK: :hype-news:bootJar
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${HYPE_NEWS_PORT:-8092}:8092"
     environment:

@@ -30,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class MarketStream {
     public record Update(String origin, String ticker, String type, String payload) {}
-    record PriceTick(String ticker, long priceMinor, double change1mPct, Instant ts) {}
+    record PriceTick(String ticker, long priceMinor, double change1mPct, double change24hPct, Instant ts) {}
     record HypeTick(String ticker, double index15m, double velocity, String trend,
                     HypeCalculator.Totals totals, Instant ts) {}
 
@@ -129,7 +129,7 @@ public class MarketStream {
             if (price != null && (prior == null || price.sequence() != prior.sequence())) {
                 var quote = price.quote();
                 writes.add(broadcast(ticker, "price", new PriceTick(ticker, quote.lastPriceMinor(),
-                        quote.change1mPct(), quote.asOf())));
+                        quote.change1mPct(), quote.change24hPct(), quote.asOf())));
             }
             var history = next.history(ticker);
             var old = previous == null ? null : previous.histories().get(ticker);

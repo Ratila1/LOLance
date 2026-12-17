@@ -140,8 +140,21 @@ export async function fetchMemesBatch(tickers: string[], signal?: AbortSignal): 
       }
     }
   `
-  const data = await graphqlRequest<{ memesBatch: MemeApiItem[] }>(query, { tickers }, { signal })
-  return data.memesBatch
+  const memes: MemeApiItem[] = []
+  const uniqueTickers = [...new Set(tickers)]
+  const batchSize = 100
+  for (let offset = 0; offset < uniqueTickers.length; offset += batchSize) {
+    signal?.throwIfAborted()
+    const batch = uniqueTickers.slice(offset, offset + batchSize)
+    try {
+      const data = await graphqlRequest<{ memesBatch: MemeApiItem[] }>(query, { tickers: batch }, { signal })
+      memes.push(...data.memesBatch)
+    } catch (error) {
+      if (signal?.aborted) throw error
+      // Exchange instruments can still be shown while one catalog batch is unavailable.
+    }
+  }
+  return memes
 }
 
 export async function fetchOrderBook(ticker: string, depth = 10, signal?: AbortSignal): Promise<OrderBookDto> {

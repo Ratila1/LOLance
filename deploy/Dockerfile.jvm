@@ -1,8 +1,8 @@
 FROM gradle:9.5.1-jdk25 AS builder
 WORKDIR /workspace
+ARG GRADLE_TASK
 COPY . .
-RUN gradle --no-daemon :crowd-simulator:bootJar :hype-news:bootJar \
-        :market-data-service:bootJar :services:graphql-bff:bootJar :services:notification-service:bootJar
+RUN gradle --no-daemon "$GRADLE_TASK"
 
 FROM eclipse-temurin:25-jre-alpine
 ARG MODULE_DIR

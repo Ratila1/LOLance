@@ -17,7 +17,7 @@ public class MarketDataRequestValidator {
     public static final int MAX_CANDLE_LIMIT = 1000;
     public static final int MAX_BATCH_TICKERS = 100;
 
-    private static final Pattern TICKER_PATTERN = Pattern.compile("^[A-Z0-9]{2,8}$");
+    private static final Pattern TICKER_PATTERN = Pattern.compile("^[A-Z0-9][A-Z0-9-]{1,15}$");
     private static final Map<String, Integer> WINDOW_MINUTES = Map.of(
             "1m", 1,
             "5m", 5,
@@ -29,7 +29,7 @@ public class MarketDataRequestValidator {
 
     public void validateTicker(String ticker) {
         if (ticker == null || !TICKER_PATTERN.matcher(ticker).matches()) {
-            throw new IllegalArgumentException("ticker must match ^[A-Z0-9]{2,8}$");
+            throw new IllegalArgumentException("ticker must match ^[A-Z0-9][A-Z0-9-]{1,15}$");
         }
     }
 
@@ -71,7 +71,13 @@ public class MarketDataRequestValidator {
     }
 
     public void validateTopMovers(String window, String by, int limit, int offset) {
-        validateWindow(window);
+        if ("24h".equals(window)) {
+            if (!"price".equals(by)) {
+                throw new IllegalArgumentException("24h is supported for price sorting only");
+            }
+        } else {
+            validateWindow(window);
+        }
         if (by == null || !MOVER_SORTS.contains(by)) {
             throw new IllegalArgumentException("by must be one of price, hype, velocity");
         }
