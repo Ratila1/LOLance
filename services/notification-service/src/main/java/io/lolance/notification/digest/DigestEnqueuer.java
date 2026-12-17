@@ -4,6 +4,7 @@ import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.dispatch.NotificationPublisher;
 import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.domain.SendNotification;
+import io.lolance.notification.domain.SentNotificationStatus;
 import io.lolance.notification.matching.NotificationIdFactory;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Component;
@@ -60,15 +61,8 @@ public class DigestEnqueuer {
                     ? NotificationIdFactory.ofDigest(subscriptionId, digestDay, null)
                     : NotificationIdFactory.ofDigest(subscriptionId, digestDay, manualRunId);
 
-            boolean existing = dsl.fetchExists(
-                    dsl.selectOne()
-                            .from(SENT_NOTIFICATIONS)
-                            .where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId)));
-            if (existing) {
-                continue;
-            }
-
-            dsl.insertInto(SENT_NOTIFICATIONS)
+            Instant now = Instant.now();
+            int inserted = dsl.insertInto(SENT_NOTIFICATIONS)
                     .columns(
                             SENT_NOTIFICATIONS.NOTIFICATION_ID,
                             SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
@@ -84,10 +78,15 @@ public class DigestEnqueuer {
                     .values(
                             notificationId, subscriptionId, playerId, chatId,
                             NotificationKind.DAILY_DIGEST.name(), null,
-                            "PENDING", 0,
-                            Instant.now(), Instant.now()
+                            SentNotificationStatus.PENDING.name(), 0,
+                            now, now
                     )
+                    .onConflict(SENT_NOTIFICATIONS.NOTIFICATION_ID)
+                    .doNothing()
                     .execute();
+            if (inserted == 0) {
+                continue;
+            }
 
             var notification = new SendNotification(
                     notificationId, subscriptionId, playerId, chatId,

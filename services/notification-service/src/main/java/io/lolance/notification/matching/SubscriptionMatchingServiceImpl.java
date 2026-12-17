@@ -7,6 +7,7 @@ import io.lolance.notification.domain.SendNotification;
 import io.lolance.notification.domain.Subscription;
 import io.lolance.notification.domain.SubscriptionType;
 import io.lolance.notification.domain.TradeEvent;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.OptionalLong;
+import java.util.stream.Stream;
 
 import static io.lolance.notification.db.Tables.NOTIFICATION_LOG;
 import static io.lolance.notification.db.Tables.SUBSCRIPTIONS;
@@ -36,6 +39,23 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
     @Override
     @Transactional
     public void onTrade(TradeEvent event, OptionalLong prevPrice) {
+        var participantIds = Stream.of(event.buyerId(), event.sellerId())
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Condition tradeCondition = SUBSCRIPTIONS.TYPE.in(
+                        SubscriptionType.PRICE_ABOVE.name(),
+                        SubscriptionType.PRICE_BELOW.name())
+                .and(SUBSCRIPTIONS.TICKER.eq(event.ticker()));
+        if (!participantIds.isEmpty()) {
+            tradeCondition = tradeCondition.or(
+                    SUBSCRIPTIONS.TYPE.eq(SubscriptionType.MY_TRADES.name())
+                            .and(SUBSCRIPTIONS.PLAYER_ID.in(participantIds))
+                            .and(SUBSCRIPTIONS.TICKER.isNull().or(SUBSCRIPTIONS.TICKER.eq(event.ticker())))
+            );
+        }
+
         var rows = dsl.select(
                         SUBSCRIPTIONS.ID,
                         SUBSCRIPTIONS.PLAYER_ID,
@@ -48,15 +68,8 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                 )
                 .from(SUBSCRIPTIONS)
                 .join(TELEGRAM_LINKS).on(SUBSCRIPTIONS.PLAYER_ID.eq(TELEGRAM_LINKS.PLAYER_ID))
-                .where(SUBSCRIPTIONS.ACTIVE.eq(true))
-                .and(
-                        SUBSCRIPTIONS.TYPE.in(SubscriptionType.PRICE_ABOVE.name(), SubscriptionType.PRICE_BELOW.name())
-                                .and(SUBSCRIPTIONS.TICKER.eq(event.ticker()))
-                                .or(
-                                        SUBSCRIPTIONS.TYPE.eq(SubscriptionType.MY_TRADES.name())
-                                                .and(SUBSCRIPTIONS.TICKER.isNull().or(SUBSCRIPTIONS.TICKER.eq(event.ticker())))
-                                )
-                )
+                .where(SUBSCRIPTIONS.ACTIVE.isTrue())
+                .and(tradeCondition)
                 .fetch();
 
         for (var row : rows) {
@@ -124,14 +137,11 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                         SUBSCRIPTIONS.ID,
                         SUBSCRIPTIONS.PLAYER_ID,
                         SUBSCRIPTIONS.TICKER,
-                        SUBSCRIPTIONS.THRESHOLD_MINOR,
-                        SUBSCRIPTIONS.ONE_SHOT,
-                        SUBSCRIPTIONS.ACTIVE,
                         TELEGRAM_LINKS.CHAT_ID
                 )
                 .from(SUBSCRIPTIONS)
                 .join(TELEGRAM_LINKS).on(SUBSCRIPTIONS.PLAYER_ID.eq(TELEGRAM_LINKS.PLAYER_ID))
-                .where(SUBSCRIPTIONS.ACTIVE.eq(true))
+                .where(SUBSCRIPTIONS.ACTIVE.isTrue())
                 .and(SUBSCRIPTIONS.TYPE.eq(SubscriptionType.NEWS.name()))
                 .and(
                         event.ticker() != null
@@ -146,9 +156,9 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                     row.get(SUBSCRIPTIONS.PLAYER_ID),
                     SubscriptionType.NEWS,
                     row.get(SUBSCRIPTIONS.TICKER),
-                    row.get(SUBSCRIPTIONS.THRESHOLD_MINOR),
-                    row.get(SUBSCRIPTIONS.ONE_SHOT),
-                    row.get(SUBSCRIPTIONS.ACTIVE)
+                    null,
+                    false,
+                    true
             );
             long chatId = row.get(TELEGRAM_LINKS.CHAT_ID);
 

@@ -3,6 +3,7 @@ package io.lolance.notification.bot;
 import io.lolance.notification.config.NotificationProperties;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -47,6 +48,7 @@ public class TelegramCommandRouter {
         }
     }
 
+    @Transactional
     public Optional<String> handleStop(long chatId) {
         int deleted = dsl.deleteFrom(TELEGRAM_LINKS)
                 .where(TELEGRAM_LINKS.CHAT_ID.eq(chatId))
@@ -59,16 +61,17 @@ public class TelegramCommandRouter {
         }
     }
 
+    @Transactional(readOnly = true)
     public Optional<String> handleStatus(long chatId) {
-        var link = dsl.selectFrom(TELEGRAM_LINKS)
+        UUID playerId = dsl.select(TELEGRAM_LINKS.PLAYER_ID)
+                .from(TELEGRAM_LINKS)
                 .where(TELEGRAM_LINKS.CHAT_ID.eq(chatId))
-                .fetchOne();
+                .fetchOne(TELEGRAM_LINKS.PLAYER_ID);
 
-        if (link == null) {
+        if (playerId == null) {
             return Optional.of("ℹ️ Чат не привязан. Используйте /start <код> для привязки.");
         }
 
-        UUID playerId = link.get(TELEGRAM_LINKS.PLAYER_ID);
         long subCount = dsl.fetchCount(
                 SUBSCRIPTIONS,
                 SUBSCRIPTIONS.PLAYER_ID.eq(playerId).and(SUBSCRIPTIONS.ACTIVE.isTrue()));

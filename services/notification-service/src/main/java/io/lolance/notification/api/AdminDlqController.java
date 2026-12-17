@@ -6,7 +6,15 @@ import io.lolance.notification.dispatch.NotificationPublisher;
 import io.lolance.notification.dispatch.SentNotificationRepository;
 import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.domain.SendNotification;
-import org.jooq.DSLContext;
+import io.lolance.notification.domain.SentNotificationStatus;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
@@ -24,28 +32,25 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static io.lolance.notification.db.Tables.SENT_NOTIFICATIONS;
-
 @RestController
 @RequestMapping("/admin/dlq")
+@Tag(name = "Admin — DLQ")
+@SecurityRequirement(name = "adminToken")
 public class AdminDlqController {
 
     private static final Logger log = LoggerFactory.getLogger(AdminDlqController.class);
 
-    private final DSLContext dsl;
     private final RabbitTemplate rabbitTemplate;
     private final RabbitAdmin rabbitAdmin;
     private final NotificationPublisher publisher;
     private final SentNotificationRepository sentRepo;
     private final NotificationProperties props;
 
-    public AdminDlqController(DSLContext dsl,
-                              RabbitTemplate rabbitTemplate,
+    public AdminDlqController(RabbitTemplate rabbitTemplate,
                               RabbitAdmin rabbitAdmin,
                               NotificationPublisher publisher,
                               SentNotificationRepository sentRepo,
                               NotificationProperties props) {
-        this.dsl = dsl;
         this.rabbitTemplate = rabbitTemplate;
         this.rabbitAdmin = rabbitAdmin;
         this.publisher = publisher;
@@ -54,7 +59,21 @@ public class AdminDlqController {
     }
 
     @GetMapping
-    public DlqBrowseResponse listDlq(@RequestParam(defaultValue = "50") int limit) {
+    @Operation(
+            summary = "Просмотр сообщений в DLQ",
+            description = "Возвращает количество сообщений в очереди notify.dlq и предпросмотр до limit (1..500) сообщений без удаления их из очереди."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Состояние DLQ",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = DlqBrowseResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Отсутствует или невалиден X-Admin-Token",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/Problem"))),
+            @ApiResponse(responseCode = "403", description = "Недостаточно прав (требуется роль ADMIN)",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/Problem")))
+    })
+    public DlqBrowseResponse listDlq(
+            @Parameter(description = "Максимальное количество возвращаемых сообщений (ограничивается диапазоном 1..500)", example = "50")
+            @RequestParam(defaultValue = "50") int limit) {
         int clampedLimit = Math.max(1, Math.min(limit, 500));
         String dlqName = props.bus().dlq();
         log.info("event=admin_call action=dlq_list limit={}", clampedLimit);
@@ -87,6 +106,18 @@ public class AdminDlqController {
     }
 
     @PostMapping("/replay")
+    @Operation(
+            summary = "Переотправить все сообщения из DLQ",
+            description = "Вычитывает все сообщения из notify.dlq, сбрасывает счётчик попыток и публикует их повторно в очередь отправки."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Сообщения поставлены на повторную отправку",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = DlqReplayResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Отсутствует или невалиден X-Admin-Token",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/Problem"))),
+            @ApiResponse(responseCode = "403", description = "Недостаточно прав (требуется роль ADMIN)",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/Problem")))
+    })
     public DlqReplayResponse replayAll() {
         String dlqName = props.bus().dlq();
         log.info("event=admin_call action=dlq_replay_all");
@@ -122,24 +153,41 @@ public class AdminDlqController {
     }
 
     @PostMapping("/{notificationId}/replay")
-    public ResponseEntity<Void> replayOne(@PathVariable String notificationId) {
+    @Operation(
+            summary = "Переотправить одно уведомление из DLQ",
+            description = "Повторно ставит в очередь уведомление по notificationId, если оно находится в статусе FAILED_PERMANENT."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Уведомление поставлено на повторную отправку"),
+            @ApiResponse(responseCode = "401", description = "Отсутствует или невалиден X-Admin-Token",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/Problem"))),
+            @ApiResponse(responseCode = "403", description = "Недостаточно прав (требуется роль ADMIN)",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/Problem"))),
+            @ApiResponse(responseCode = "404", description = "Уведомление не найдено",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/Problem"))),
+            @ApiResponse(responseCode = "409", description = "Уведомление не находится в статусе FAILED_PERMANENT",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/Problem")))
+    })
+    public ResponseEntity<Void> replayOne(
+            @Parameter(description = "Идентификатор уведомления", example = "sub-123:trade-456")
+            @PathVariable String notificationId) {
         log.info("event=admin_call action=dlq_replay_one notificationId={}", notificationId);
-        var record = dsl.selectFrom(SENT_NOTIFICATIONS)
-                .where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId))
-                .fetchOne();
+        var record = sentRepo.findById(notificationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "DLQ entry not found: " + notificationId));
 
-        if (record == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "DLQ entry not found: " + notificationId);
+        String status = record.getStatus();
+        if (!SentNotificationStatus.FAILED_PERMANENT.name().equals(status)) {
+            throw new IllegalStateException("Only FAILED_PERMANENT notifications can be replayed, current status: " + status);
         }
 
         var notification = new SendNotification(
-                record.get(SENT_NOTIFICATIONS.NOTIFICATION_ID),
-                record.get(SENT_NOTIFICATIONS.SUBSCRIPTION_ID),
-                record.get(SENT_NOTIFICATIONS.PLAYER_ID),
-                record.get(SENT_NOTIFICATIONS.CHAT_ID),
-                NotificationKind.valueOf(record.get(SENT_NOTIFICATIONS.KIND)),
-                record.get(SENT_NOTIFICATIONS.TEXT),
-                record.get(SENT_NOTIFICATIONS.CREATED_AT),
+                record.getNotificationId(),
+                record.getSubscriptionId(),
+                record.getPlayerId(),
+                record.getChatId(),
+                NotificationKind.valueOf(record.getKind()),
+                record.getText(),
+                record.getCreatedAt(),
                 0
         );
 
@@ -148,9 +196,25 @@ public class AdminDlqController {
         return ResponseEntity.ok().build();
     }
 
-    public record DlqBrowseResponse(long count, List<DlqMessageEntry> messages) {}
+    @Schema(description = "Состояние очереди DLQ")
+    public record DlqBrowseResponse(
+            @Schema(description = "Общее количество сообщений в очереди notify.dlq", example = "0")
+            long count,
+            @Schema(description = "Предпросмотр сообщений из DLQ")
+            List<DlqMessageEntry> messages
+    ) {}
 
-    public record DlqMessageEntry(String payload, Map<String, Object> headers) {}
+    @Schema(description = "Запись сообщения из DLQ")
+    public record DlqMessageEntry(
+            @Schema(description = "JSON-полезная нагрузка сообщения")
+            String payload,
+            @Schema(description = "AMQP-заголовки сообщения")
+            Map<String, Object> headers
+    ) {}
 
-    public record DlqReplayResponse(int replayedCount) {}
+    @Schema(description = "Результат массовой переотправки DLQ")
+    public record DlqReplayResponse(
+            @Schema(description = "Количество переотправленных сообщений", example = "0")
+            int replayedCount
+    ) {}
 }

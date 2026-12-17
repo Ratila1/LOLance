@@ -4,6 +4,7 @@ import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.OptionalLong;
 
 import static io.lolance.notification.db.Tables.LAST_PRICES;
@@ -38,10 +39,15 @@ public class LastPriceService {
                 .forUpdate()
                 .fetchOne();
 
+        if (record == null) {
+            return OptionalLong.empty();
+        }
+
         long prevPrice = record.get(LAST_PRICES.PRICE_MINOR);
 
         dsl.update(LAST_PRICES)
                 .set(LAST_PRICES.PRICE_MINOR, priceMinor)
+                .set(LAST_PRICES.UPDATED_AT, Instant.now())
                 .where(LAST_PRICES.TICKER.eq(ticker))
                 .execute();
 
