@@ -43,8 +43,24 @@ export default defineConfig({
         target: process.env.MARKET_DATA_URL || 'http://localhost:8083',
         changeOrigin: true,
       },
+      '/api/subscriptions': {
+        target: process.env.NOTIFICATION_URL || 'http://localhost:8084',
+        changeOrigin: true,
+      },
+      '/api/telegram': {
+        target: process.env.NOTIFICATION_URL || 'http://localhost:8084',
+        changeOrigin: true,
+      },
       '/api': {
         target: 'http://localhost:8081',
+        changeOrigin: true,
+      },
+      '/admin/digest': {
+        target: process.env.NOTIFICATION_URL || 'http://localhost:8084',
+        changeOrigin: true,
+      },
+      '/admin/dlq': {
+        target: process.env.NOTIFICATION_URL || 'http://localhost:8084',
         changeOrigin: true,
       },
       '/admin': {
