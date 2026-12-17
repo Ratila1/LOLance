@@ -84,10 +84,10 @@ exchange:
     internal-token: ${INTERNAL_TOKEN}
     admin-token: ${ADMIN_TOKEN}
     api-key-env: ${EXCHANGE_API_KEY_ENV:local}
-  jwt:
-    secret: ${JWT_SECRET}
-    issuer: ${JWT_ISSUER:lolance-exchange}
-    ttl-seconds: ${JWT_TTL_SECONDS:3600}
+    jwt:
+      secret: ${JWT_SECRET}
+      issuer: ${JWT_ISSUER:lolance-exchange}
+      ttl-seconds: ${JWT_TTL_SECONDS:3600}
   auth:
     code-secret: ${EMAIL_CODE_SECRET:}
     code-ttl-minutes: ${EMAIL_CODE_TTL_MINUTES:10}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import App from '@/App'
@@ -99,11 +99,43 @@ function installMock({
 const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   localStorage.removeItem('lolance_demo')
 })
 
 describe('exchange frontend fixes', () => {
+  it('shows a retry error when a market request hangs instead of staying on the skeleton', async () => {
+    localStorage.removeItem('lolance_demo')
+    sessionStorage.clear()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true },
+          )
+        }),
+    )
+    vi.useFakeTimers()
+
+    try {
+      renderAt('/exchange')
+      expect(screen.getByText('Загружаем данные…')).toBeInTheDocument()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_100)
+      })
+
+      expect(screen.getByText('Биржу не удалось загрузить')).toBeInTheDocument()
+      expect(screen.getAllByText(/Биржа отвечает слишком долго/).length).toBeGreaterThan(0)
+      expect(screen.queryByText('Загружаем данные…')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows a retry error instead of silently falling back to demo', async () => {
     localStorage.removeItem('lolance_demo')
     let allowInstruments = false

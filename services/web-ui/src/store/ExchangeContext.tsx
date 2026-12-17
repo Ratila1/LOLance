@@ -140,6 +140,7 @@ const CATALOG_CACHE_KEY = 'lolance_exchange_catalog_v1'
 const CATALOG_CACHE_VERSION = 1
 const RETRY_DELAYS_MS = [250, 500]
 const REVALIDATE_AFTER_MS = 30_000
+const MARKET_LOAD_TIMEOUT_MS = 15_000
 
 interface CatalogSnapshot {
   version: number
@@ -324,6 +325,13 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
     abortRef.current = controller
     const { signal } = controller
     const requestId = ++requestIdRef.current
+    let timedOut = false
+    // Без жёсткой границы один зависший запрос держит inFlightRef навсегда:
+    // страница остаётся на скелетоне, а «Повторить» не может запустить новую загрузку.
+    const watchdog = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, MARKET_LOAD_TIMEOUT_MS)
 
     if (!hasLiveDataRef.current) setStatus('loading')
 
@@ -334,23 +342,23 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
           try {
             await wait(RETRY_DELAYS_MS[attempt - 1], signal)
           } catch {
-            return
+            break
           }
         }
-        if (signal.aborted) return
+        if (signal.aborted) break
 
         try {
           const [insts, quotes] = await Promise.all([
             fetchInstruments(signal),
             fetchMarketQuotes(signal).catch(() => []),
           ])
-          if (signal.aborted) return
+          if (signal.aborted) break
           if (!Array.isArray(insts) || insts.length === 0) {
             throw new Error('На бирже пока нет мемов.')
           }
 
           const memes = await fetchMemesBatch(insts.map((i) => i.ticker), signal)
-          if (signal.aborted) return
+          if (signal.aborted) break
           const memeByTicker = new Map(memes.map((m) => [m.ticker.toUpperCase(), m]))
           const quoteByTicker = new Map(quotes.map((quote) => [quote.ticker.toUpperCase(), quote]))
 
@@ -386,12 +394,19 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
           void loadSeries(insts.map((i) => i.ticker), signal)
           return
         } catch (err) {
-          if (signal.aborted) return
+          if (signal.aborted) break
           lastError = err
         }
       }
 
-      const message = lastError instanceof Error ? lastError.message : 'Не удалось загрузить биржу.'
+      // Отмена из-за размонтирования/новой загрузки не должна перерисовывать дерево.
+      if (signal.aborted && !timedOut) return
+
+      const message = timedOut
+        ? 'Биржа отвечает слишком долго. Проверьте соединение и повторите попытку.'
+        : lastError instanceof Error
+          ? lastError.message
+          : 'Не удалось загрузить биржу.'
       if (hasLiveDataRef.current) {
         setError(message)
         return
@@ -405,6 +420,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
     })()
 
     const tracked = task.finally(() => {
+      clearTimeout(watchdog)
       if (requestIdRef.current === requestId) {
         inFlightRef.current = null
         abortRef.current = null
