@@ -15,7 +15,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.jooq.DSLContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
@@ -33,8 +32,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static io.lolance.notification.db.Tables.SENT_NOTIFICATIONS;
-
 @RestController
 @RequestMapping("/admin/dlq")
 @Tag(name = "Admin — DLQ")
@@ -43,20 +40,17 @@ public class AdminDlqController {
 
     private static final Logger log = LoggerFactory.getLogger(AdminDlqController.class);
 
-    private final DSLContext dsl;
     private final RabbitTemplate rabbitTemplate;
     private final RabbitAdmin rabbitAdmin;
     private final NotificationPublisher publisher;
     private final SentNotificationRepository sentRepo;
     private final NotificationProperties props;
 
-    public AdminDlqController(DSLContext dsl,
-                              RabbitTemplate rabbitTemplate,
+    public AdminDlqController(RabbitTemplate rabbitTemplate,
                               RabbitAdmin rabbitAdmin,
                               NotificationPublisher publisher,
                               SentNotificationRepository sentRepo,
                               NotificationProperties props) {
-        this.dsl = dsl;
         this.rabbitTemplate = rabbitTemplate;
         this.rabbitAdmin = rabbitAdmin;
         this.publisher = publisher;
@@ -178,27 +172,22 @@ public class AdminDlqController {
             @Parameter(description = "Идентификатор уведомления", example = "sub-123:trade-456")
             @PathVariable String notificationId) {
         log.info("event=admin_call action=dlq_replay_one notificationId={}", notificationId);
-        var record = dsl.selectFrom(SENT_NOTIFICATIONS)
-                .where(SENT_NOTIFICATIONS.NOTIFICATION_ID.eq(notificationId))
-                .fetchOne();
+        var record = sentRepo.findById(notificationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "DLQ entry not found: " + notificationId));
 
-        if (record == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "DLQ entry not found: " + notificationId);
-        }
-
-        String status = record.get(SENT_NOTIFICATIONS.STATUS);
+        String status = record.getStatus();
         if (!SentNotificationStatus.FAILED_PERMANENT.name().equals(status)) {
             throw new IllegalStateException("Only FAILED_PERMANENT notifications can be replayed, current status: " + status);
         }
 
         var notification = new SendNotification(
-                record.get(SENT_NOTIFICATIONS.NOTIFICATION_ID),
-                record.get(SENT_NOTIFICATIONS.SUBSCRIPTION_ID),
-                record.get(SENT_NOTIFICATIONS.PLAYER_ID),
-                record.get(SENT_NOTIFICATIONS.CHAT_ID),
-                NotificationKind.valueOf(record.get(SENT_NOTIFICATIONS.KIND)),
-                record.get(SENT_NOTIFICATIONS.TEXT),
-                record.get(SENT_NOTIFICATIONS.CREATED_AT),
+                record.getNotificationId(),
+                record.getSubscriptionId(),
+                record.getPlayerId(),
+                record.getChatId(),
+                NotificationKind.valueOf(record.getKind()),
+                record.getText(),
+                record.getCreatedAt(),
                 0
         );
 

@@ -28,21 +28,28 @@ public class LinkCodeService {
                 .where(LINK_CODES.PLAYER_ID.eq(playerId))
                 .execute();
 
-        String code = generateCode();
         Instant expiresAt = Instant.now().plusSeconds(600); // 10 minutes
-
-        dsl.insertInto(LINK_CODES)
-                .columns(LINK_CODES.CODE, LINK_CODES.PLAYER_ID, LINK_CODES.EXPIRES_AT)
-                .values(code, playerId, expiresAt)
-                .execute();
-
-        return new LinkCodeResult.Success(code, expiresAt);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String code = generateCode();
+            int inserted = dsl.insertInto(LINK_CODES)
+                    .columns(LINK_CODES.CODE, LINK_CODES.PLAYER_ID, LINK_CODES.EXPIRES_AT)
+                    .values(code, playerId, expiresAt)
+                    .onConflict(LINK_CODES.CODE)
+                    .doNothing()
+                    .execute();
+            if (inserted == 1) {
+                return new LinkCodeResult.Success(code, expiresAt);
+            }
+        }
+        throw new IllegalStateException("Failed to generate unique link code");
     }
 
     @Transactional
     public RedeemResult redeem(String code, long chatId) {
-        var linkCode = dsl.selectFrom(LINK_CODES)
+        var linkCode = dsl.select(LINK_CODES.PLAYER_ID, LINK_CODES.EXPIRES_AT)
+                .from(LINK_CODES)
                 .where(LINK_CODES.CODE.eq(code))
+                .forUpdate()
                 .fetchOne();
 
         if (linkCode == null) {
@@ -58,15 +65,13 @@ public class LinkCodeService {
         UUID playerId = linkCode.get(LINK_CODES.PLAYER_ID);
 
         // Check if chat is already linked to another player
-        var existingLink = dsl.selectFrom(TELEGRAM_LINKS)
+        UUID otherPlayerId = dsl.select(TELEGRAM_LINKS.PLAYER_ID)
+                .from(TELEGRAM_LINKS)
                 .where(TELEGRAM_LINKS.CHAT_ID.eq(chatId))
-                .fetchOne();
+                .fetchOne(TELEGRAM_LINKS.PLAYER_ID);
 
-        if (existingLink != null) {
-            UUID otherPlayerId = existingLink.get(TELEGRAM_LINKS.PLAYER_ID);
-            if (!otherPlayerId.equals(playerId)) {
-                return new RedeemResult.ChatTakenByOther(otherPlayerId);
-            }
+        if (otherPlayerId != null && !otherPlayerId.equals(playerId)) {
+            return new RedeemResult.ChatTakenByOther(otherPlayerId);
         }
 
         // Delete the code

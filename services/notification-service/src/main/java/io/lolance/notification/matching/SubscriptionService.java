@@ -8,6 +8,8 @@ import io.lolance.notification.bot.LinkCodeService;
 import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.observability.LogMasker;
 import org.jooq.DSLContext;
+import org.jooq.Records;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,30 +81,34 @@ public class SubscriptionService {
         boolean oneShot = ("PRICE_ABOVE".equals(request.type()) || "PRICE_BELOW".equals(request.type()))
                 && Boolean.TRUE.equals(request.oneShot());
 
-        dsl.insertInto(SUBSCRIPTIONS)
-                .columns(
-                        SUBSCRIPTIONS.ID,
-                        SUBSCRIPTIONS.PLAYER_ID,
-                        SUBSCRIPTIONS.TYPE,
-                        SUBSCRIPTIONS.TICKER,
-                        SUBSCRIPTIONS.THRESHOLD_MINOR,
-                        SUBSCRIPTIONS.ONE_SHOT,
-                        SUBSCRIPTIONS.ACTIVE,
-                        SUBSCRIPTIONS.CREATED_AT,
-                        SUBSCRIPTIONS.UPDATED_AT
-                )
-                .values(
-                        subscriptionId,
-                        playerId,
-                        request.type(),
-                        request.ticker(),
-                        request.thresholdMinor(),
-                        oneShot,
-                        true,
-                        now,
-                        now
-                )
-                .execute();
+        try {
+            dsl.insertInto(SUBSCRIPTIONS)
+                    .columns(
+                            SUBSCRIPTIONS.ID,
+                            SUBSCRIPTIONS.PLAYER_ID,
+                            SUBSCRIPTIONS.TYPE,
+                            SUBSCRIPTIONS.TICKER,
+                            SUBSCRIPTIONS.THRESHOLD_MINOR,
+                            SUBSCRIPTIONS.ONE_SHOT,
+                            SUBSCRIPTIONS.ACTIVE,
+                            SUBSCRIPTIONS.CREATED_AT,
+                            SUBSCRIPTIONS.UPDATED_AT
+                    )
+                    .values(
+                            subscriptionId,
+                            playerId,
+                            request.type(),
+                            request.ticker(),
+                            request.thresholdMinor(),
+                            oneShot,
+                            true,
+                            now,
+                            now
+                    )
+                    .execute();
+        } catch (DataIntegrityViolationException ex) {
+            throw new IllegalStateException("Subscription already exists", ex);
+        }
 
         return new SubscriptionResponse(
                 subscriptionId,
@@ -141,18 +147,20 @@ public class SubscriptionService {
         }
     }
 
+    @Transactional(readOnly = true)
     public List<SubscriptionResponse> getAll(UUID playerId) {
-        return dsl.selectFrom(SUBSCRIPTIONS)
+        return dsl.select(
+                        SUBSCRIPTIONS.ID,
+                        SUBSCRIPTIONS.TYPE,
+                        SUBSCRIPTIONS.TICKER,
+                        SUBSCRIPTIONS.THRESHOLD_MINOR,
+                        SUBSCRIPTIONS.ONE_SHOT,
+                        SUBSCRIPTIONS.ACTIVE
+                )
+                .from(SUBSCRIPTIONS)
                 .where(SUBSCRIPTIONS.PLAYER_ID.eq(playerId))
                 .orderBy(SUBSCRIPTIONS.CREATED_AT.desc())
-                .fetch(r -> new SubscriptionResponse(
-                        r.getId(),
-                        r.getType(),
-                        r.getTicker(),
-                        r.getThresholdMinor(),
-                        r.getOneShot(),
-                        r.getActive()
-                ));
+                .fetch(Records.mapping(SubscriptionResponse::new));
     }
 
     @Transactional
@@ -166,12 +174,11 @@ public class SubscriptionService {
         }
     }
 
+    @Transactional
     public TelegramLinkResponse getTelegramLink(UUID playerId) {
-        var link = dsl.selectFrom(TELEGRAM_LINKS)
-                .where(TELEGRAM_LINKS.PLAYER_ID.eq(playerId))
-                .fetchOne();
+        boolean linked = dsl.fetchExists(TELEGRAM_LINKS, TELEGRAM_LINKS.PLAYER_ID.eq(playerId));
 
-        if (link == null) {
+        if (!linked) {
             var codeResult = linkCodeService.issue(playerId);
             return new TelegramLinkResponse(
                     codeResult.code(),
@@ -187,14 +194,14 @@ public class SubscriptionService {
         );
     }
 
+    @Transactional(readOnly = true)
     public TelegramStatusResponse getTelegramStatus(UUID playerId) {
-        var link = dsl.selectFrom(TELEGRAM_LINKS)
+        return dsl.select(TELEGRAM_LINKS.CHAT_ID)
+                .from(TELEGRAM_LINKS)
                 .where(TELEGRAM_LINKS.PLAYER_ID.eq(playerId))
-                .fetchOne();
-        if (link == null) {
-            return new TelegramStatusResponse(false, null);
-        }
-        return new TelegramStatusResponse(true, LogMasker.maskChatId(link.getChatId()));
+                .fetchOptional(TELEGRAM_LINKS.CHAT_ID)
+                .map(chatId -> new TelegramStatusResponse(true, LogMasker.maskChatId(chatId)))
+                .orElseGet(() -> new TelegramStatusResponse(false, null));
     }
 
     @Transactional
