@@ -28,6 +28,8 @@ jobs:
     if: needs.changes.result != 'success' || needs.changes.outputs.crowd_simulator != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      DOCKER_BUILDKIT: "1"
     steps:
       - name: Fail if change detection failed
         if: needs.changes.result != 'success'
@@ -42,4 +44,4 @@ jobs:
       - run: bash gradlew --no-daemon :crowd-simulator:build
       - name: Verify the Docker input
         run: test -s services/crowd-simulator/build/libs/crowd-simulator.jar
-      - run: docker build -t lolance/crowd-simulator:ci services/crowd-simulator
+      - run: docker build -f services/crowd-simulator/Dockerfile -t lolance/crowd-simulator:ci .

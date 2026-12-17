@@ -28,6 +28,8 @@ jobs:
     if: needs.changes.result != 'success' || needs.changes.outputs.market_data_service != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      DOCKER_BUILDKIT: "1"
     steps:
       - name: Fail if change detection failed
         if: needs.changes.result != 'success'
@@ -42,4 +44,4 @@ jobs:
       - run: bash gradlew --no-daemon :market-data-service:build
       - name: Verify the Docker input
         run: test -s services/market-data-service/build/libs/market-data-service.jar
-      - run: docker build -t lolance/market-data-service:ci services/market-data-service
+      - run: docker build -f services/market-data-service/Dockerfile -t lolance/market-data-service:ci .

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CardLabel, ExchangeShell, MemeCell, StatTiles } from '@/components/exchange/parts'
+import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
 import { ButtonLink } from '@/components/ui/Button'
 import { Diamond } from '@/components/ui/icons'
 import { Reveal } from '@/components/ui/Reveal'
@@ -69,7 +70,7 @@ export default function PortfolioPage() {
             </label>
           </div>
           <table className="data-table">
-            <thead><tr><th scope="col">Мем</th><th scope="col" className="col-right">Кол-во</th><th scope="col" className="col-right">Стоимость</th><th scope="col" className="col-right">За 24 ч</th></tr></thead>
+            <thead><tr><th scope="col">Мем</th><th scope="col" className="col-right">Кол-во</th><th scope="col" className="col-right">Стоимость</th><th scope="col" className="col-right">За 24 ч</th><th scope="col" className="col-right">Уведомл.</th></tr></thead>
             <tbody>
               {rows.map((m) => {
                 const qty = holdings[m.ticker.toUpperCase()]?.qty ?? 0
@@ -79,10 +80,11 @@ export default function PortfolioPage() {
                     <td className="col-num col-right">{formatInt(qty)}</td>
                     <td className="price col-right">{formatPrice(qty * m.price)}</td>
                     <td className={`change col-right change--${changeDirection(m.change24h)}`}>{formatChange(m.change24h)}</td>
+                    <td className="col-right"><TickerAlertButton ticker={m.ticker} compact /></td>
                   </tr>
                 )
               })}
-              {rows.length === 0 && <tr><td colSpan={4} className="empty">Пока нет мемов. Купите первый на странице «Торговля».</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={5} className="empty">Пока нет мемов. Купите первый на странице «Торговля».</td></tr>}
             </tbody>
           </table>
         </section>

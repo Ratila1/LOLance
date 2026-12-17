@@ -69,12 +69,18 @@ public class SecurityStarterConfig {
         private final SecurityStarterProperties props;
         private final RestClient restClient;
         private final com.github.benmanes.caffeine.cache.Cache<String, Optional<PlayerPrincipal>> cache;
+        private final com.github.benmanes.caffeine.cache.Cache<String, PlayerPrincipal> bearerCache;
 
         IntrospectApiKeyVerifier(SecurityStarterProperties props, RestClient.Builder builder) {
             this.props = props;
             this.restClient = builder.baseUrl(props.apiKey().exchangeUrl()).build();
             this.cache = Caffeine.newBuilder()
                     .expireAfterWrite(props.apiKey().cacheTtl().toSeconds(), TimeUnit.SECONDS)
+                    .maximumSize(10_000)
+                    .build();
+            long bearerTtlSeconds = Math.max(1, Math.min(props.apiKey().cacheTtl().toSeconds(), 60));
+            this.bearerCache = Caffeine.newBuilder()
+                    .expireAfterWrite(bearerTtlSeconds, TimeUnit.SECONDS)
                     .maximumSize(10_000)
                     .build();
         }
@@ -97,6 +103,29 @@ public class SecurityStarterConfig {
                 }
                 return Optional.empty();
             });
+        }
+
+        @Override
+        public Optional<PlayerPrincipal> verifyBearerToken(String bearerToken) {
+            PlayerPrincipal cached = bearerCache.getIfPresent(bearerToken);
+            if (cached != null) {
+                return Optional.of(cached);
+            }
+            try {
+                var response = restClient.get()
+                        .uri("/api/me")
+                        .header("Authorization", "Bearer " + bearerToken)
+                        .retrieve()
+                        .toEntity(PlayerPrincipal.class);
+
+                if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                    bearerCache.put(bearerToken, response.getBody());
+                    return Optional.of(response.getBody());
+                }
+            } catch (Exception e) {
+                // Do not cache negative results for bearer tokens
+            }
+            return Optional.empty();
         }
     }
 

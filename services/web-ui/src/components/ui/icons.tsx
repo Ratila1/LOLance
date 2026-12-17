@@ -61,3 +61,31 @@ export const ArrowUp = (p: IconProps) => (
 export const ArrowDown = (p: IconProps) => (
   <svg {...base} strokeWidth={2.4} {...p}><path d="M12 4v15M6 13l6 6 6-6" /></svg>
 )
+export const BellIcon = (p: IconProps) => (
+  <svg {...base} strokeWidth={2} {...p}>
+    <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+    <path d="M13.73 21a2 2 0 01-3.46 0" />
+  </svg>
+)
+export const SendIcon = (p: IconProps) => (
+  <svg {...base} strokeWidth={2} {...p}>
+    <path d="M22 2L11 13" />
+    <path d="M22 2L15 22l-4-9-9-4 20-7z" />
+  </svg>
+)
+export const TrashIcon = (p: IconProps) => (
+  <svg {...base} strokeWidth={2} {...p}>
+    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+  </svg>
+)
+export const ShieldIcon = (p: IconProps) => (
+  <svg {...base} strokeWidth={2} {...p}>
+    <path d="M12 2l8 4v6c0 5-3.5 9.2-8 10-4.5-.8-8-5-8-10V6l8-4z" />
+  </svg>
+)
+export const RefreshIcon = (p: IconProps) => (
+  <svg {...base} strokeWidth={2} {...p}>
+    <path d="M21 12a9 9 0 11-2.64-6.36" />
+    <path d="M21 3v6h-6" />
+  </svg>
+)
