@@ -208,9 +208,7 @@ services:
   graphql-bff:
     build:
       context: ..
-      dockerfile: deploy/Dockerfile.jvm
-      args:
-        MODULE_DIR: graphql-bff
+      dockerfile: services/graphql-bff/Dockerfile
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${GRAPHQL_BFF_PORT:-8085}:8085"
     environment:
