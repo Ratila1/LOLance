@@ -113,7 +113,12 @@ export default function TradePage() {
               </div>
 
               <div className="estimate"><span>Оценка суммы</span><output className="mono">{formatPrice(sum)}</output></div>
-              <button type="submit" className="btn btn--primary btn--block" disabled={submitting}>
+              {meme.status === 'DELISTED' && (
+                <div className="form-msg form-msg--err" role="alert" style={{ marginBottom: 8 }}>
+                  Торги по инструменту {meme.ticker} остановлены (делистинг).
+                </div>
+              )}
+              <button type="submit" className="btn btn--primary btn--block" disabled={submitting || meme.status === 'DELISTED'}>
                 {side === 'buy' ? 'Купить' : 'Продать'} {meme.ticker} →
               </button>
 

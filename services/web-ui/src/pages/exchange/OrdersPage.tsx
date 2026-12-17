@@ -11,6 +11,20 @@ export default function OrdersPage() {
   const { instruments, orders, reservedCashAmount, holdings, cancel, isLive } = useExchange()
   const [asset, setAsset] = useState('all')
   const [side, setSide] = useState('all')
+  const [cancelingId, setCancelingId] = useState<string | null>(null)
+  const [cancelError, setCancelError] = useState<string | null>(null)
+
+  const handleCancel = async (orderId: string) => {
+    setCancelError(null)
+    setCancelingId(orderId)
+    try {
+      await cancel(orderId)
+    } catch (err: unknown) {
+      setCancelError(err instanceof Error ? err.message : 'Не удалось отменить заявку.')
+    } finally {
+      setCancelingId(null)
+    }
+  }
 
   const rows = orders.filter(
     (o) =>
@@ -50,22 +64,28 @@ export default function OrdersPage() {
                     <option value="all">Все стороны</option><option value="buy">Покупка</option><option value="sell">Продажа</option>
                   </select></label>
               </div>
+              {cancelError && (
+                <div className="form-msg form-msg--err" role="alert" style={{ marginBottom: 12 }}>
+                  {cancelError}
+                </div>
+              )}
               <table className="data-table">
                 <thead><tr><th scope="col">Актив</th><th scope="col">Сторона</th><th scope="col">Цена</th><th scope="col" className="col-right">Действие</th></tr></thead>
                 <tbody>
                   {rows.map((o) => (
                     <tr key={o.id} className="row-in">
-                      <td className="strong">{o.ticker} · {o.qty} шт.</td>
+                      <td className="strong">{o.ticker} · {o.filledQty > 0 ? `${o.filledQty}/${o.qty}` : o.qty} шт.</td>
                       <td>{o.side === 'buy' ? 'Покупка' : 'Продажа'}</td>
                       <td className="price">{formatPrice(o.price)}</td>
                       <td className="col-right">
                         <button
                           type="button"
                           className="btn btn--sm btn--pink"
-                          onClick={() => cancel(o.id)}
+                          disabled={cancelingId === o.id}
+                          onClick={() => handleCancel(o.id)}
                           aria-label={`Отменить заявку: ${o.ticker}, ${o.qty} шт.`}
                         >
-                          Отменить
+                          {cancelingId === o.id ? 'Отмена…' : 'Отменить'}
                         </button>
                       </td>
                     </tr>

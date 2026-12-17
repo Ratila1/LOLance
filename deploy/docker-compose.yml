@@ -219,6 +219,7 @@ services:
       EXCHANGE_SERVICE_URL: "http://exchange:8081"
       MEME_SERVICE_URL: "http://meme-service:8080"
       MARKET_DATA_SERVICE_URL: "http://market-data-service:8083"
+      INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
     depends_on:
       exchange:
         condition: service_healthy
