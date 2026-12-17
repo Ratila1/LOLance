@@ -1,4 +1,13 @@
-node_modules
-dist
-.git
-*.log
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!tsconfig.json
+!tailwind.config.js
+!postcss.config.js
+!nginx.conf
+!src/
+!src/**
+!public/
+!public/**
