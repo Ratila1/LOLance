@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CardLabel, ExchangeShell, InfoCard, MemeCell, StatTiles } from '@/components/exchange/parts'
 import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
@@ -11,9 +11,13 @@ import { useExchange } from '@/store/ExchangeContext'
 import { changeDirection, formatChange, formatPrice, plural } from '@/utils/format'
 
 export default function MarketPage() {
-  const { instruments, isLive } = useExchange()
+  const { instruments, isLive, refreshMarket } = useExchange()
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'all' | 'up' | 'down'>('all')
+
+  useEffect(() => {
+    void refreshMarket()
+  }, [refreshMarket])
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
     return instruments.filter(

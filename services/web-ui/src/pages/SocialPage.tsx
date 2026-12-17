@@ -375,7 +375,15 @@ export default function SocialPage() {
           <button
             type="button"
             className="btn btn--primary"
-            onClick={() => setPublishOpen(true)}
+            onClick={() => {
+              if (!isAuthenticated) {
+                setAuthRequiredPrompt(true)
+                setStatusMessage('Чтобы опубликовать мем, войдите в аккаунт.')
+                return
+              }
+              setAuthRequiredPrompt(false)
+              setPublishOpen(true)
+            }}
           >
             + Опубликовать
           </button>

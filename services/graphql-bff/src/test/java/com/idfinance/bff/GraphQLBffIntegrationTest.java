@@ -53,6 +53,7 @@ class GraphQLBffIntegrationTest {
     static void properties(DynamicPropertyRegistry registry) {
         startServer();
         registry.add("MEME_SERVICE_URL", () -> "http://127.0.0.1:" + serverPort);
+        registry.add("INTERNAL_TOKEN", () -> "configured-internal-token");
     }
 
     @BeforeEach
@@ -109,6 +110,21 @@ class GraphQLBffIntegrationTest {
         assertThat(archiveRequest.path()).isEqualTo("/api/v1/memes/" + MEME_ID);
         assertThat(archiveRequest.header("X-Admin-Token")).isEqualTo("admin-token");
         assertThat(archiveRequest.header("X-Internal-Token")).isEqualTo("internal-token");
+    }
+
+    @Test
+    void createMemeUsesConfiguredInternalTokenForAuthenticatedUser() throws Exception {
+        Map<String, Object> createResponse = graphql(
+                "mutation { createMeme(input: { ticker: \"STONKS\", title: \"Title\", "
+                        + "imagePath: \"img/path\", contentType: \"image/png\", fileSizeBytes: 0 }) { id } }",
+                Map.of("Authorization", "Bearer user-jwt-token")
+        );
+
+        assertThat(errors(createResponse)).isEmpty();
+        CapturedRequest createRequest = lastRequest();
+        assertThat(createRequest.method()).isEqualTo("POST");
+        assertThat(createRequest.path()).isEqualTo("/api/v1/memes");
+        assertThat(createRequest.header("X-Internal-Token")).isEqualTo("configured-internal-token");
     }
 
     @Test

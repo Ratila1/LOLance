@@ -262,6 +262,12 @@ export async function placeOrderBff(input: PlaceOrderBffInput): Promise<OrderDto
       }
     }
   `
+  const idempotencyKey =
+    input.idempotencyKey && input.idempotencyKey.trim().length > 0
+      ? input.idempotencyKey.trim()
+      : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   const data = await graphqlRequest<{ placeOrder: OrderDto }>(mutation, {
     input: {
       ticker: input.ticker,
@@ -269,7 +275,7 @@ export async function placeOrderBff(input: PlaceOrderBffInput): Promise<OrderDto
       type: input.type,
       quantity: input.quantity,
       priceMinor: input.priceMinor ?? null,
-      idempotencyKey: input.idempotencyKey ?? null,
+      idempotencyKey,
     },
   })
   return data.placeOrder

@@ -46,6 +46,9 @@ public interface MemeRepository extends JpaRepository<Meme, UUID>, JpaSpecificat
 
     boolean existsByPhash(String phash);
 
+    @EntityGraph(attributePaths = "tags")
+    List<Meme> findAllWithTagsByStatus(MemeStatus status);
+
     List<Meme> findAllByStatus(MemeStatus status);
 
     @Query("SELECT new com.lolance.memeservice.repository.MemeRepository$MemeReactionRef(m.id, m.ticker, m.status) FROM Meme m WHERE m.id = :id")

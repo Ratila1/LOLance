@@ -95,6 +95,7 @@ interface Ctx {
   place: (input: OrderSubmitInput) => Promise<PlaceResult>
   cancel: (id: string) => Promise<void>
   refreshAccount: () => Promise<void>
+  refreshMarket: () => Promise<void>
 }
 
 const ExchangeCtx = createContext<Ctx | null>(null)
@@ -432,6 +433,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       place,
       cancel,
       refreshAccount,
+      refreshMarket: loadMarket,
     }),
     [
       isLive,
@@ -446,6 +448,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       place,
       cancel,
       refreshAccount,
+      loadMarket,
     ],
   )
 
