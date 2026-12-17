@@ -41,7 +41,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - run: bash gradlew --no-daemon :market-data-service:build
+      - run: bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew --no-daemon :market-data-service:build
       - name: Verify the Docker input
         run: test -s services/market-data-service/build/libs/market-data-service.jar
       - run: docker build -f services/market-data-service/Dockerfile -t lolance/market-data-service:ci .

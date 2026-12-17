@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 # Retry a Gradle invocation when Maven Central rate-limits the runner (HTTP 429).
 #
-# CI starts every Gradle job at the same time with an empty dependency cache, so
-# a burst of parallel resolution can make Maven Central answer 429. Gradle treats
-# that as a fatal error and aborts configuration before any test runs. This
-# wrapper retries only that specific, transient failure; any other build or test
-# failure is surfaced immediately without a retry.
+# CI starts many Gradle jobs at once with empty dependency caches, so Maven
+# Central can keep answering 429 for several minutes. Retry only that specific,
+# transient failure; any other build or test failure is surfaced immediately
+# without a retry. Exponential backoff outlasts the throttle, and jitter keeps
+# jobs from retrying in lockstep and recreating the burst.
 #
 # Usage: gradle-retry.sh ./gradlew <gradle arguments...>
-# Env:   GRADLE_RETRY_ATTEMPTS (default 3), GRADLE_RETRY_BACKOFF (default 30s)
+# Env:   GRADLE_RETRY_ATTEMPTS (default 5)
+#        GRADLE_RETRY_BACKOFF (initial delay in seconds, default 30)
+#        GRADLE_RETRY_MAX_BACKOFF (delay cap in seconds, default 300)
+#        GRADLE_RETRY_JITTER (maximum random extra seconds, default 15)
 
 set -uo pipefail
 
-max_attempts="${GRADLE_RETRY_ATTEMPTS:-3}"
+max_attempts="${GRADLE_RETRY_ATTEMPTS:-5}"
 backoff_seconds="${GRADLE_RETRY_BACKOFF:-30}"
+max_backoff_seconds="${GRADLE_RETRY_MAX_BACKOFF:-300}"
+jitter_seconds="${GRADLE_RETRY_JITTER:-15}"
 attempt=1
 log_file="$(mktemp)"
 trap 'rm -f "$log_file"' EXIT
@@ -43,7 +48,20 @@ while true; do
     exit "$status"
   fi
 
-  echo "Maven Central returned HTTP 429. Retrying in ${backoff_seconds}s (attempt $((attempt + 1))/${max_attempts})..."
-  sleep "$backoff_seconds"
+  exponent=$((attempt - 1))
+  if [ "$exponent" -gt 8 ]; then
+    exponent=8
+  fi
+  delay_seconds=$((backoff_seconds * (1 << exponent)))
+  if [ "$delay_seconds" -gt "$max_backoff_seconds" ]; then
+    delay_seconds="$max_backoff_seconds"
+  fi
+  delay_seconds=$((delay_seconds + RANDOM % (jitter_seconds + 1)))
+  if [ "$delay_seconds" -gt "$max_backoff_seconds" ]; then
+    delay_seconds="$max_backoff_seconds"
+  fi
+
+  echo "Maven Central returned HTTP 429. Retrying in ${delay_seconds}s (attempt $((attempt + 1))/${max_attempts})..."
+  sleep "$delay_seconds"
   attempt=$((attempt + 1))
 done

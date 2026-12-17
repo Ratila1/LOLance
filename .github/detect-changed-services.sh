@@ -30,11 +30,10 @@ ROOT_GRADLE_SERVICES=(
   memeservice market_data_service crowd_simulator
 )
 
-# The root retry helper is called by every Gradle job in ci.yml. The two
-# standalone service workflows currently call their own wrapper directly.
+# The root retry helper is called by every Gradle job in every workflow.
 RETRY_SCRIPT_SERVICES=(
   exchange_service market_maker contracts security_starter graphql_bff
-  hype_news notification_service memeservice
+  hype_news notification_service memeservice market_data_service crowd_simulator
 )
 
 # Services whose job lives in .github/workflows/ci.yml. A change to that
