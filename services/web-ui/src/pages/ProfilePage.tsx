@@ -1,19 +1,33 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError, rotateApiKey } from '@/api/auth'
 import { PageHero } from '@/components/layout/PageHero'
 import { Ticker } from '@/components/layout/Ticker'
+import { SubscriptionForm } from '@/components/notifications/SubscriptionForm'
+import { SubscriptionsList } from '@/components/notifications/SubscriptionsList'
+import { TelegramLinkCard } from '@/components/notifications/TelegramLinkCard'
 import { ButtonLink } from '@/components/ui/Button'
+import { BellIcon } from '@/components/ui/icons'
 import { Reveal } from '@/components/ui/Reveal'
 import { useAuth } from '@/store/AuthContext'
 import { useExchange } from '@/store/ExchangeContext'
+import { useNotifications } from '@/store/NotificationsContext'
 import { formatInt, formatPrice } from '@/utils/format'
 
 const FOLLOWING_STORAGE_KEY = 'lolance_social_following'
+type ProfileTab = 'overview' | 'subscribe' | 'subscriptions'
+
+function resolveTab(raw: string | null): ProfileTab {
+  if (raw === 'subscribe' || raw === 'subscriptions') return raw
+  return 'overview'
+}
 
 export default function ProfilePage() {
   const { user, token, isAuthenticated, logout } = useAuth()
   const { instruments, holdings, cash, orders, trades, isLive } = useExchange()
+  const { subscriptions, telegramStatus } = useNotifications()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = resolveTab(searchParams.get('tab'))
 
   const [apiKey, setApiKey] = useState<string | null>(null)
   const [prefix, setPrefix] = useState<string | null>(null)
@@ -73,12 +87,22 @@ export default function ProfilePage() {
     })
   }
 
+  function setTab(next: ProfileTab) {
+    if (next === 'overview') {
+      setSearchParams({}, { replace: true })
+    } else {
+      setSearchParams({ tab: next }, { replace: true })
+    }
+  }
+
+  const activeSubsCount = subscriptions.filter((s) => s.active).length
+
   return (
     <>
       <PageHero
         label="Аккаунт / Профиль"
         title="Профиль"
-        lead="Данные аккаунта, сводка портфеля, подписки и API-ключ для торгового бота."
+        lead="Данные аккаунта, сводка портфеля, уведомления в Telegram и API-ключ для торгового бота."
       />
       <Ticker compact />
 
@@ -99,7 +123,59 @@ export default function ProfilePage() {
           </Reveal>
         ) : (
           <div style={{ display: 'grid', gap: 22 }}>
-            <div style={{ display: 'grid', gap: 22, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', alignItems: 'stretch' }}>
+            <div className="tabs" role="tablist" aria-label="Разделы профиля">
+              <button
+                type="button"
+                role="tab"
+                className="tab"
+                aria-selected={activeTab === 'overview'}
+                onClick={() => setTab('overview')}
+              >
+                Обзор
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="tab"
+                aria-selected={activeTab === 'subscribe'}
+                onClick={() => setTab('subscribe')}
+              >
+                Подписаться
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="tab"
+                aria-selected={activeTab === 'subscriptions'}
+                onClick={() => setTab('subscriptions')}
+              >
+                Мои подписки ({activeSubsCount})
+              </button>
+            </div>
+
+            {activeTab === 'overview' && (
+              <>
+                <section className="card card--lime notif-summary-bar" aria-label="Уведомления">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+                    <BellIcon width={18} height={18} />
+                    <div>
+                      <strong>Уведомления:</strong>{' '}
+                      <span>{activeSubsCount} активн.</span>
+                      {' · '}
+                      <span>Telegram {telegramStatus?.linked ? `привязан (${telegramStatus.chatIdMasked ?? ''})` : 'не привязан'}</span>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                    <button type="button" className="btn btn--sm btn--primary" onClick={() => setTab('subscribe')}>
+                      Настроить подписку
+                    </button>
+                    <button type="button" className="btn btn--sm" onClick={() => setTab('subscriptions')}>
+                      Мои подписки
+                    </button>
+                  </div>
+                </section>
+
+                <div style={{ display: 'grid', gap: 22, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', alignItems: 'stretch' }}>
               <Reveal>
                 <section className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div className="section-head">
@@ -260,6 +336,19 @@ export default function ProfilePage() {
                 </section>
               </Reveal>
             </div>
+              </>
+            )}
+
+            {activeTab === 'subscribe' && (
+              <div className="notif-grid-2">
+                <TelegramLinkCard />
+                <SubscriptionForm onCreated={() => {}} />
+              </div>
+            )}
+
+            {activeTab === 'subscriptions' && (
+              <SubscriptionsList onCreateClick={() => setTab('subscribe')} />
+            )}
           </div>
         )}
       </main>
