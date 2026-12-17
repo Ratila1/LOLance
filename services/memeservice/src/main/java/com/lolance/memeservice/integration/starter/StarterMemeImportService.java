@@ -13,6 +13,7 @@ import com.lolance.memeservice.repository.MemeViralitySnapshotRepository;
 import com.lolance.memeservice.service.MemeStorageService;
 import com.lolance.memeservice.service.TagService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class StarterMemeImportService {
@@ -40,6 +42,10 @@ public class StarterMemeImportService {
     @Transactional
     public boolean importIfAbsent(StarterMemeRow row) {
         String ticker = row.ticker().trim().toUpperCase(Locale.ROOT);
+        if (!ticker.matches("[A-Z0-9][A-Z0-9-]{1,15}")) {
+            log.warn("Skipping starter meme with invalid ticker, id={}", row.id());
+            return false;
+        }
         if (memeRepository.findByTicker(ticker).isPresent()) {
             return false;
         }

@@ -24,7 +24,7 @@ public final class ExchangeDtos {
     @Schema(name = "PlaceOrderRequest")
     public record PlaceOrderRequest(
             @NotBlank
-            @Pattern(regexp = "^[A-Z0-9]{2,8}$", message = "ticker must match ^[A-Z0-9]{2,8}$")
+            @Pattern(regexp = "^[A-Z0-9][A-Z0-9-]{1,15}$", message = "ticker must match ^[A-Z0-9][A-Z0-9-]{1,15}$")
             String ticker,
             @NotNull OrderSide side,
             @NotNull OrderType type,

@@ -75,6 +75,8 @@ class MarketDataRequestValidatorTest {
 
     @Test
     void validatesMoversAndLeaderboardPagination() {
+        validator.validateTicker("PIN-ABCDEF");
+        validator.validateTopMovers("24h", "price", 100, 0);
         validator.validateTopMovers("15m", "price", 1, 0);
         validator.validateTopMovers("1h", "hype", 100, 10);
         validator.validateTopMovers("5m", "velocity", 10, 0);

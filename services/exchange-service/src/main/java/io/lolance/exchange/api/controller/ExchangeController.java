@@ -35,7 +35,7 @@ public class ExchangeController {
 
     @GetMapping("/instruments/{ticker}")
     public ExchangeDtos.InstrumentResponse instrument(
-            @Parameter(schema = @Schema(pattern = "^[A-Z0-9]{2,8}$")) @PathVariable String ticker) {
+            @Parameter(schema = @Schema(pattern = "^[A-Z0-9][A-Z0-9-]{1,15}$")) @PathVariable String ticker) {
         return tradingService.getInstrument(ticker);
     }
 

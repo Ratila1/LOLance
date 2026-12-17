@@ -140,7 +140,9 @@ public class QuotingEngine {
 
         updateInventory(tickers, deadline);
 
-        Map<String, Double> hypeByTicker = marketData.fetchHype(tickers, deadline);
+        // Leave most of the cycle for placing and cancelling orders.
+        var hypeDeadline = Deadline.after(deadline.remaining().dividedBy(3), time);
+        Map<String, Double> hypeByTicker = marketData.fetchHype(tickers, hypeDeadline);
         if (!tickers.isEmpty() && hypeByTicker.isEmpty()) {
             log.warn("reason=hype_unavailable tickers={} fallback_hype=0", tickers.size());
         }

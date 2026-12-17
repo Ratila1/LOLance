@@ -11,7 +11,7 @@ import {
   type PortfolioDto,
   type TradeDto,
 } from '@/api/exchange'
-import { fetchTopMovers, subscribeQuotesStream } from '@/api/marketData'
+import { fetchMarketQuotes, subscribeQuotesStream } from '@/api/marketData'
 import { MEMES, MEME_ABOUT, MEME_IMAGES, getMeme, type MemeId } from '@/data/memes'
 import { useAuth } from '@/store/AuthContext'
 import { formatPrice } from '@/utils/format'
@@ -135,23 +135,23 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
 
   const loadMarket = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [insts, moversRes] = await Promise.all([
+      const [insts, quotes] = await Promise.all([
         fetchInstruments(signal),
-        fetchTopMovers('24h', 'price', 100, signal).catch(() => null),
+        fetchMarketQuotes(signal).catch(() => []),
       ])
       const tickers = insts.map((i) => i.ticker)
       const memes = await fetchMemesBatch(tickers, signal).catch(() => [])
       const memeByTicker = new Map(memes.map((m) => [m.ticker.toUpperCase(), m]))
-      const moverByTicker = new Map((moversRes?.items ?? []).map((m) => [m.ticker.toUpperCase(), m]))
+      const quoteByTicker = new Map(quotes.map((quote) => [quote.ticker.toUpperCase(), quote]))
 
       const mapped: MarketInstrument[] = insts.map((inst) => {
         const tickerUpper = inst.ticker.toUpperCase()
         const meme = memeByTicker.get(tickerUpper)
-        const mover = moverByTicker.get(tickerUpper)
+        const quote = quoteByTicker.get(tickerUpper)
         const rawPriceMinor =
-          mover?.lastPriceMinor && mover.lastPriceMinor > 0 ? mover.lastPriceMinor : inst.lastPriceMinor
+          quote?.lastPriceMinor && quote.lastPriceMinor > 0 ? quote.lastPriceMinor : inst.lastPriceMinor
         const price = rawPriceMinor / 100
-        const change24h = mover ? Number(mover.changePct.toFixed(1)) : 0
+        const change24h = Number((quote?.change24hPct ?? 0).toFixed(1))
         return {
           id: inst.ticker.toLowerCase(),
           ticker: tickerUpper,
@@ -230,6 +230,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
           return {
             ...inst,
             price: nextPrice,
+            change24h: tick.change24hPct === undefined ? inst.change24h : Number(tick.change24hPct.toFixed(1)),
             series: [...inst.series.slice(-23), nextPrice],
           }
         }),

@@ -46,8 +46,8 @@ public class ExchangeCoreService {
     @Transactional
     public Instrument registerInstrument(String ticker, UUID memeId, long initialPriceMinor, long totalShares,
                                          UUID marketMakerPlayerId) {
-        if (ticker == null || !ticker.matches("^[A-Z0-9]{2,8}$")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "Ticker must match ^[A-Z0-9]{2,8}$");
+        if (ticker == null || !ticker.matches("^[A-Z0-9][A-Z0-9-]{1,15}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "Ticker must match ^[A-Z0-9][A-Z0-9-]{1,15}$");
         }
         if (initialPriceMinor <= 0 || totalShares <= 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "Price and totalShares must be positive");

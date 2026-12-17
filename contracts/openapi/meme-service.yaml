@@ -661,6 +661,7 @@ components:
         ticker:
           type: string
           maxLength: 16
+          pattern: '^[A-Za-z0-9][A-Za-z0-9-]{1,15}$'
         title:
           type: string
           maxLength: 255

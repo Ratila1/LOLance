@@ -50,9 +50,16 @@ public class MarketIngestion {
         return revision;
     }
 
-    /** Decodes a Kafka batch, writes rows by table and advances revisions only after the writes succeed. */
-    @KafkaListener(topics = {"trades", "hype", "players", "memes"}, concurrency = "1")
-    void ingest(List<ConsumerRecord<String, String>> batch) throws Exception {
+    /** Replays retained listings independently of offsets for trades, reactions and registrations. */
+    @KafkaListener(topics = "memes", groupId = "${spring.kafka.consumer.group-id}-catalog-v2",
+            properties = "auto.offset.reset=earliest", concurrency = "1")
+    void ingestCatalog(List<ConsumerRecord<String, String>> batch) throws Exception {
+        ingest(batch);
+    }
+
+    /** Serializes storage and revision updates from the two Kafka listeners. */
+    @KafkaListener(topics = {"trades", "hype", "players"}, concurrency = "1")
+    synchronized void ingest(List<ConsumerRecord<String, String>> batch) throws Exception {
         var rowsByTable = new LinkedHashMap<String, List<Map<String, Object>>>();
         var batchEventIds = new HashSet<String>();
         for (var record : batch) {

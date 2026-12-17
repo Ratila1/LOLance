@@ -43,7 +43,7 @@ public class AdminInstrumentController {
     }
 
     public record CreateInstrumentRequest(
-            @NotBlank @Pattern(regexp = "^[A-Z0-9]{2,8}$") String ticker,
+            @NotBlank @Pattern(regexp = "^[A-Z0-9][A-Z0-9-]{1,15}$") String ticker,
             @NotNull UUID memeId,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             @Min(1) long initialPriceMinor,

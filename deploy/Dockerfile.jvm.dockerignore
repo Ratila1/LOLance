@@ -35,6 +35,11 @@
 !services/notification-service/src/
 !services/notification-service/src/main/
 !services/notification-service/src/main/**
+!services/memeservice/
+!services/memeservice/build.gradle.kts
+!services/memeservice/src/
+!services/memeservice/src/main/
+!services/memeservice/src/main/**
 **/build/
 **/.gradle/
 **/.env
