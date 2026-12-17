@@ -1,0 +1,155 @@
+/* ==========================================================================
+   Уведомления, Telegram-привязка и админ-панель notification-service.
+   ========================================================================== */
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1.5px solid var(--color-plum);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.status-pill--ok {
+  background: var(--color-lime);
+  color: var(--color-plum);
+}
+
+.status-pill--warn {
+  background: var(--color-pink);
+  color: var(--color-plum);
+}
+
+.status-pill--danger {
+  background: #fef3f2;
+  color: #7a271a;
+  border-color: #b42318;
+}
+
+.status-pill--muted {
+  background: var(--color-lavender-soft);
+  color: var(--color-muted);
+}
+
+.bell-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bell-btn__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  background: var(--color-plum);
+  color: var(--color-lime);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tg-code-box {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: var(--color-cream);
+  border: var(--border-strong);
+  box-shadow: var(--shadow-hard-small);
+}
+
+.tg-code-box__code {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--color-plum);
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.notif-grid-2 {
+  display: grid;
+  gap: 22px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  align-items: start;
+}
+
+.notif-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.notif-sub-list {
+  display: grid;
+  gap: 10px;
+}
+
+.notif-sub-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--color-cream);
+  border: var(--border-strong);
+}
+
+.dlq-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.dlq-card {
+  padding: 14px;
+  background: var(--color-cream);
+  border: var(--border-strong);
+  display: grid;
+  gap: 10px;
+}
+
+.dlq-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dlq-card__pre {
+  margin-top: 8px;
+  padding: 10px;
+  background: var(--color-paper);
+  border: 1px solid var(--color-line-strong);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.admin-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
