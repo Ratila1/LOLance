@@ -7,6 +7,8 @@ import com.idfinance.bff.exchange.dto.order.OrderBookDto;
 import com.idfinance.bff.exchange.dto.order.OrderDto;
 import com.idfinance.bff.exchange.dto.order.PlaceOrderRequest;
 import com.idfinance.bff.exchange.service.OrderService;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -22,12 +24,16 @@ public class DefaultOrderService implements OrderService {
     private final ExchangeRequestValidator validator;
 
     @Override
+    @CircuitBreaker(name = "exchange-service")
+    @Retry(name = "exchange-service")
     public OrderBookDto getOrderBook(String ticker, int depth) {
         validator.validateTicker(ticker);
         return orderClient.getOrderBook(ticker, depth);
     }
 
     @Override
+    @CircuitBreaker(name = "exchange-service")
+    @Retry(name = "exchange-service")
     public OrderDto placeOrder(AuthContext auth, PlaceOrderRequest request) {
         validator.validatePlaceOrder(request);
         ResponseEntity<OrderDto> response = orderClient.placeOrder(
@@ -40,6 +46,8 @@ public class DefaultOrderService implements OrderService {
     }
 
     @Override
+    @CircuitBreaker(name = "exchange-service")
+    @Retry(name = "exchange-service")
     public List<OrderDto> getMyOrders(AuthContext auth, String status, String ticker, int page, int size) {
         if (ticker != null && !ticker.isBlank()) {
             validator.validateTicker(ticker);
@@ -48,11 +56,15 @@ public class DefaultOrderService implements OrderService {
     }
 
     @Override
+    @CircuitBreaker(name = "exchange-service")
+    @Retry(name = "exchange-service")
     public OrderDto getOrder(AuthContext auth, UUID orderId) {
         return orderClient.getOrder(auth.normalizedBearer(), auth.apiKey(), orderId);
     }
 
     @Override
+    @CircuitBreaker(name = "exchange-service")
+    @Retry(name = "exchange-service")
     public OrderDto cancelOrder(AuthContext auth, UUID orderId) {
         return orderClient.cancelOrder(auth.normalizedBearer(), auth.apiKey(), orderId);
     }

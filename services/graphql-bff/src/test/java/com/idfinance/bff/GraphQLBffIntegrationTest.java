@@ -7,12 +7,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
-import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -26,9 +29,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureWebTestClient
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
 class GraphQLBffIntegrationTest {
 
     private static final UUID MEME_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -37,7 +44,10 @@ class GraphQLBffIntegrationTest {
     private static int serverPort;
 
     @Autowired
-    private WebTestClient webTestClient;
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -74,7 +84,7 @@ class GraphQLBffIntegrationTest {
     }
 
     @Test
-    void createAndArchiveMemeForwardAdminAndInternalTokens() {
+    void createAndArchiveMemeForwardAdminAndInternalTokens() throws Exception {
         Map<String, Object> createResponse = graphql(
                 "mutation { createMeme(input: { ticker: \"STONKS\", title: \"Title\", "
                         + "imagePath: \"img/path\", contentType: \"image/png\", fileSizeBytes: 0 }) { id } }",
@@ -102,7 +112,7 @@ class GraphQLBffIntegrationTest {
     }
 
     @Test
-    void reactionMutationsForwardInternalToken() {
+    void reactionMutationsForwardInternalToken() throws Exception {
         Map<String, Object> recordResponse = graphql(
                 "mutation { recordMemeReactions(id: \"" + MEME_ID + "\", "
                         + "input: { views: 10, likes: 2, reposts: 1 }) { memeId viewsCount } }",
@@ -129,7 +139,7 @@ class GraphQLBffIntegrationTest {
     }
 
     @Test
-    void adminMutationsRequireAdminTokenAndForwardValidToken() {
+    void adminMutationsRequireAdminTokenAndForwardValidToken() throws Exception {
         Map<String, Object> missingResponse = graphql("mutation { syncNews }", Map.of());
 
         List<Map<String, Object>> missingErrors = errors(missingResponse);
@@ -172,7 +182,7 @@ class GraphQLBffIntegrationTest {
     }
 
     @Test
-    void malformedUuidArgumentReturnsValidationError() {
+    void malformedUuidArgumentReturnsValidationError() throws Exception {
         Map<String, Object> response = graphql(
                 "mutation { archiveMeme(id: \"not-a-uuid\") }", Map.of());
 
@@ -184,7 +194,7 @@ class GraphQLBffIntegrationTest {
     }
 
     @Test
-    void explicitNullInputsAndDefaultedArgumentsAreRejected() {
+    void explicitNullInputsAndDefaultedArgumentsAreRejected() throws Exception {
         Map<String, Object> nullInputResponse = graphql(
                 "mutation { recordMemeReactions(id: \"" + MEME_ID + "\", "
                         + "input: { views: null, likes: 1, reposts: 1 }) { memeId } }",
@@ -201,7 +211,7 @@ class GraphQLBffIntegrationTest {
     }
 
     @Test
-    void defaultArgumentsApplyAndBlockingClientCallSucceeds() {
+    void defaultArgumentsApplyAndBlockingClientCallSucceeds() throws Exception {
         Map<String, Object> response = graphql(
                 "query { memes { totalElements size } }", Map.of());
 
@@ -215,7 +225,7 @@ class GraphQLBffIntegrationTest {
     }
 
     @Test
-    void validationErrorsFromServiceAreMappedToValidationError() {
+    void validationErrorsFromServiceAreMappedToValidationError() throws Exception {
         Map<String, Object> response = graphql(
                 "query { searchMemes(from: \"not-a-date\") { totalElements } }", Map.of());
 
@@ -226,19 +236,26 @@ class GraphQLBffIntegrationTest {
         assertThat(REQUESTS).isEmpty();
     }
 
-    private Map<String, Object> graphql(String query, Map<String, String> headers) {
-        WebTestClient.RequestBodySpec spec = webTestClient.post()
-                .uri("/graphql")
+    private Map<String, Object> graphql(String query, Map<String, String> headers) throws Exception {
+        var request = post("/graphql")
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON);
-        headers.forEach(spec::header);
-        Map<String, Object> body = spec.bodyValue(Map.of("query", query))
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {
-                })
-                .returnResult()
-                .getResponseBody();
+        headers.forEach((name, value) -> request.header(name, value));
+        String content = objectMapper.writeValueAsString(Map.of("query", query));
+        MvcResult result = mockMvc.perform(request.content(content))
+                .andReturn();
+        if (result.getRequest().isAsyncStarted()) {
+            result = mockMvc.perform(asyncDispatch(result))
+                    .andExpect(status().isOk())
+                    .andReturn();
+        } else {
+            assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        }
+        Map<String, Object> body = objectMapper.readValue(
+                result.getResponse().getContentAsString(StandardCharsets.UTF_8),
+                new TypeReference<Map<String, Object>>() {
+                }
+        );
         assertThat(body).isNotNull();
         return body;
     }

@@ -1,3 +1,86 @@
 spring:
   application:
     name: bff-lolance
+  threads:
+    virtual:
+      enabled: true
+
+resilience4j:
+  circuitbreaker:
+    circuit-breaker-aspect-order: 0
+    instances:
+      exchange-service:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        record-exceptions:
+          - com.idfinance.bff.core.exception.TransientUpstreamException
+        ignore-exceptions:
+          - com.idfinance.bff.core.exception.ExchangeApiException
+          - java.lang.IllegalArgumentException
+          - jakarta.validation.ConstraintViolationException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+      meme-service:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        record-exceptions:
+          - com.idfinance.bff.core.exception.TransientUpstreamException
+        ignore-exceptions:
+          - com.idfinance.bff.core.exception.ExchangeApiException
+          - java.lang.IllegalArgumentException
+          - jakarta.validation.ConstraintViolationException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+      market-data-service:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        record-exceptions:
+          - com.idfinance.bff.core.exception.TransientUpstreamException
+        ignore-exceptions:
+          - com.idfinance.bff.core.exception.ExchangeApiException
+          - java.lang.IllegalArgumentException
+          - jakarta.validation.ConstraintViolationException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+  retry:
+    retry-aspect-order: 1
+    instances:
+      exchange-service:
+        max-attempts: 3
+        wait-duration: 500ms
+        fail-after-max-attempts: false
+        retry-exceptions:
+          - com.idfinance.bff.core.exception.TransientUpstreamException
+        ignore-exceptions:
+          - com.idfinance.bff.core.exception.ExchangeApiException
+          - java.lang.IllegalArgumentException
+          - jakarta.validation.ConstraintViolationException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+      meme-service:
+        max-attempts: 3
+        wait-duration: 500ms
+        fail-after-max-attempts: false
+        retry-exceptions:
+          - com.idfinance.bff.core.exception.TransientUpstreamException
+        ignore-exceptions:
+          - com.idfinance.bff.core.exception.ExchangeApiException
+          - java.lang.IllegalArgumentException
+          - jakarta.validation.ConstraintViolationException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+      market-data-service:
+        max-attempts: 3
+        wait-duration: 500ms
+        fail-after-max-attempts: false
+        retry-exceptions:
+          - com.idfinance.bff.core.exception.TransientUpstreamException
+        ignore-exceptions:
+          - com.idfinance.bff.core.exception.ExchangeApiException
+          - java.lang.IllegalArgumentException
+          - jakarta.validation.ConstraintViolationException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
