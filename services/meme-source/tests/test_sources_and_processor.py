@@ -6,6 +6,7 @@ from PIL import Image
 from app.image_processor import process_image_bytes
 from app.sources.reddit import parse_reddit_listing
 from app.sources.telegram_web import parse_telegram_channel_html
+from app.title_sanitizer import is_placeholder_title, sanitize_title
 from app.config import MemeSourceEnum
 
 
@@ -119,4 +120,27 @@ def test_parse_telegram_channel_html_skips_ads_and_promo_links():
 
     assert len(items) == 1
     assert items[0].external_id == "201"
+
+
+def test_sanitize_title_replaces_pinterest_and_numbered_placeholders():
+    assert is_placeholder_title("Мем из Pinterest #213")
+    assert is_placeholder_title("Мем из пинтерес №5")
+    assert is_placeholder_title("Мем #42")
+    assert not is_placeholder_title("Кот в центре Вселенной")
+
+    cleaned = sanitize_title("Мем из Pinterest #213", seed="213", channel="memachh")
+    assert cleaned
+    assert "Pinterest" not in cleaned
+    assert "№" not in cleaned
+
+    html = """
+    <div class="tgme_widget_message" data-post="memachh/305">
+      <div class="tgme_widget_message_photo_wrap" style="background-image:url('https://cdn.example.com/305.jpg')"></div>
+      <div class="tgme_widget_message_text">Мем из Pinterest #305</div>
+    </div>
+    """
+    items = parse_telegram_channel_html(html, channel="memachh", limit=10)
+    assert len(items) == 1
+    assert "Pinterest" not in items[0].title
+
 

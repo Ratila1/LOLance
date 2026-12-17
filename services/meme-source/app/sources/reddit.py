@@ -4,6 +4,7 @@ import httpx
 from app.ad_filter import is_ad_text
 from app.config import MemeSourceEnum
 from app.models import RawMemeCandidate
+from app.title_sanitizer import sanitize_title
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
 
@@ -44,7 +45,7 @@ def parse_reddit_listing(
             RawMemeCandidate(
                 external_id=f"reddit:{subreddit.lower()}:{post_id}",
                 source=MemeSourceEnum.TELEGRAM_RETRA,
-                title=title[:255],
+                title=sanitize_title(title[:255], seed=post_id),
                 description=f"r/{subreddit}",
                 image_url=url,
                 tags=["reddit", subreddit.lower()],

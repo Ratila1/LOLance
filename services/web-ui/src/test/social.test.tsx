@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '@/App'
+import { PublishMemeModal } from '@/components/social/PublishMemeModal'
 
 const mockPageResponse = {
   content: [
@@ -247,5 +248,37 @@ describe('SocialPage', () => {
     )
 
     vi.unstubAllGlobals()
+  })
+
+  it('uploads an image file via PublishMemeModal and sends imageBase64', async () => {
+    const onCreated = vi.fn()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      gqlResponse({
+        createMeme: mockPageResponse.content[0],
+      }),
+    )
+
+    render(<PublishMemeModal onClose={vi.fn()} onCreated={onCreated} />)
+
+    await userEvent.type(screen.getByPlaceholderText('CAPY'), 'capy')
+    await userEvent.type(screen.getByPlaceholderText('Капибара пережила понедельник'), 'Тестовый мем')
+
+    const file = new File(['hello-webp'], 'capy.webp', { type: 'image/webp' })
+    const fileInput = screen.getByTestId('meme-file-input') as HTMLInputElement
+    await userEvent.upload(fileInput, file)
+
+    expect(await screen.findByAltText('Предпросмотр мема')).toBeInTheDocument()
+    expect(screen.getByText('capy.webp')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Опубликовать' }))
+
+    await waitFor(() => {
+      expect(onCreated).toHaveBeenCalledTimes(1)
+    })
+    const [, init] = fetchMock.mock.calls[0]
+    const body = JSON.parse(String(init?.body))
+    expect(body.variables.input.imagePath).toBe('capy.webp')
+    expect(body.variables.input.contentType).toBe('image/webp')
+    expect(body.variables.input.imageBase64).toBeTruthy()
   })
 })

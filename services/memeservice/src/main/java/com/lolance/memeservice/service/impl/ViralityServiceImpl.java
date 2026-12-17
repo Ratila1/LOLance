@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -20,6 +21,9 @@ import java.util.concurrent.ThreadLocalRandom;
 @Service
 @RequiredArgsConstructor
 public class ViralityServiceImpl implements ViralityService {
+
+    private static final double MIN_SCORE = 1.0;
+    private static final double MAX_SCORE = 100.0;
 
     private final MemeRepository memeRepository;
     private final MemeViralitySnapshotRepository snapshotRepository;
@@ -33,20 +37,21 @@ public class ViralityServiceImpl implements ViralityService {
         }
 
         ThreadLocalRandom random = ThreadLocalRandom.current();
+        List<MemeViralitySnapshot> snapshots = new ArrayList<>(activeMemes.size());
         for (Meme meme : activeMemes) {
-            TrendPhase nextPhase = nextPhase(meme.getTrendPhase(), meme.getViralityScore(), random);
-            double velocity = computeVelocity(nextPhase, random);
-            double nextScore = Math.max(1.0, Math.round((meme.getViralityScore() + velocity) * 100.0) / 100.0);
-
-            var lastSnapshot = snapshotRepository.findTopByMemeIdOrderByRecordedAtDesc(meme.getId());
-            long previousViews = lastSnapshot.map(MemeViralitySnapshot::getSyntheticViews).orElse(meme.getViewsCount());
-            long previousReactions = lastSnapshot.map(MemeViralitySnapshot::getSyntheticReactions).orElse(meme.getLikesCount() + meme.getRepostsCount());
+            double previousScore = meme.getViralityScore();
+            TrendPhase nextPhase = nextPhase(meme.getTrendPhase(), previousScore, random);
+            double rawVelocity = computeVelocity(nextPhase, random);
+            double nextScore = Math.max(
+                MIN_SCORE,
+                Math.min(MAX_SCORE, Math.round((previousScore + rawVelocity) * 100.0) / 100.0)
+            );
 
             long addedViews = Math.max(5L, Math.round(nextScore * random.nextDouble(2.0, 8.0)));
             long addedLikes = Math.max(1L, Math.round(addedViews * random.nextDouble(0.05, 0.16)));
             long addedReposts = Math.max(0L, Math.round(addedLikes * random.nextDouble(0.10, 0.35)));
 
-            double roundedVelocity = Math.round(velocity * 100.0) / 100.0;
+            double roundedVelocity = Math.round((nextScore - previousScore) * 100.0) / 100.0;
             ForecastDirection forecastDirection = computeForecastDirection(roundedVelocity);
             double forecastScore = computeForecastScore(nextScore, roundedVelocity, nextPhase);
 
@@ -60,17 +65,17 @@ public class ViralityServiceImpl implements ViralityService {
                 forecastDirection
             );
 
-            MemeViralitySnapshot snapshot = MemeViralitySnapshot.builder()
+            snapshots.add(MemeViralitySnapshot.builder()
                 .meme(meme)
                 .viralityScore(nextScore)
                 .velocity(roundedVelocity)
-                .syntheticViews(previousViews + addedViews)
-                .syntheticReactions(previousReactions + addedLikes + addedReposts)
+                .syntheticViews(meme.getViewsCount())
+                .syntheticReactions(meme.getLikesCount() + meme.getRepostsCount())
                 .phase(nextPhase)
-                .build();
-            snapshotRepository.save(snapshot);
+                .build());
         }
 
+        snapshotRepository.saveAll(snapshots);
         log.debug("Updated analytics and virality snapshots for {} active memes", activeMemes.size());
     }
 

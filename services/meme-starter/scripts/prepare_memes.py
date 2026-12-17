@@ -58,7 +58,7 @@ def process_images(raw_dir: Path, out_dir: Path, manifest_path: Path, limit: int
                     "phash": phash,
                     "content_type": "image/webp",
                     "file_size_bytes": dest_path.stat().st_size,
-                    "title": f"Мем #{idx}",
+                    "title": "",
                     "description": "",
                     "tags": ["classic"],
                 })
