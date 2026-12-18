@@ -131,10 +131,15 @@ class RabbitTopologyIT extends AbstractIT {
         assertThat(notifyDigestDelayQueue.getArguments()).doesNotContainKey("x-message-ttl");
     }
 
+    @Autowired
+    org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory;
+
     @Test
     void listenerIsCommittedWithConcurrencyAndPrefetch() {
-        // This is verified by the container factory configuration
-        // concurrency 10-30, prefetch 50, VirtualThreadTaskExecutor
+        var container = rabbitListenerContainerFactory.createListenerContainer();
+        assertThat(container.getAcknowledgeMode()).isEqualTo(org.springframework.amqp.core.AcknowledgeMode.MANUAL);
+        assertThat(container).extracting("defaultRequeueRejected", "observationEnabled")
+                .containsExactly(false, true);
     }
 
     private void assertQueueArguments(Queue queue, Map<String, Object> expected) {

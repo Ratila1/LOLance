@@ -1,21 +1,27 @@
 package io.lolance.notification.dispatch;
 
+import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.domain.SendNotification;
 import io.lolance.notification.domain.SentNotificationStatus;
 import io.lolance.notification.support.AbstractIT;
+import io.lolance.notification.support.TestAwait;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
+import static io.lolance.notification.db.Tables.SENT_NOTIFICATIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+@AutoConfigureMetrics
 class DispatchStateMachineIT extends AbstractIT {
 
     @Autowired
@@ -23,6 +29,9 @@ class DispatchStateMachineIT extends AbstractIT {
 
     @Autowired
     RabbitTemplate rabbitTemplate;
+
+    @Autowired
+    NotificationPublisher publisher;
 
     @Autowired
     @Qualifier("notifySendQueue")
@@ -37,73 +46,88 @@ class DispatchStateMachineIT extends AbstractIT {
     @Autowired
     NotificationSender sender;
 
+    @Autowired
+    MeterRegistry meterRegistry;
+
     @Test
     void sentIsSkippedBeforeRateLimiter() {
-        // If status is SENT, rate limiter should not be called
-        // This is tested by verifying rateLimiter.acquire is not invoked
-        // when statusOf returns SENT
+        var notificationId = "test-sent-" + UUID.randomUUID();
+        var subId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        dsl.insertInto(SENT_NOTIFICATIONS)
+                .columns(SENT_NOTIFICATIONS.NOTIFICATION_ID, SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
+                        SENT_NOTIFICATIONS.PLAYER_ID, SENT_NOTIFICATIONS.CHAT_ID,
+                        SENT_NOTIFICATIONS.KIND, SENT_NOTIFICATIONS.TEXT,
+                        SENT_NOTIFICATIONS.STATUS, SENT_NOTIFICATIONS.ATTEMPT,
+                        SENT_NOTIFICATIONS.CREATED_AT, SENT_NOTIFICATIONS.UPDATED_AT)
+                .values(notificationId, subId, playerId, 123L,
+                        "PRICE_ALERT", "Test", "SENT", 0,
+                        Instant.now(), Instant.now())
+                .execute();
+
+        double beforeDedup = meterRegistry.counter("notification_dedup_skipped_total").count();
+        double beforeSent = meterRegistry.counter("notification_log_sent_total", "kind", "PRICE_ALERT").count();
+
+        publisher.publish(new SendNotification(
+                notificationId, subId, playerId, 123L,
+                NotificationKind.PRICE_ALERT, "Test", Instant.now(), 0));
+
+        TestAwait.until("dedup skipped incremented for SENT", Duration.ofSeconds(15),
+                () -> meterRegistry.counter("notification_dedup_skipped_total").count() > beforeDedup);
+        assertThat(meterRegistry.counter("notification_log_sent_total", "kind", "PRICE_ALERT").count())
+                .isEqualTo(beforeSent);
     }
 
     @Test
     void freshSendingUnder60sIsSkipped() {
         var notificationId = "test-fresh-" + UUID.randomUUID();
-        dsl.insertInto(io.lolance.notification.db.Tables.SENT_NOTIFICATIONS)
-                .columns(
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.NOTIFICATION_ID,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.PLAYER_ID,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.CHAT_ID,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.KIND,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.TEXT,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.STATUS,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.ATTEMPT,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.CREATED_AT,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.UPDATED_AT
-                )
-                .values(
-                        notificationId, UUID.randomUUID(), UUID.randomUUID(), 123L,
+        var subId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        dsl.insertInto(SENT_NOTIFICATIONS)
+                .columns(SENT_NOTIFICATIONS.NOTIFICATION_ID, SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
+                        SENT_NOTIFICATIONS.PLAYER_ID, SENT_NOTIFICATIONS.CHAT_ID,
+                        SENT_NOTIFICATIONS.KIND, SENT_NOTIFICATIONS.TEXT,
+                        SENT_NOTIFICATIONS.STATUS, SENT_NOTIFICATIONS.ATTEMPT,
+                        SENT_NOTIFICATIONS.CREATED_AT, SENT_NOTIFICATIONS.UPDATED_AT)
+                .values(notificationId, subId, playerId, 123L,
                         "PRICE_ALERT", "Test", "SENDING", 0,
-                        Instant.now().minusSeconds(30), Instant.now().minusSeconds(30)
-                )
+                        Instant.now().minusSeconds(30), Instant.now().minusSeconds(30))
                 .execute();
 
-        var status = repository.statusOf(notificationId);
-        assertThat(status).contains(SentNotificationStatus.SENDING);
+        assertThat(repository.acquireStale(notificationId, Duration.ofSeconds(60))).isFalse();
 
-        // acquireStale with 60s threshold should NOT acquire (only 30s old)
-        var acquired = repository.acquireStale(notificationId, java.time.Duration.ofSeconds(60));
-        assertThat(acquired).isFalse();
+        double beforeDedup = meterRegistry.counter("notification_dedup_skipped_total").count();
+        publisher.publish(new SendNotification(
+                notificationId, subId, playerId, 123L,
+                NotificationKind.PRICE_ALERT, "Test", Instant.now(), 0));
+
+        TestAwait.until("dedup skipped incremented for fresh SENDING", Duration.ofSeconds(15),
+                () -> meterRegistry.counter("notification_dedup_skipped_total").count() > beforeDedup);
+        assertThat(repository.statusOf(notificationId)).contains(SentNotificationStatus.SENDING);
     }
 
     @Test
-    void staleSendingOver60sIsReacquired() {
+    void staleSendingOver60sIsReacquiredAndDelivered() {
         var notificationId = "test-stale-" + UUID.randomUUID();
-        dsl.insertInto(io.lolance.notification.db.Tables.SENT_NOTIFICATIONS)
-                .columns(
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.NOTIFICATION_ID,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.PLAYER_ID,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.CHAT_ID,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.KIND,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.TEXT,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.STATUS,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.ATTEMPT,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.CREATED_AT,
-                        io.lolance.notification.db.Tables.SENT_NOTIFICATIONS.UPDATED_AT
-                )
-                .values(
-                        notificationId, UUID.randomUUID(), UUID.randomUUID(), 123L,
+        var subId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        dsl.insertInto(SENT_NOTIFICATIONS)
+                .columns(SENT_NOTIFICATIONS.NOTIFICATION_ID, SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
+                        SENT_NOTIFICATIONS.PLAYER_ID, SENT_NOTIFICATIONS.CHAT_ID,
+                        SENT_NOTIFICATIONS.KIND, SENT_NOTIFICATIONS.TEXT,
+                        SENT_NOTIFICATIONS.STATUS, SENT_NOTIFICATIONS.ATTEMPT,
+                        SENT_NOTIFICATIONS.CREATED_AT, SENT_NOTIFICATIONS.UPDATED_AT)
+                .values(notificationId, subId, playerId, 123L,
                         "PRICE_ALERT", "Test", "SENDING", 0,
-                        Instant.now().minusSeconds(120), Instant.now().minusSeconds(120)
-                )
+                        Instant.now().minusSeconds(120), Instant.now().minusSeconds(120))
                 .execute();
 
-        // acquireStale with 60s threshold SHOULD acquire (120s old)
-        var acquired = repository.acquireStale(notificationId, java.time.Duration.ofSeconds(60));
-        assertThat(acquired).isTrue();
+        publisher.publish(new SendNotification(
+                notificationId, subId, playerId, 123L,
+                NotificationKind.PRICE_ALERT, "Test", Instant.now(), 0));
 
-        var status = repository.statusOf(notificationId);
-        assertThat(status).contains(SentNotificationStatus.SENDING); // Updated to fresh SENDING
+        TestAwait.until("stale SENDING reacquired and marked SENT", Duration.ofSeconds(15),
+                () -> repository.statusOf(notificationId).map(s -> s == SentNotificationStatus.SENT).orElse(false));
     }
 
     @Test

@@ -112,6 +112,32 @@ class SubscriptionApiIT extends AbstractIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
     }
+
+    @Test
+    void deleteOtherPlayersSubscriptionReturns404IdorProtection() throws Exception {
+        var owner = new PlayerPrincipal(UUID.randomUUID(), "Owner", "HUMAN");
+        var attacker = new PlayerPrincipal(UUID.randomUUID(), "Attacker", "HUMAN");
+
+        var createResult = mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(owner, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateSubscriptionRequest("PRICE_ABOVE", "STONKS", 15000L, false))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        var created = objectMapper.readValue(
+                createResult.getResponse().getContentAsString(), SubscriptionResponse.class);
+
+        mockMvc.perform(delete("/api/subscriptions/{id}", created.id())
+                        .with(authentication(new TestingAuthenticationToken(attacker, null, "ROLE_PLAYER"))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+
+        mockMvc.perform(get("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(owner, null, "ROLE_PLAYER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+    }
 }
 
 @SpringBootTest
