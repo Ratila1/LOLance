@@ -34,3 +34,10 @@ lolance:
       mode: disabled
     internal-token: test-internal-token
     admin-token: test-admin-token
+
+management:
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          enabled: false

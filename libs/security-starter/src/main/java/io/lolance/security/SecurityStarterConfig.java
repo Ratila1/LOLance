@@ -1,11 +1,17 @@
 package io.lolance.security;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
@@ -32,21 +38,29 @@ public class SecurityStarterConfig {
     }
 
     @Bean
-    public ApiKeyAuthenticationFilter apiKeyAuthenticationFilter(ApiKeyVerifier verifier) {
-        return new ApiKeyAuthenticationFilter(verifier);
+    public ApiKeyAuthenticationFilter apiKeyAuthenticationFilter(
+            ApiKeyVerifier verifier,
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            @Value("${spring.application.name:unknown}") String serviceName) {
+        return new ApiKeyAuthenticationFilter(verifier, meterRegistryProvider.getIfAvailable(), serviceName);
     }
 
     @Bean
-    public ProblemAuthenticationEntryPoint problemAuthenticationEntryPoint() {
-        return new ProblemAuthenticationEntryPoint();
+    public ProblemAuthenticationEntryPoint problemAuthenticationEntryPoint(
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            @Value("${spring.application.name:unknown}") String serviceName) {
+        return new ProblemAuthenticationEntryPoint(meterRegistryProvider.getIfAvailable(), serviceName);
     }
 
     @Bean
-    public ProblemAccessDeniedHandler problemAccessDeniedHandler() {
-        return new ProblemAccessDeniedHandler();
+    public ProblemAccessDeniedHandler problemAccessDeniedHandler(
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            @Value("${spring.application.name:unknown}") String serviceName) {
+        return new ProblemAccessDeniedHandler(meterRegistryProvider.getIfAvailable(), serviceName);
     }
 
     @Bean
+    @ConditionalOnMissingBean(RestClient.Builder.class)
     public RestClient.Builder restClientBuilder() {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout((int) Duration.ofSeconds(2).toMillis());
@@ -58,56 +72,75 @@ public class SecurityStarterConfig {
     static class LocalApiKeyVerifier implements ApiKeyVerifier {
         @Override
         public Optional<PlayerPrincipal> verify(String apiKey) {
-            // Implementation would look up in local DB
-            // Only used by exchange-service
             return Optional.empty();
         }
     }
 
     // Introspect verifier - calls exchange service
     static class IntrospectApiKeyVerifier implements ApiKeyVerifier {
-        private final SecurityStarterProperties props;
         private final RestClient restClient;
-        private final com.github.benmanes.caffeine.cache.Cache<String, Optional<PlayerPrincipal>> cache;
-        private final com.github.benmanes.caffeine.cache.Cache<String, PlayerPrincipal> bearerCache;
+        private final Cache<String, PlayerPrincipal> positiveCache;
+        private final Cache<String, Boolean> negativeCache;
 
         IntrospectApiKeyVerifier(SecurityStarterProperties props, RestClient.Builder builder) {
-            this.props = props;
-            this.restClient = builder.baseUrl(props.apiKey().exchangeUrl()).build();
-            this.cache = Caffeine.newBuilder()
-                    .expireAfterWrite(props.apiKey().cacheTtl().toSeconds(), TimeUnit.SECONDS)
+            var factory = new SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout((int) Duration.ofSeconds(1).toMillis());
+            factory.setReadTimeout((int) Duration.ofSeconds(2).toMillis());
+
+            this.restClient = builder.clone()
+                    .baseUrl(props.apiKey().exchangeUrl())
+                    .requestFactory(factory)
+                    .build();
+
+            long positiveTtlSeconds = props.apiKey().cacheTtl() != null
+                    ? Math.max(1, props.apiKey().cacheTtl().toSeconds())
+                    : 60L;
+            this.positiveCache = Caffeine.newBuilder()
+                    .expireAfterWrite(positiveTtlSeconds, TimeUnit.SECONDS)
                     .maximumSize(10_000)
                     .build();
-            long bearerTtlSeconds = Math.max(1, Math.min(props.apiKey().cacheTtl().toSeconds(), 60));
-            this.bearerCache = Caffeine.newBuilder()
-                    .expireAfterWrite(bearerTtlSeconds, TimeUnit.SECONDS)
+            this.negativeCache = Caffeine.newBuilder()
+                    .expireAfterWrite(5, TimeUnit.SECONDS)
                     .maximumSize(10_000)
                     .build();
         }
 
         @Override
         public Optional<PlayerPrincipal> verify(String apiKey) {
-            return cache.get(apiKey, key -> {
-                try {
-                    var response = restClient.get()
-                            .uri("/api/me")
-                            .header("X-API-Key", key)
-                            .retrieve()
-                            .toEntity(PlayerPrincipal.class);
-                    
-                    if (response.getStatusCode().is2xxSuccessful()) {
-                        return Optional.ofNullable(response.getBody());
-                    }
-                } catch (Exception e) {
-                    // Cache negative result for shorter time
+            PlayerPrincipal cached = positiveCache.getIfPresent(apiKey);
+            if (cached != null) {
+                return Optional.of(cached);
+            }
+            if (Boolean.TRUE.equals(negativeCache.getIfPresent(apiKey))) {
+                return Optional.empty();
+            }
+            try {
+                var response = restClient.get()
+                        .uri("/api/me")
+                        .header("X-API-Key", apiKey)
+                        .retrieve()
+                        .toEntity(PlayerPrincipal.class);
+
+                if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                    positiveCache.put(apiKey, response.getBody());
+                    return Optional.of(response.getBody());
                 }
                 return Optional.empty();
-            });
+            } catch (HttpClientErrorException ex) {
+                HttpStatusCode status = ex.getStatusCode();
+                if (status.value() == 401 || status.value() == 403) {
+                    negativeCache.put(apiKey, Boolean.TRUE);
+                    return Optional.empty();
+                }
+                throw new AuthBackendUnavailableException("Exchange introspection client error: " + status.value(), ex);
+            } catch (Exception e) {
+                throw new AuthBackendUnavailableException("Exchange introspection unavailable", e);
+            }
         }
 
         @Override
         public Optional<PlayerPrincipal> verifyBearerToken(String bearerToken) {
-            PlayerPrincipal cached = bearerCache.getIfPresent(bearerToken);
+            PlayerPrincipal cached = positiveCache.getIfPresent("bearer:" + bearerToken);
             if (cached != null) {
                 return Optional.of(cached);
             }
@@ -119,13 +152,19 @@ public class SecurityStarterConfig {
                         .toEntity(PlayerPrincipal.class);
 
                 if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                    bearerCache.put(bearerToken, response.getBody());
+                    positiveCache.put("bearer:" + bearerToken, response.getBody());
                     return Optional.of(response.getBody());
                 }
+                return Optional.empty();
+            } catch (HttpClientErrorException ex) {
+                HttpStatusCode status = ex.getStatusCode();
+                if (status.value() == 401 || status.value() == 403) {
+                    return Optional.empty();
+                }
+                throw new AuthBackendUnavailableException("Exchange bearer introspection error: " + status.value(), ex);
             } catch (Exception e) {
-                // Do not cache negative results for bearer tokens
+                throw new AuthBackendUnavailableException("Exchange bearer introspection unavailable", e);
             }
-            return Optional.empty();
         }
     }
 

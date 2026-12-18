@@ -3,6 +3,7 @@ package io.lolance.notification.digest;
 import io.lolance.notification.config.NotificationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.client.RestClient;
 
 import java.time.Clock;
 
@@ -15,13 +16,13 @@ public class DigestConfig {
     }
 
     @Bean
-    public ExchangePortfolioClient exchangePortfolioClient(NotificationProperties props) {
-        return new ExchangePortfolioClientImpl(props);
+    public ExchangePortfolioClient exchangePortfolioClient(NotificationProperties props, RestClient.Builder restClientBuilder) {
+        return new ExchangePortfolioClientImpl(props, restClientBuilder);
     }
 
     @Bean
-    public MarketDataTopMoversClient marketDataTopMoversClient(NotificationProperties props) {
-        return new MarketDataTopMoversClientImpl(props);
+    public MarketDataTopMoversClient marketDataTopMoversClient(NotificationProperties props, RestClient.Builder restClientBuilder) {
+        return new MarketDataTopMoversClientImpl(props, restClientBuilder);
     }
 
     @Bean

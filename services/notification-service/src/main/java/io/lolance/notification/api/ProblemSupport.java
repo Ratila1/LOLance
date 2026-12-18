@@ -3,21 +3,43 @@ package io.lolance.notification.api;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @ControllerAdvice
 public class ProblemSupport extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ProblemSupport.class);
+
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+        String detail = ex.getBindingResult().getFieldErrors().stream()
+                .map(fe -> fe.getField() + ": " + fe.getDefaultMessage())
+                .collect(Collectors.joining("; "));
+        if (detail.isBlank()) {
+            detail = "Validation failed";
+        }
+        return ResponseEntity.badRequest().body(buildProblem(HttpStatus.BAD_REQUEST, "VALIDATION", detail));
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ProblemDetail handleResponseStatus(ResponseStatusException ex) {
@@ -48,7 +70,14 @@ public class ProblemSupport extends ResponseEntityExceptionHandler {
         problem.setType(URI.create("about:blank"));
         problem.setTitle(status.getReasonPhrase());
         problem.setProperty("code", code);
-        problem.setProperty("traceId", UUID.randomUUID().toString());
+        String traceId = MDC.get("traceId");
+        if (traceId == null || traceId.isBlank()) {
+            traceId = MDC.get("trace_id");
+        }
+        if (traceId == null || traceId.isBlank()) {
+            traceId = UUID.randomUUID().toString();
+        }
+        problem.setProperty("traceId", traceId);
         problem.setProperty("timestamp", Instant.now().toString());
         return problem;
     }

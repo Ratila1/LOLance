@@ -17,11 +17,15 @@ public class MarketDataTopMoversClientImpl implements MarketDataTopMoversClient 
     private final RestClient restClient;
 
     public MarketDataTopMoversClientImpl(NotificationProperties props) {
+        this(props, RestClient.builder());
+    }
+
+    public MarketDataTopMoversClientImpl(NotificationProperties props, RestClient.Builder restClientBuilder) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(1));
         factory.setReadTimeout(Duration.ofSeconds(2));
 
-        this.restClient = RestClient.builder()
+        this.restClient = restClientBuilder.clone()
                 .baseUrl(props.marketDataUrl())
                 .requestFactory(factory)
                 .build();

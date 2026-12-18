@@ -10,6 +10,7 @@ import io.lolance.notification.matching.SubscriptionMatchingService;
 import io.lolance.notification.observability.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -51,35 +52,41 @@ public class TradeExecutedListener {
             return;
         }
         metrics.incrementKafkaConsumed(Topics.TRADES);
-
-        // Idempotency check
-        if (!processedTradeStats.markIfNew(event.eventId())) {
-            log.debug("Duplicate trade event ignored: {}", event.eventId());
-            return;
+        if (event.ticker() != null) {
+            MDC.put("ticker", event.ticker());
         }
+        try {
+            // Idempotency check
+            if (!processedTradeStats.markIfNew(event.eventId())) {
+                log.debug("Duplicate trade event ignored: {}", event.eventId());
+                return;
+            }
 
-        var tradeEvent = new TradeEvent(
-                event.eventId(),
-                event.tradeId(),
-                event.ticker(),
-                event.priceMinor(),
-                event.quantity(),
-                event.buyerId(),
-                event.sellerId(),
-                event.buyOrderId(),
-                event.sellOrderId(),
-                event.kind(),
-                event.occurredAt()
-        );
+            var tradeEvent = new TradeEvent(
+                    event.eventId(),
+                    event.tradeId(),
+                    event.ticker(),
+                    event.priceMinor(),
+                    event.quantity(),
+                    event.buyerId(),
+                    event.sellerId(),
+                    event.buyOrderId(),
+                    event.sellOrderId(),
+                    event.kind(),
+                    event.occurredAt()
+            );
 
-        dailyStats.apply(tradeEvent);
+            dailyStats.apply(tradeEvent);
 
-        // Update last price only for MATCH trades
-        OptionalLong prevPrice = OptionalLong.empty();
-        if (event.kind() == TradeExecuted.TradeKind.MATCH) {
-            prevPrice = lastPrice.prevAndSet(event.ticker(), event.priceMinor());
+            // Update last price only for MATCH trades
+            OptionalLong prevPrice = OptionalLong.empty();
+            if (event.kind() == TradeExecuted.TradeKind.MATCH) {
+                prevPrice = lastPrice.prevAndSet(event.ticker(), event.priceMinor());
+            }
+
+            matchingService.onTrade(tradeEvent, prevPrice);
+        } finally {
+            MDC.remove("ticker");
         }
-
-        matchingService.onTrade(tradeEvent, prevPrice);
     }
 }

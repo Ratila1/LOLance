@@ -23,23 +23,24 @@ public class MdcFilter implements Filter {
         
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         
-        String traceParent = httpRequest.getHeader(TRACE_ID_HEADER);
-        String traceId = null;
-        String spanId = null;
+        String traceId = MDC.get("traceId");
+        String spanId = MDC.get("spanId");
 
-        if (traceParent != null && !traceParent.isBlank()) {
-            // Parse W3C traceparent: version-trace-id-span-id-flags
-            String[] parts = traceParent.split("-");
-            if (parts.length >= 3) {
-                traceId = parts[1];
-                spanId = parts[2];
+        if (traceId == null || traceId.isBlank() || spanId == null || spanId.isBlank()) {
+            String traceParent = httpRequest.getHeader(TRACE_ID_HEADER);
+            if (traceParent != null && !traceParent.isBlank()) {
+                String[] parts = traceParent.split("-");
+                if (parts.length >= 3) {
+                    traceId = parts[1];
+                    spanId = parts[2];
+                }
             }
         }
 
-        if (traceId == null) {
+        if (traceId == null || traceId.isBlank()) {
             traceId = UUID.randomUUID().toString().replace("-", "");
         }
-        if (spanId == null) {
+        if (spanId == null || spanId.isBlank()) {
             spanId = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         }
 

@@ -7,6 +7,7 @@ import io.lolance.notification.matching.SubscriptionMatchingService;
 import io.lolance.notification.observability.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -34,16 +35,22 @@ public class NewsPublishedListener {
             return;
         }
         metrics.incrementKafkaConsumed(Topics.NEWS);
+        if (event.ticker() != null) {
+            MDC.put("ticker", event.ticker());
+        }
+        try {
+            var newsEvent = new NewsEvent(
+                    event.eventId(),
+                    event.newsId(),
+                    event.ticker(),
+                    event.newsType(),
+                    event.headline(),
+                    event.publishedAt()
+            );
 
-        var newsEvent = new NewsEvent(
-                event.eventId(),
-                event.newsId(),
-                event.ticker(),
-                event.newsType(),
-                event.headline(),
-                event.publishedAt()
-        );
-
-        matchingService.onNews(newsEvent);
+            matchingService.onNews(newsEvent);
+        } finally {
+            MDC.remove("ticker");
+        }
     }
 }
