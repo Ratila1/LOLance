@@ -12,6 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
@@ -142,6 +143,7 @@ class SubscriptionApiIT extends AbstractIT {
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "notification.telegram.bot-username=@lolance_notify_bot")
 class TelegramApiIT extends AbstractIT {
 
     @Autowired
@@ -184,5 +186,17 @@ class TelegramApiIT extends AbstractIT {
         assertThat(response).isNotNull();
         assertThat(response.code()).isNotNull();
         assertThat(response.code()).hasSize(8);
+    }
+
+    @Test
+    void statusIncludesNormalizedBotUsername() throws Exception {
+        var playerId = UUID.randomUUID();
+        var principal = new PlayerPrincipal(playerId, "TestPlayer", "HUMAN");
+
+        mockMvc.perform(get("/api/telegram/status")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linked").value(false))
+                .andExpect(jsonPath("$.botUsername").value("lolance_notify_bot"));
     }
 }

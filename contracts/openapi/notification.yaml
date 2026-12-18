@@ -304,6 +304,9 @@ components:
         chatIdMasked:
           type: string
           nullable: true
+        botUsername:
+          type: string
+          nullable: true
     DigestRunResponse:
       type: object
       required: [digestDay, enqueuedCount]
