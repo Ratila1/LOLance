@@ -25,6 +25,7 @@ import com.lolance.memeservice.event.ReactionType;
 import com.lolance.memeservice.exception.DuplicateMemeException;
 import com.lolance.memeservice.exception.MemeDelistedException;
 import com.lolance.memeservice.exception.MemeNotFoundException;
+import com.lolance.memeservice.integration.exchange.MemeListingPolicy;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.NewsItem;
 import com.lolance.memeservice.model.enums.DelistReason;
@@ -72,6 +73,8 @@ public class MemeServiceImpl implements MemeService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final MemeEventPublisher memeEventPublisher;
     private final ReactionBufferService reactionBufferService;
+    private final MemeListingPolicy listingPolicy;
+    private final MemeReadCache readCache;
 
     @Value("${meme.listing.initial-price-minor:1000}")
     private long initialPriceMinor = MemeListed.DEFAULT_INITIAL_PRICE_MINOR;
@@ -79,10 +82,13 @@ public class MemeServiceImpl implements MemeService {
     @Override
     @Transactional(readOnly = true)
     public Page<MemeResponse> getMemes(Set<String> tags, Pageable pageable) {
-        Page<Meme> page = (tags == null || tags.isEmpty())
-            ? memeRepository.findByStatus(MemeStatus.ACTIVE, pageable)
-            : memeRepository.findDistinctByStatusAndTags_NameIn(MemeStatus.ACTIVE, normalizeTags(tags), pageable);
-        return page.map(memeMapper::toResponse);
+        Set<String> normalized = (tags == null || tags.isEmpty()) ? Set.of() : normalizeTags(tags);
+        return readCache.getOrLoadFeed(normalized, pageable, () -> {
+            Page<Meme> page = normalized.isEmpty()
+                ? memeRepository.findByStatus(MemeStatus.ACTIVE, pageable)
+                : memeRepository.findDistinctByStatusAndTags_NameIn(MemeStatus.ACTIVE, normalized, pageable);
+            return page.map(memeMapper::toResponse);
+        });
     }
 
     @Override
@@ -128,10 +134,12 @@ public class MemeServiceImpl implements MemeService {
     @Override
     @Transactional(readOnly = true)
     public MemeDetailResponse getMemeDetail(UUID id, int historyLimit) {
-        Meme meme = findActiveOrThrow(id);
-        List<MemeViralitySnapshot> snapshots = snapshotRepository
-            .findByMemeIdOrderByRecordedAtDesc(id, PageRequest.of(0, historyLimit));
-        return memeMapper.toDetailResponse(meme, snapshots);
+        return readCache.getOrLoadDetail(id, historyLimit, () -> {
+            Meme meme = findActiveOrThrow(id);
+            List<MemeViralitySnapshot> snapshots = snapshotRepository
+                .findByMemeIdOrderByRecordedAtDesc(id, PageRequest.of(0, historyLimit));
+            return memeMapper.toDetailResponse(meme, snapshots);
+        });
     }
 
     @Override
@@ -147,9 +155,13 @@ public class MemeServiceImpl implements MemeService {
     @Transactional
     public MemeAnalyticsResponse recordReactions(UUID id, MemeReactionRequest request) {
         Meme meme = findActiveOrThrow(id);
+        boolean wasEligible = listingPolicy.isEligible(meme);
         applyReactions(meme, request.views(), request.likes(), request.reposts());
-        applicationEventPublisher.publishEvent(new MemeReacted(
-            meme.getId(), meme.getTicker(), request.views(), request.likes(), request.reposts(), "api"));
+
+        if (!wasEligible && listingPolicy.isEligible(meme)) {
+            listingPolicy.publishListed(memeMapper.toResponse(meme), applicationEventPublisher, initialPriceMinor);
+        }
+        readCache.invalidateMeme(id);
 
         List<MemeViralitySnapshot> snapshots = snapshotRepository
             .findByMemeIdOrderByRecordedAtDesc(id, PageRequest.of(0, 20));
@@ -213,7 +225,8 @@ public class MemeServiceImpl implements MemeService {
         Meme saved = memeRepository.save(meme);
         saveInitialSnapshot(saved);
         MemeResponse response = memeMapper.toResponse(saved);
-        publishListedEvent(response);
+        publishListedIfEligible(saved, response);
+        readCache.invalidateMeme(saved.getId());
         return response;
     }
 
@@ -259,7 +272,8 @@ public class MemeServiceImpl implements MemeService {
         saveInitialSnapshot(saved);
         log.info("Ingested new meme ticker={} source={} externalId={}", saved.getTicker(), dto.source(), dto.externalId());
         MemeResponse response = memeMapper.toResponse(saved);
-        publishListedEvent(response);
+        publishListedIfEligible(saved, response);
+        readCache.invalidateMeme(saved.getId());
         return response;
     }
 
@@ -324,13 +338,14 @@ public class MemeServiceImpl implements MemeService {
     private void applyReactions(Meme meme, long views, long likes, long reposts) {
         meme.recordReactions(views, likes, reposts);
 
-        double boost = likes * 0.08 + reposts * 0.15 + views * 0.005;
+        double boost = likes * 0.02 + reposts * 0.05 + views * 0.001;
         if (boost > 0) {
             double prevScore = meme.getViralityScore();
-            double nextScore = Math.min(100.0, Math.round((prevScore + boost) * 100.0) / 100.0);
+            double effectiveBoost = Math.min(2.5, boost * Math.max(0.0, 100.0 - prevScore) / 100.0);
+            double nextScore = Math.min(99.9, Math.round((prevScore + effectiveBoost) * 100.0) / 100.0);
             double velocity = Math.round((nextScore - prevScore) * 100.0) / 100.0;
-            TrendPhase nextPhase = nextScore > 75.0 ? TrendPhase.PEAK : TrendPhase.RISING;
-            double forecastScore = Math.min(100.0, Math.round((nextScore + Math.min(12.0, boost * 2.0)) * 100.0) / 100.0);
+            TrendPhase nextPhase = nextScore > 82.0 ? TrendPhase.PEAK : TrendPhase.RISING;
+            double forecastScore = Math.min(99.9, Math.round((nextScore + Math.min(6.0, effectiveBoost * 2.0)) * 100.0) / 100.0);
             meme.recordAnalyticsTick(0L, 0L, 0L, nextScore, nextPhase, forecastScore, ForecastDirection.UP);
             snapshotRepository.save(MemeViralitySnapshot.builder()
                 .meme(meme)
@@ -366,19 +381,12 @@ public class MemeServiceImpl implements MemeService {
             return;
         }
         meme.delist(reason);
+        readCache.invalidateMeme(meme.getId());
         applicationEventPublisher.publishEvent(MemeDelisted.of(meme.getId(), meme.getTicker(), reason, null));
     }
 
-    private void publishListedEvent(MemeResponse response) {
-        List<String> tags = response.tags() != null ? List.copyOf(response.tags()) : List.of();
-        applicationEventPublisher.publishEvent(MemeListed.of(
-            response.id(),
-            response.ticker(),
-            response.title(),
-            response.imageUrl(),
-            tags,
-            initialPriceMinor
-        ));
+    private void publishListedIfEligible(Meme meme, MemeResponse response) {
+        listingPolicy.publishListedIfEligible(meme, response, applicationEventPublisher, initialPriceMinor);
     }
 
     private Meme findByIdOrTicker(String idOrTicker) {

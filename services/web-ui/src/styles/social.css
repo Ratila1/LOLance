@@ -215,6 +215,11 @@
   text-underline-offset: 2px;
 }
 
+.meme-share-btn:disabled {
+  cursor: default;
+  opacity: 0.78;
+}
+
 /* ---------- Сайдбар «В тренде» ---------- */
 .trending-sidebar {
   display: flex;

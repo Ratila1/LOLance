@@ -2,6 +2,7 @@
 services:
   # Applications
   web-ui:
+    container_name: web-ui
     build:
       context: ../services/web-ui
       dockerfile: Dockerfile
@@ -21,6 +22,7 @@ services:
         condition: service_healthy
 
   meme-service:
+    container_name: meme-service
     build:
       context: ..
       dockerfile: services/memeservice/Dockerfile
@@ -67,6 +69,7 @@ services:
         condition: service_healthy
 
   exchange:
+    container_name: exchange-service
     build:
       context: ../services/exchange-service
       dockerfile: Dockerfile
@@ -111,6 +114,7 @@ services:
     restart: unless-stopped
 
   meme-source:
+    container_name: meme-source
     build: ../services/meme-source
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${MEME_SOURCE_PORT:-8082}:8090"
@@ -123,6 +127,7 @@ services:
         condition: service_healthy
 
   market-data-service:
+    container_name: market-data-service
     build:
       context: ..
       dockerfile: services/market-data-service/Dockerfile
@@ -157,6 +162,7 @@ services:
         aliases: [market-data]
 
   notification:
+    container_name: notification-service
     build:
       context: ..
       dockerfile: services/notification-service/Dockerfile
@@ -196,6 +202,7 @@ services:
         condition: service_healthy
 
   graphql-bff:
+    container_name: graphql-bff
     build:
       context: ..
       dockerfile: services/graphql-bff/Dockerfile
@@ -222,6 +229,7 @@ services:
         condition: service_healthy
 
   crowd-simulator:
+    container_name: crowd-simulator-service
     build:
       context: ..
       dockerfile: services/crowd-simulator/Dockerfile
@@ -246,6 +254,7 @@ services:
         condition: service_healthy
 
   hype-news:
+    container_name: hype-news-service
     build:
       context: ..
       dockerfile: services/hype-news/Dockerfile
@@ -267,12 +276,12 @@ services:
         condition: service_healthy
 
   market-maker:
+    container_name: market-maker-service
     build:
       context: ../services/market-maker
       dockerfile: Dockerfile
     image: meme-exchange-market-maker:latest
     deploy:
-      replicas: 1
       resources:
         limits:
           cpus: "1.0"
@@ -294,6 +303,7 @@ services:
 
   # Storage and messaging
   postgres:
+    container_name: postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${DB_NAME:-memeservice}"
@@ -311,6 +321,7 @@ services:
       retries: 20
 
   exchange-postgres:
+    container_name: exchange-postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${EXCHANGE_DB_NAME:-exchange}"
@@ -327,6 +338,7 @@ services:
       retries: 20
 
   meme-starter-db:
+    container_name: meme-starter-db
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${STARTER_DB_NAME:-meme_starter}"
@@ -344,6 +356,7 @@ services:
       retries: 20
 
   news-postgres:
+    container_name: news-postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${NEWS_DB_NAME:-news}"
@@ -360,6 +373,7 @@ services:
       retries: 20
 
   notification-postgres:
+    container_name: notification-postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${NOTIFICATION_DB_NAME:-notification}"
@@ -376,6 +390,7 @@ services:
       retries: 20
 
   redis:
+    container_name: redis
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
@@ -387,6 +402,7 @@ services:
       retries: 20
 
   clickhouse:
+    container_name: clickhouse
     image: clickhouse/clickhouse-server:24.8
     deploy:
       resources:
@@ -407,6 +423,7 @@ services:
       retries: 20
 
   rabbitmq:
+    container_name: rabbitmq
     image: rabbitmq:3-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-lolance}
@@ -421,6 +438,7 @@ services:
       retries: 10
 
   mailpit:
+    container_name: mailpit
     image: axllent/mailpit:latest
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${MAIL_SMTP_PORT:-1025}:1025"
@@ -432,6 +450,7 @@ services:
       retries: 10
 
   kafka:
+    container_name: kafka
     image: apache/kafka:4.0.0
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${KAFKA_PORT:-9092}:9092"
@@ -464,6 +483,7 @@ services:
       start_period: 15s
 
   kafka-init:
+    container_name: kafka-init
     image: apache/kafka:4.0.0
     depends_on:
       kafka:
@@ -499,6 +519,7 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" --list
 
   debezium-connect:
+    container_name: debezium-connect
     image: quay.io/debezium/connect:latest
     deploy:
       resources:
@@ -555,6 +576,7 @@ services:
       start_period: 20s
 
   minio:
+    container_name: minio
     image: pgsty/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -574,6 +596,7 @@ services:
       start_period: 10s
 
   minio-init:
+    container_name: minio-init
     image: pgsty/mc:latest
     depends_on:
       minio:
@@ -592,6 +615,7 @@ services:
 
   # Observability
   prometheus:
+    container_name: prometheus
     image: prom/prometheus:v3.7.3
     profiles: ["observability"]
     command:
@@ -608,6 +632,7 @@ services:
     restart: unless-stopped
 
   grafana:
+    container_name: grafana
     image: grafana/grafana:12.3.1
     profiles: ["observability"]
     environment:
@@ -635,6 +660,7 @@ services:
     restart: unless-stopped
 
   otel-collector:
+    container_name: otel-collector
     image: otel/opentelemetry-collector-contrib:0.140.0
     profiles: ["observability"]
     command:
@@ -651,6 +677,7 @@ services:
     restart: unless-stopped
 
   tempo:
+    container_name: tempo
     image: grafana/tempo:2.8.1
     profiles: ["observability"]
     command:
