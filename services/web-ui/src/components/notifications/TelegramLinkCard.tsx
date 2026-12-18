@@ -87,7 +87,11 @@ export function TelegramLinkCard() {
     setMessage(null)
     try {
       await unlinkTelegram()
-      setTelegramStatus({ linked: false, chatIdMasked: null })
+      setTelegramStatus({
+        linked: false,
+        chatIdMasked: null,
+        botUsername: telegramStatus?.botUsername ?? null,
+      })
       setLinkData(null)
       setMessage('Telegram-чат отвязан.')
     } catch (err: unknown) {
@@ -107,7 +111,13 @@ export function TelegramLinkCard() {
   }
 
   const remaining = linkData?.code ? formatRemaining(linkData.expiresAt, nowMs) : null
-  const botUsername = linkData?.botUsername?.replace(/^@/, '').trim() || ''
+  const rawBotUsername =
+    linkData?.botUsername ||
+    telegramStatus?.botUsername ||
+    (import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined) ||
+    ''
+  const botUsername = rawBotUsername.replace(/^@/, '').trim()
+  const botUrl = botUsername ? `https://t.me/${botUsername}` : null
   const deepLink = linkData?.code && botUsername ? `https://t.me/${botUsername}?start=${linkData.code}` : null
 
   return (
@@ -126,7 +136,7 @@ export function TelegramLinkCard() {
 
       <p style={{ marginTop: 12, fontSize: '0.9rem', color: 'var(--color-muted)' }}>
         {linked
-          ? `Уведомления и дневной дайджест доставляются в чат ${telegramStatus?.chatIdMasked ?? 'Telegram'}.`
+          ? `Уведомления и дневной дайджест доставляются в чат ${telegramStatus?.chatIdMasked ?? 'Telegram'}${botUsername ? ` через @${botUsername}` : ''}.`
           : 'Привяжите Telegram-чат, чтобы получать срабатывания ценовых порогов, сделки, новости и дайджест.'}
       </p>
 
@@ -201,6 +211,28 @@ export function TelegramLinkCard() {
               {busy === 'regen' ? 'Генерируем…' : 'Новый код'}
             </button>
           </>
+        )}
+        {linked && botUrl && (
+          <a
+            href={botUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn--primary"
+          >
+            <SendIcon className="btn__icon" />
+            Открыть бота @{botUsername}
+          </a>
+        )}
+        {!linked && botUrl && !deepLink && (
+          <a
+            href={botUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn"
+          >
+            <SendIcon className="btn__icon" />
+            Перейти к боту @{botUsername}
+          </a>
         )}
         <button
           type="button"

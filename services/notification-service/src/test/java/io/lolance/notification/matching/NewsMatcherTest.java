@@ -18,7 +18,7 @@ class NewsMatcherTest {
 
         var result = SubscriptionMatcher.evaluateNews(sub, event);
         assertThat(result).isPresent();
-        assertThat(result.get().text()).contains("🚫 <b>STONKS</b> (STONKS) banned: Banned for spam");
+        assertThat(result.get().text()).contains("🚫 <b>STONKS</b> banned: Banned for spam");
     }
 
     @Test
@@ -28,7 +28,7 @@ class NewsMatcherTest {
 
         var result = SubscriptionMatcher.evaluateNews(sub, event);
         assertThat(result).isPresent();
-        assertThat(result.get().text()).contains("📈 <b>STONKS</b> (STONKS) trending: Going viral!");
+        assertThat(result.get().text()).contains("📈 <b>STONKS</b> trending: Going viral!");
     }
 
     @Test
@@ -38,7 +38,7 @@ class NewsMatcherTest {
 
         var result = SubscriptionMatcher.evaluateNews(sub, event);
         assertThat(result).isPresent();
-        assertThat(result.get().text()).contains("💬 <b>STONKS</b> (STONKS) mentioned: Mentioned in article");
+        assertThat(result.get().text()).contains("💬 <b>STONKS</b> mentioned: Mentioned in article");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package io.lolance.notification.dispatch;
 
 import io.lolance.notification.domain.SendNotification;
+import io.lolance.notification.observability.LogMasker;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,8 +21,7 @@ public class LogSender implements NotificationSender {
 
     @Override
     public SendOutcome send(SendNotification notification) {
-        // Mask chat_id in logs
-        String maskedChatId = "****" + String.valueOf(notification.chatId()).substring(Math.max(0, String.valueOf(notification.chatId()).length() - 4));
+        String maskedChatId = LogMasker.maskChatId(notification.chatId());
         
         log.info("NOTIFICATION [{}] chatId={} kind={} text={}", 
                 notification.notificationId(), maskedChatId, notification.kind(), notification.text());

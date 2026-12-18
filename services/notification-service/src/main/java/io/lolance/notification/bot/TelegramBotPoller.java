@@ -2,13 +2,13 @@ package io.lolance.notification.bot;
 
 import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.dispatch.TelegramApiClient;
+import io.lolance.notification.observability.LogMasker;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -19,15 +19,14 @@ import java.util.concurrent.TimeUnit;
 public class TelegramBotPoller {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramBotPoller.class);
+    private static final LogMasker MASKER = new LogMasker();
 
     private final TelegramApiClient apiClient;
     private final TelegramCommandRouter commandRouter;
     private final NotificationProperties props;
-    private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "telegram-poller");
-        t.setDaemon(true);
-        return t;
-    });
+    private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofVirtual().name("telegram-poller-", 0).factory()
+    );
 
     private volatile int offset = 0;
     private volatile boolean running = false;
@@ -68,7 +67,7 @@ public class TelegramBotPoller {
                 processUpdate(update);
             }
         } catch (Exception e) {
-            log.error("Error polling Telegram updates", e);
+            log.error("Error polling Telegram updates: {}", MASKER.mask(e.getMessage()));
             // Backoff on error
             try { Thread.sleep(5000); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
         }
@@ -101,7 +100,7 @@ public class TelegramBotPoller {
             try {
                 apiClient.sendMessage(chatId, r, "HTML");
             } catch (Exception e) {
-                log.error("Failed to send response to chat {}", chatId, e);
+                log.error("Failed to send response to chat {}: {}", LogMasker.maskChatId(chatId), MASKER.mask(e.getMessage()));
             }
         });
     }

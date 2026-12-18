@@ -18,11 +18,15 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
     private final RestClient restClient;
 
     public ExchangePortfolioClientImpl(NotificationProperties props) {
+        this(props, RestClient.builder());
+    }
+
+    public ExchangePortfolioClientImpl(NotificationProperties props, RestClient.Builder restClientBuilder) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(1));
         factory.setReadTimeout(Duration.ofSeconds(2));
 
-        this.restClient = RestClient.builder()
+        this.restClient = restClientBuilder.clone()
                 .baseUrl(props.exchangeUrl())
                 .defaultHeader("X-Internal-Token", props.internalToken())
                 .requestFactory(factory)

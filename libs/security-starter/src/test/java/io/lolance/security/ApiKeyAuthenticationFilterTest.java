@@ -156,4 +156,23 @@ class ApiKeyAuthenticationFilterTest {
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(existing);
     }
+
+    @Test
+    void backendUnavailableReturns503ProblemJsonWithoutInvokingChain() throws ServletException, IOException {
+        ApiKeyVerifier verifier = apiKey -> {
+            throw new AuthBackendUnavailableException("exchange down", new RuntimeException("connect refused"));
+        };
+        var filter = new ApiKeyAuthenticationFilter(verifier);
+        var request = new MockHttpServletRequest();
+        request.addHeader("X-API-Key", "any-key");
+        var response = new MockHttpServletResponse();
+        var chainInvoked = new boolean[]{false};
+
+        filter.doFilter(request, response, (req, res) -> chainInvoked[0] = true);
+
+        assertThat(chainInvoked[0]).isFalse();
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentType()).contains("application/problem+json");
+        assertThat(response.getContentAsString()).contains("\"code\": \"SERVICE_UNAVAILABLE\"");
+    }
 }

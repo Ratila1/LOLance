@@ -10,11 +10,11 @@ plugins {
 dependencies {
     implementation(platform("org.springframework.boot:spring-boot-dependencies:4.0.9"))
     implementation(platform("com.fasterxml.jackson:jackson-bom:2.18.0"))
-    implementation(platform("io.micrometer:micrometer-bom:1.14.0"))
     implementation(platform("org.testcontainers:testcontainers-bom:1.20.3"))
 
     // Spring Boot
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
@@ -47,7 +47,7 @@ dependencies {
     // Observability
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("io.micrometer:micrometer-tracing-bridge-otel")
-    implementation("org.springframework.boot:spring-boot-opentelemetry")
+    implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
 
     // Project dependencies

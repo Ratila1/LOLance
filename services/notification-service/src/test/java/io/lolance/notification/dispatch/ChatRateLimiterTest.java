@@ -74,13 +74,16 @@ class ChatRateLimiterTest {
     }
 
     @Test
-    void rateLimitedMetricIncremented() {
+    void rateLimitedMetricIncrementedOnlyWhenWaiting() {
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        var metrics = new io.lolance.notification.observability.NotificationMetrics(registry);
         var config = new NotificationProperties.RateLimit(true, 1, 100, Duration.ofHours(1));
-        var limiter = new RateLimiterConfig.ChatRateLimiterImpl(config);
-        
-        // We can't easily test the meterRegistry increment without a real registry
-        // But we can verify the acquire method doesn't throw
+        var limiter = new RateLimiterConfig.ChatRateLimiterImpl(config, metrics);
+
         limiter.acquire(999L);
+        assertThat(registry.counter("notification_rate_limited_total").count()).isEqualTo(0.0);
+
         limiter.acquire(999L);
+        assertThat(registry.counter("notification_rate_limited_total").count()).isEqualTo(1.0);
     }
 }

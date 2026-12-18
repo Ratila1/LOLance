@@ -1,66 +1,77 @@
 package io.lolance.notification.config;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import io.github.bucket4j.Bucket;
 import io.github.bucket4j.Bandwidth;
-import io.github.bucket4j.Refill;
+import io.github.bucket4j.Bucket;
 import io.lolance.notification.dispatch.ChatRateLimiter;
+import io.lolance.notification.observability.NotificationMetrics;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 @Configuration
 public class RateLimiterConfig {
 
     @Bean
-    public ChatRateLimiter chatRateLimiter(NotificationProperties props) {
-        return new ChatRateLimiterImpl(props.rateLimit());
+    public ChatRateLimiter chatRateLimiter(NotificationProperties props, NotificationMetrics metrics) {
+        return new ChatRateLimiterImpl(props.rateLimit(), metrics);
     }
 
     public static class ChatRateLimiterImpl implements ChatRateLimiter {
 
         private final NotificationProperties.RateLimit config;
-        private final ConcurrentMap<Long, Bucket> chatBuckets = new ConcurrentHashMap<>();
+        private final Cache<Long, Bucket> chatBuckets;
         private final Bucket globalBucket;
-        private io.micrometer.core.instrument.MeterRegistry meterRegistry;
+        private final NotificationMetrics metrics;
 
         public ChatRateLimiterImpl(NotificationProperties.RateLimit config) {
+            this(config, null);
+        }
+
+        public ChatRateLimiterImpl(NotificationProperties.RateLimit config, NotificationMetrics metrics) {
             this.config = config;
+            this.metrics = metrics;
             this.globalBucket = Bucket.builder()
                     .addLimit(Bandwidth.simple(config.globalPerSecond(), Duration.ofSeconds(1)))
                     .build();
+            Duration ttl = config.chatBucketTtl() != null ? config.chatBucketTtl() : Duration.ofHours(1);
+            this.chatBuckets = Caffeine.newBuilder()
+                    .expireAfterAccess(ttl)
+                    .maximumSize(100_000)
+                    .build();
         }
 
-        public void setMeterRegistry(io.micrometer.core.instrument.MeterRegistry meterRegistry) {
-            this.meterRegistry = meterRegistry;
-        }
-
+        @Override
         public void acquire(long chatId) {
             if (!config.enabled()) {
                 return;
             }
 
-            // Per-chat bucket
-            Bucket chatBucket = chatBuckets.computeIfAbsent(chatId, id ->
-                Bucket.builder()
-                        .addLimit(Bandwidth.simple(config.perChatPerSecond(), Duration.ofSeconds(1)))
-                        .build()
+            Bucket chatBucket = chatBuckets.get(chatId, id ->
+                    Bucket.builder()
+                            .addLimit(Bandwidth.simple(config.perChatPerSecond(), Duration.ofSeconds(1)))
+                            .build()
             );
 
-            // Blocking permits interrupt the caller while waiting
+            boolean waited = false;
             try {
-                globalBucket.asBlocking().consume(1);
-                chatBucket.asBlocking().consume(1);
+                if (!globalBucket.tryConsume(1)) {
+                    waited = true;
+                    globalBucket.asBlocking().consume(1);
+                }
+                if (!chatBucket.tryConsume(1)) {
+                    waited = true;
+                    chatBucket.asBlocking().consume(1);
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Interrupted while waiting for a rate-limit permit", e);
             }
 
-            if (meterRegistry != null) {
-                meterRegistry.counter("notification_rate_limited_total").increment();
+            if (waited && metrics != null) {
+                metrics.incrementRateLimited();
             }
         }
     }

@@ -196,12 +196,25 @@ public class SubscriptionService {
 
     @Transactional(readOnly = true)
     public TelegramStatusResponse getTelegramStatus(UUID playerId) {
+        String botUsername = normalizedBotUsername();
         return dsl.select(TELEGRAM_LINKS.CHAT_ID)
                 .from(TELEGRAM_LINKS)
                 .where(TELEGRAM_LINKS.PLAYER_ID.eq(playerId))
                 .fetchOptional(TELEGRAM_LINKS.CHAT_ID)
-                .map(chatId -> new TelegramStatusResponse(true, LogMasker.maskChatId(chatId)))
-                .orElseGet(() -> new TelegramStatusResponse(false, null));
+                .map(chatId -> new TelegramStatusResponse(true, LogMasker.maskChatId(chatId), botUsername))
+                .orElseGet(() -> new TelegramStatusResponse(false, null, botUsername));
+    }
+
+    private String normalizedBotUsername() {
+        String raw = props.telegram() != null ? props.telegram().botUsername() : null;
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("@")) {
+            trimmed = trimmed.substring(1).trim();
+        }
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Transactional

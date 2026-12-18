@@ -32,10 +32,19 @@ public record NotificationProperties(
             String baseUrl,
             String botToken,
             String botUsername,
-            Polling polling
+            Polling polling,
+            CircuitBreakerConfigProperties circuitBreaker
     ) {
         public record Polling(
                 boolean enabled
+        ) {}
+
+        public record CircuitBreakerConfigProperties(
+                int slidingWindowSize,
+                int minimumNumberOfCalls,
+                float failureRateThreshold,
+                Duration waitDurationInOpenState,
+                int permittedNumberOfCallsInHalfOpenState
         ) {}
     }
 

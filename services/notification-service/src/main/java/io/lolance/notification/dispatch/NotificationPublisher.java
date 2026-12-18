@@ -2,6 +2,7 @@ package io.lolance.notification.dispatch;
 
 import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.domain.SendNotification;
+import io.lolance.notification.observability.NotificationMetrics;
 import org.springframework.amqp.core.AmqpTemplate;
 import org.springframework.stereotype.Component;
 
@@ -9,12 +10,16 @@ import org.springframework.stereotype.Component;
 public class NotificationPublisher {
 
     private final AmqpTemplate amqpTemplate;
+    private final NotificationMetrics metrics;
     private final String exchange;
     private final String sendRoutingKey;
     private final String digestDelayRoutingKey;
 
-    public NotificationPublisher(AmqpTemplate amqpTemplate, NotificationProperties props) {
+    public NotificationPublisher(AmqpTemplate amqpTemplate,
+                                 NotificationProperties props,
+                                 NotificationMetrics metrics) {
         this.amqpTemplate = amqpTemplate;
+        this.metrics = metrics;
         this.exchange = props.bus().exchange();
         this.sendRoutingKey = "send";
         this.digestDelayRoutingKey = "digest.delay";
@@ -36,5 +41,6 @@ public class NotificationPublisher {
             }
             return message;
         });
+        metrics.incrementRabbitPublished(exchange, routingKey);
     }
 }

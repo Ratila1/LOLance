@@ -42,11 +42,33 @@ class NotificationIdFactoryTest {
     @Test
     void digestIdsIncludeDayAndRunId() {
         var subId = UUID.randomUUID();
+        var scheduled = NotificationIdFactory.ofDigest(subId, "2026-12-10", null);
         var id1 = NotificationIdFactory.ofDigest(subId, "2026-12-10", "run1");
         var id2 = NotificationIdFactory.ofDigest(subId, "2026-12-10", "run2");
         var id3 = NotificationIdFactory.ofDigest(subId, "2026-12-11", "run1");
+        assertThat(scheduled).isEqualTo(NotificationIdFactory.of(subId, "2026-12-10"));
+        assertThat(scheduled).isNotEqualTo(id1);
         assertThat(id1).isNotEqualTo(id2);
         assertThat(id1).isNotEqualTo(id3);
         assertThat(id2).isNotEqualTo(id3);
+    }
+
+    @Test
+    void concurrentHashingProducesDeterministicIds() throws Exception {
+        var subId = UUID.randomUUID();
+        String expected = NotificationIdFactory.of(subId, "trade-concurrent-1");
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var futures = java.util.stream.IntStream.range(0, 32)
+                    .mapToObj(t -> executor.submit(() -> {
+                        for (int i = 0; i < 500; i++) {
+                            assertThat(NotificationIdFactory.of(subId, "trade-concurrent-1")).isEqualTo(expected);
+                        }
+                        return true;
+                    }))
+                    .toList();
+            for (var f : futures) {
+                assertThat(f.get()).isTrue();
+            }
+        }
     }
 }
