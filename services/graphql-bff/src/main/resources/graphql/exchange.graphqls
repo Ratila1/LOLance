@@ -80,6 +80,14 @@ type Instrument {
     listedAt: String!
 }
 
+type InstrumentPage {
+    items: [Instrument!]!
+    page: Int!
+    size: Int!
+    totalElements: Long!
+    totalPages: Int!
+}
+
 type Quote {
     ticker: String!
     lastPriceMinor: Long
@@ -183,6 +191,7 @@ input CreateInstrumentInput {
 
 extend type Query {
     instruments: [Instrument!]!
+    instrumentsPage(page: Int! = 1, size: Int! = 10): InstrumentPage!
     instrument(ticker: String!): Instrument
     quotes: [Quote!]!
     orderBook(ticker: String!, depth: Int! = 10): OrderBook!

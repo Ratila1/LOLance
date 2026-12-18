@@ -17,6 +17,14 @@ export interface InstrumentDto {
   listedAt: string
 }
 
+export interface InstrumentPageDto {
+  items: InstrumentDto[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
 export interface BookLevelDto {
   priceMinor: number
   quantity: number
@@ -138,6 +146,29 @@ export async function fetchInstruments(signal?: AbortSignal): Promise<Instrument
   `
   const data = await graphqlRequest<{ instruments: InstrumentDto[] }>(query, undefined, { signal })
   return data.instruments
+}
+
+export async function fetchMarketPage(page: number, size: number, signal?: AbortSignal): Promise<InstrumentPageDto> {
+  const query = `
+    query GetMarketPage($page: Int!, $size: Int!) {
+      instrumentsPage(page: $page, size: $size) {
+        page
+        size
+        totalElements
+        totalPages
+        items {
+          ticker
+          memeId
+          status
+          lastPriceMinor
+          totalShares
+          listedAt
+        }
+      }
+    }
+  `
+  const data = await graphqlRequest<{ instrumentsPage: InstrumentPageDto }>(query, { page, size }, { signal })
+  return data.instrumentsPage
 }
 
 export async function fetchMemesBatch(tickers: string[], signal?: AbortSignal): Promise<MemeApiItem[]> {

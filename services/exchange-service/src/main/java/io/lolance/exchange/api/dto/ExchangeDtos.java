@@ -122,6 +122,16 @@ public final class ExchangeDtos {
     ) {
     }
 
+    @Schema(name = "InstrumentPage")
+    public record InstrumentPageResponse(
+            List<InstrumentResponse> items,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages
+    ) {
+    }
+
     @Schema(name = "Trade")
     public record TradeResponse(
             UUID tradeId,

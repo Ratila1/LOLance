@@ -271,6 +271,18 @@ PlayerRepository playerRepository,
         return instrumentRepository.findAll().stream().map(this::toInstrumentResponse).toList();
     }
 
+    public ExchangeDtos.InstrumentPageResponse listInstrumentsPage(int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        int safePage = Math.min(Math.max(page, 0), 1_000_000);
+        long total = instrumentRepository.count();
+        List<ExchangeDtos.InstrumentResponse> items = instrumentRepository.findPage(safePage, safeSize)
+                .stream()
+                .map(this::toInstrumentResponse)
+                .toList();
+        int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / safeSize);
+        return new ExchangeDtos.InstrumentPageResponse(items, safePage, safeSize, total, totalPages);
+    }
+
     public List<ExchangeDtos.QuoteResponse> listQuotes() {
         return instrumentRepository.findAll().stream()
                 .map(i -> new ExchangeDtos.QuoteResponse(i.ticker(), i.lastPriceMinor()))
