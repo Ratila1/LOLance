@@ -95,7 +95,7 @@ export default function OrdersPage() {
         </div>
       )}
 
-      <div className="exchange-grid">
+      <div className="exchange-grid exchange-grid--orders">
         <div className="stack">
           <Reveal>
             <section className="card" aria-labelledby="queue-title">

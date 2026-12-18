@@ -16,6 +16,7 @@ import { MEMES, MEME_ABOUT, MEME_IMAGES, getMeme, type MemeId } from '@/data/mem
 import { normalizeImageUrl } from '@/utils/images'
 import { useAuth } from '@/store/AuthContext'
 import { formatPrice } from '@/utils/format'
+import { withListingBaseline, type ListingSeriesSource } from '@/utils/listingSeries'
 import { orderStatusReasonLabel } from '@/utils/orders'
 import {
   cancelOrder,
@@ -41,6 +42,7 @@ export interface MarketInstrument {
   series: number[]
   imageUrl?: string
   description?: string
+  listedAt?: string
   status: 'TRADING' | 'DELISTED'
   totalShares?: number
 }
@@ -141,6 +143,11 @@ const CATALOG_CACHE_VERSION = 1
 const RETRY_DELAYS_MS = [250, 500]
 const REVALIDATE_AFTER_MS = 30_000
 const MARKET_LOAD_TIMEOUT_MS = 15_000
+
+function settledErrorMessage(result: PromiseSettledResult<unknown>): string | null {
+  if (result.status !== 'rejected') return null
+  return result.reason instanceof Error ? result.reason.message : 'Не удалось обновить счёт.'
+}
 
 interface CatalogSnapshot {
   version: number
@@ -275,26 +282,32 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
   const seriesRequestIdRef = useRef(0)
   const lastLoadedAtRef = useRef(0)
 
-  const loadSeries = useCallback(async (tickers: string[], signal: AbortSignal) => {
+  const loadSeries = useCallback(async (sources: ListingSeriesSource[], signal: AbortSignal) => {
     const seriesRequestId = ++seriesRequestIdRef.current
-    const unique = [...new Set(tickers.map((t) => t.toUpperCase()))]
-    if (unique.length === 0) {
+    const unique = new Map<string, ListingSeriesSource>()
+    for (const source of sources) {
+      const ticker = source.ticker.toUpperCase()
+      if (!ticker || unique.has(ticker)) continue
+      unique.set(ticker, { ...source, ticker })
+    }
+    const items = [...unique.values()]
+    if (items.length === 0) {
       setSeriesLoading(false)
       return
     }
     setSeriesLoading(true)
     const results = new Map<string, number[]>()
     try {
-      await mapLimit(unique, 4, async (ticker) => {
+      await mapLimit(items, 4, async (item) => {
         if (signal.aborted) return
         try {
+          const ticker = item.ticker.toUpperCase()
           const candles = await fetchCandlesCached(ticker, '1h', 24, signal)
-          if (!Array.isArray(candles) || candles.length === 0) return
-          const values = candles
-            .slice(-24)
+          if (!Array.isArray(candles)) return
+          const values = withListingBaseline(candles.slice(-24), item)
             .map((candle) => candle.close / 100)
             .filter((value) => Number.isFinite(value))
-          if (values.length > 0) results.set(ticker, values)
+          if (values.length >= 2) results.set(ticker, values)
         } catch {
           // Ошибка одного тикера не валит остальные: строка покажет «нет данных».
         }
@@ -380,6 +393,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
               series: [],
               imageUrl: normalizeImageUrl(meme?.imageUrl),
               description: meme?.description ?? undefined,
+              listedAt: inst.listedAt,
               status: inst.status,
               totalShares: inst.totalShares,
             }
@@ -391,7 +405,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
           lastLoadedAtRef.current = Date.now()
           setStatus('live')
           setError(null)
-          void loadSeries(insts.map((i) => i.ticker), signal)
+          void loadSeries(mapped, signal)
           return
         } catch (err) {
           if (signal.aborted) break
@@ -442,20 +456,25 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
     }
     setAccountLoading(true)
     try {
-      const [portRes, ordersRes, tradesRes] = await Promise.all([
+      const [portfolioResult, ordersResult, tradesResult] = await Promise.allSettled([
         fetchPortfolio(),
         fetchMyOrders({ status: 'ALL', size: 100 }),
         fetchTrades({ mine: true, size: 50 }),
       ])
-      setPortfolio(portRes)
-      setLiveOrders(ordersRes)
-      setLiveTrades(tradesRes)
-      setCreatedOrders([])
-      setAccountError(null)
-      return true
-    } catch (err) {
-      setAccountError(err instanceof Error ? err.message : 'Не удалось обновить счёт.')
-      return false
+
+      if (portfolioResult.status === 'fulfilled') setPortfolio(portfolioResult.value)
+      if (ordersResult.status === 'fulfilled') {
+        setLiveOrders(ordersResult.value)
+        setCreatedOrders([])
+      }
+      if (tradesResult.status === 'fulfilled') setLiveTrades(tradesResult.value)
+
+      setAccountError(
+        [portfolioResult, ordersResult, tradesResult]
+          .map(settledErrorMessage)
+          .find((message): message is string => Boolean(message)) ?? null,
+      )
+      return portfolioResult.status === 'fulfilled' && ordersResult.status === 'fulfilled'
     } finally {
       setAccountLoading(false)
     }
@@ -508,7 +527,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       setSeriesByTicker((prev) => {
         const current = prev[targetTicker]
         if (!current || current.length < 2) return prev
-        return { ...prev, [targetTicker]: [...current.slice(-23), nextPrice] }
+        return { ...prev, [targetTicker]: [current[0], ...current.slice(-22), nextPrice] }
       })
     })
   }, [status])

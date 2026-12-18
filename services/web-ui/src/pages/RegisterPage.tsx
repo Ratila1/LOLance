@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { PageHero } from '@/components/layout/PageHero'
 import { Ticker } from '@/components/layout/Ticker'
@@ -77,11 +78,16 @@ export default function RegisterPage() {
 
   async function onConfirm(e: FormEvent) {
     e.preventDefault()
-    if (!pendingEmail || !code.trim()) return
+    if (!pendingEmail) return
+    const normalizedCode = code.replace(/\D/g, '').slice(0, 6)
+    if (normalizedCode.length !== 6) {
+      setError('Введите 6 цифр из письма.')
+      return
+    }
     setError(null)
     setConfirming(true)
     try {
-      await confirmEmail(pendingEmail, code.trim())
+      await confirmEmail(pendingEmail, normalizedCode)
       navigate('/exchange/portfolio', { replace: true })
     } catch (err) {
       if (err instanceof ApiError) setError(err.message)
@@ -223,78 +229,80 @@ export default function RegisterPage() {
                 </div>
               </form>
             ) : (
-              <div className="modal-backdrop">
-                <div
-                  className="modal"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="email-code-title"
-                >
-                  <p className="eyebrow">Шаг 2 из 2</p>
-                  <h2 id="email-code-title" className="section-title auth-card__title">Код из письма</h2>
-                  <p className="auth-card__lead">
-                    Введите 6-значный код из письма на {pendingEmail || 'указанную email'}.
-                  </p>
+              createPortal(
+                <div className="modal-backdrop">
+                  <div
+                    className="modal"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="email-code-title"
+                  >
+                    <p className="eyebrow">Шаг 2 из 2</p>
+                    <h2 id="email-code-title" className="section-title auth-card__title">Код из письма</h2>
+                    <p className="auth-card__lead">
+                      Введите 6-значный код из письма на {pendingEmail || 'указанную email'}.
+                    </p>
 
-                  <form className="form" style={{ marginTop: 18 }} onSubmit={onConfirm} noValidate>
-                    {error ? <div className="form__error" role="alert" aria-live="assertive">{error}</div> : null}
-                    {success ? <div className="form__success" aria-live="polite">{success}</div> : null}
+                    <form className="form" style={{ marginTop: 18 }} onSubmit={onConfirm} noValidate>
+                      {error ? <div className="form__error" role="alert" aria-live="assertive">{error}</div> : null}
+                      {success ? <div className="form__success" aria-live="polite">{success}</div> : null}
 
-                    <label className="field">
-                      <span className="field__label">Email</span>
-                      <input className="field__input" type="email" value={pendingEmail} readOnly disabled />
-                      <span className="field__hint">
-                        Не тот email?{' '}
-                        <button className="link-button" type="button" onClick={backToDetails}>
-                          Изменить email
+                      <label className="field">
+                        <span className="field__label">Email</span>
+                        <input className="field__input" type="email" value={pendingEmail} readOnly disabled />
+                        <span className="field__hint">
+                          Не тот email?{' '}
+                          <button className="link-button" type="button" onClick={backToDetails}>
+                            Изменить email
+                          </button>
+                        </span>
+                      </label>
+
+                      <label className="field">
+                        <span className="field__label">Код из письма</span>
+                        <input
+                          id="email-code-input"
+                          className="field__input"
+                          type="text"
+                          name="code"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          placeholder="123 456"
+                          value={code}
+                          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          autoFocus
+                          required
+                        />
+                        <span className="field__hint">6 цифр из письма. Действует 10 минут, до 5 попыток.</span>
+                      </label>
+
+                      <div className="form__actions">
+                        <button className="btn btn--primary" type="submit" disabled={confirming || code.length !== 6}>
+                          {confirming ? 'Подтверждаем...' : 'Подтвердить email'}
                         </button>
-                      </span>
-                    </label>
+                        <button
+                          className="btn"
+                          type="button"
+                          onClick={onResend}
+                          disabled={resending || cooldown > 0}
+                        >
+                          {resending
+                            ? 'Отправляем...'
+                            : cooldown > 0
+                              ? `Отправить ещё раз (${cooldown}s)`
+                              : 'Отправить код ещё раз'}
+                        </button>
+                      </div>
+                    </form>
 
-                    <label className="field">
-                      <span className="field__label">Код из письма</span>
-                      <input
-                        id="email-code-input"
-                        className="field__input"
-                        type="text"
-                        name="code"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        placeholder="123 456"
-                        value={code}
-                        onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        maxLength={6}
-                        autoFocus
-                        required
-                      />
-                      <span className="field__hint">6 цифр из письма. Действует 10 минут, до 5 попыток.</span>
-                    </label>
-
-                    <div className="form__actions">
-                      <button className="btn btn--primary" type="submit" disabled={confirming || code.length !== 6}>
-                        {confirming ? 'Подтверждаем...' : 'Подтвердить email'}
-                      </button>
-                      <button
-                        className="btn"
-                        type="button"
-                        onClick={onResend}
-                        disabled={resending || cooldown > 0}
-                      >
-                        {resending
-                          ? 'Отправляем...'
-                          : cooldown > 0
-                            ? `Отправить ещё раз (${cooldown}s)`
-                            : 'Отправить код ещё раз'}
-                      </button>
-                    </div>
-                  </form>
-
-                  <p className="form__footer">
-                    Не получили письмо? Проверьте спам.{' '}
-                    <Link to="/login">Войти</Link>
-                  </p>
-                </div>
-              </div>
+                    <p className="form__footer">
+                      Не получили письмо? Проверьте спам.{' '}
+                      <Link to="/login">Войти</Link>
+                    </p>
+                  </div>
+                </div>,
+                document.body,
+              )
             )}
 
             {step === 'details' ? (

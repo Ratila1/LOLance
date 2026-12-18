@@ -67,12 +67,34 @@ describe('email code registration flow', () => {
 
     const dialog = await screen.findByRole('dialog', { name: /код из письма/i })
     expect(dialog).toBeInTheDocument()
+    expect(dialog.closest('.auth-card')).toBeNull()
+    expect(dialog.parentElement?.parentElement).toBe(document.body)
 
     await user.type(screen.getByLabelText(/^Код из письма/, { selector: 'input' }), '246810')
     await user.click(screen.getByRole('button', { name: 'Подтвердить email' }))
 
     await waitFor(() =>
       expect(mocks.confirmEmail).toHaveBeenCalledWith('trader@example.com', '246810'),
+    )
+    expect(await screen.findByText('Portfolio')).toBeInTheDocument()
+  })
+
+  it('accepts a code pasted with spaces and submits digits only', async () => {
+    const user = userEvent.setup()
+    renderRoutes('/register')
+
+    await fillDetails(user)
+    await user.click(screen.getByRole('button', { name: 'Зарегистрироваться' }))
+    await screen.findByRole('dialog', { name: /код из письма/i })
+
+    const codeInput = screen.getByLabelText(/^Код из письма/, { selector: 'input' })
+    await user.click(codeInput)
+    await user.paste('12 34 56')
+
+    expect(codeInput).toHaveValue('123456')
+    await user.click(screen.getByRole('button', { name: 'Подтвердить email' }))
+    await waitFor(() =>
+      expect(mocks.confirmEmail).toHaveBeenCalledWith('trader@example.com', '123456'),
     )
     expect(await screen.findByText('Portfolio')).toBeInTheDocument()
   })

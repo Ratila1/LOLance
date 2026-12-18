@@ -116,7 +116,8 @@ public class AuthService {
         String displayName = request.displayName().trim();
         Optional<CredentialsRepository.CredentialsRecord> existing = credentialsRepository.findByEmail(email);
         if (existing.isPresent()) {
-            // Anti-enumeration: same success-shaped response, no player creation, no mail.
+            // Anti-enumeration: keep the same success-shaped response, but notify the real owner.
+            sendRegistrationAttemptNoticeAfterCommit(email);
             return new AuthDtos.RegisterResponse(REGISTER_MESSAGE,
                     new AuthDtos.PlayerResponse(existing.get().playerId().toString(), email, displayName, existing.get().emailVerified()));
         }
@@ -287,15 +288,30 @@ public class AuthService {
                 log.warn("failed to send confirmation code to={}", email, e);
             }
         };
+        runAfterCommit(send);
+    }
+
+    private void sendRegistrationAttemptNoticeAfterCommit(String email) {
+        Runnable send = () -> {
+            try {
+                mailService.sendRegistrationAttemptNotice(email);
+            } catch (RuntimeException e) {
+                log.warn("failed to send registration attempt notice to={}", email, e);
+            }
+        };
+        runAfterCommit(send);
+    }
+
+    private void runAfterCommit(Runnable task) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    send.run();
+                    task.run();
                 }
             });
         } else {
-            send.run();
+            task.run();
         }
     }
 

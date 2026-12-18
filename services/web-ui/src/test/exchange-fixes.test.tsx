@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import App from '@/App'
+import { clearCandleCache } from '@/api/marketData'
 
 const pepeInstrument = {
   ticker: 'PEPE',
@@ -44,17 +45,21 @@ function installMock({
   failInstruments = false,
   allowInstruments = () => true,
   candles = [],
+  failCandles = false,
 }: {
   failInstruments?: boolean
   allowInstruments?: () => boolean
   candles?: unknown[]
+  failCandles?: boolean
 } = {}) {
   vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
     const url = String(input)
     const body = init?.body ? JSON.parse(String(init.body)) : {}
     const query = String(body.query ?? '')
 
-    if (url.includes('/api/candles/')) return Promise.resolve(Response.json(candles))
+    if (url.includes('/api/candles/')) {
+      return Promise.resolve(failCandles ? new Response('{}', { status: 500 }) : Response.json(candles))
+    }
     if (url === '/api/quotes') return Promise.resolve(Response.json([]))
     if (url.includes('/graphql')) {
       if (query.includes('GetInstruments')) {
@@ -101,6 +106,7 @@ const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}>
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  clearCandleCache()
   localStorage.removeItem('lolance_demo')
 })
 
@@ -192,12 +198,27 @@ describe('exchange frontend fixes', () => {
     expect(await screen.findByRole('heading', { name: 'Нужен вход' })).toBeInTheDocument()
   })
 
-  it('shows an empty chart instead of a fake series when candles are missing', async () => {
+  it('draws a real listing-to-current chart when candles are missing', async () => {
     localStorage.removeItem('lolance_demo')
     installMock({ candles: [] })
 
     renderAt('/exchange/meme/pepe')
     expect(await screen.findByRole('heading', { level: 1, name: 'Лягушонок Пепе' })).toBeInTheDocument()
-    expect(await screen.findByText('Данных за выбранный период пока нет.')).toBeInTheDocument()
+    await waitFor(() => {
+      const candles = Array.from(document.querySelectorAll('.chart__candle'))
+      expect(candles.length).toBeGreaterThanOrEqual(2)
+      expect(candles.every((el) => ![...el.attributes].some((attribute) => attribute.value.includes('NaN')))).toBe(true)
+    })
+    expect(document.querySelectorAll('.chart__wick').length).toBeGreaterThanOrEqual(2)
+    expect(screen.queryByText('Данных за выбранный период пока нет.')).not.toBeInTheDocument()
+  })
+
+  it('still shows the chart error when candle data cannot be loaded', async () => {
+    localStorage.removeItem('lolance_demo')
+    installMock({ failCandles: true })
+
+    renderAt('/exchange/meme/pepe')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Лягушонок Пепе' })).toBeInTheDocument()
+    expect(await screen.findByText('Candles request failed (500)')).toBeInTheDocument()
   })
 })

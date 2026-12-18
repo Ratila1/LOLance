@@ -1,6 +1,6 @@
 package io.lolance.contracts.exchange;
 
 public enum TradeKind {
-    NORMAL,
+    MATCH,
     DELISTING_SETTLEMENT
 }

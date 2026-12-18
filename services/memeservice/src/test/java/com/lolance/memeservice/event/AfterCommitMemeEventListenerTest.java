@@ -15,6 +15,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -65,5 +66,42 @@ class AfterCommitMemeEventListenerTest {
 
         verify(outboxEventRepository, never()).save(any());
         verify(eventPublisher).publishMemeDelisted(event);
+    }
+
+    @Test
+    void publishesHypeEventsForNonZeroReactions() {
+        AfterCommitMemeEventListener listener = new AfterCommitMemeEventListener(
+            eventPublisher,
+            outboxEventRepository,
+            new ObjectMapper(),
+            false
+        );
+
+        listener.onMemeReacted(new MemeReacted(
+            UUID.randomUUID(), "STONKS", 2L, 3L, 4L, "test"));
+
+        ArgumentCaptor<HypeEvent> captor = ArgumentCaptor.forClass(HypeEvent.class);
+        verify(eventPublisher, times(3)).publishHypeEvent(captor.capture());
+        assertThat(captor.getAllValues())
+            .extracting(HypeEvent::reactionType, HypeEvent::count)
+            .containsExactlyInAnyOrder(
+                org.assertj.core.groups.Tuple.tuple(ReactionType.VIEW, 2L),
+                org.assertj.core.groups.Tuple.tuple(ReactionType.LIKE, 3L),
+                org.assertj.core.groups.Tuple.tuple(ReactionType.REPOST, 4L));
+    }
+
+    @Test
+    void doesNotPublishHypeEventsWhenNoReaction() {
+        AfterCommitMemeEventListener listener = new AfterCommitMemeEventListener(
+            eventPublisher,
+            outboxEventRepository,
+            new ObjectMapper(),
+            false
+        );
+
+        listener.onMemeReacted(new MemeReacted(
+            UUID.randomUUID(), "STONKS", 0L, 0L, 0L, "test"));
+
+        verify(eventPublisher, never()).publishHypeEvent(any());
     }
 }

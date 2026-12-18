@@ -24,9 +24,23 @@ public class MailService {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(to);
-        message.setSubject("LOLance: код подтверждения");
-        message.setText("Ваш код подтверждения: " + code + "\nКод действует 10 минут. Никакая ссылка не требуется.");
+        message.setSubject("LOLance: код подтверждения email");
+        message.setText("Ваш код подтверждения LOLance: " + code
+                + "\n\nКод действует 10 минут. Никому его не сообщайте."
+                + "\nЕсли вы не запрашивали регистрацию, просто проигнорируйте это письмо.");
         mailSender.send(message);
         log.info("confirmation code sent to={}", to);
+    }
+
+    public void sendRegistrationAttemptNotice(String to) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(to);
+        message.setSubject("LOLance: попытка регистрации на ваш email");
+        message.setText("Кто-то попытался создать аккаунт LOLance на этот email."
+                + "\n\nЕсли это были вы — войдите в существующий аккаунт или восстановите доступ."
+                + "\nЕсли это были не вы, никаких действий не требуется: ваш аккаунт в безопасности.");
+        mailSender.send(message);
+        log.info("registration attempt notice sent to={}", to);
     }
 }

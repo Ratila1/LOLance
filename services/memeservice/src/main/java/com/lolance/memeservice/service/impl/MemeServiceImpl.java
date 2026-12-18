@@ -20,6 +20,7 @@ import com.lolance.memeservice.event.HypeEvent;
 import com.lolance.memeservice.event.MemeDelisted;
 import com.lolance.memeservice.event.MemeEventPublisher;
 import com.lolance.memeservice.event.MemeListed;
+import com.lolance.memeservice.event.MemeReacted;
 import com.lolance.memeservice.event.ReactionType;
 import com.lolance.memeservice.exception.DuplicateMemeException;
 import com.lolance.memeservice.exception.MemeDelistedException;
@@ -147,6 +148,8 @@ public class MemeServiceImpl implements MemeService {
     public MemeAnalyticsResponse recordReactions(UUID id, MemeReactionRequest request) {
         Meme meme = findActiveOrThrow(id);
         applyReactions(meme, request.views(), request.likes(), request.reposts());
+        applicationEventPublisher.publishEvent(new MemeReacted(
+            meme.getId(), meme.getTicker(), request.views(), request.likes(), request.reposts(), "api"));
 
         List<MemeViralitySnapshot> snapshots = snapshotRepository
             .findByMemeIdOrderByRecordedAtDesc(id, PageRequest.of(0, 20));

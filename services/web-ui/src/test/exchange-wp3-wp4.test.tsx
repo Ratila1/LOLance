@@ -286,6 +286,17 @@ describe('WP-3: catalog lifecycle and real charts', () => {
     expect(paths[0]).not.toBe(paths[1])
   })
 
+  it('renders a real sparkline for memes without any trades yet', async () => {
+    installMock({ candlesByTicker: { AAA: [], BBB: [] } })
+    renderAt('/exchange')
+
+    expect(await screen.findByText('Альфа')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.querySelectorAll('.sparkline path')).toHaveLength(2)
+    })
+    expect(document.querySelectorAll('.sparkline--empty')).toHaveLength(0)
+  })
+
   it('shows a chart error and retries the chart request itself', async () => {
     installMock({
       failCandle: (ticker, interval, call) => ticker === 'AAA' && interval === '5m' && call === 1,
@@ -299,8 +310,9 @@ describe('WP-3: catalog lifecycle and real charts', () => {
     expect(await screen.findByText('Candles request failed (500)')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Повторить' }))
     await waitFor(() => {
-      expect(document.querySelector('.chart__line')).toBeTruthy()
+      expect(document.querySelectorAll('.chart__candle').length).toBeGreaterThanOrEqual(2)
     })
+    expect(document.querySelectorAll('.chart__wick').length).toBeGreaterThanOrEqual(2)
   })
 })
 

@@ -26,11 +26,12 @@ export function Sparkline({ values, direction, label }: SparklineProps) {
   const h = 26
   const min = Math.min(...values)
   const max = Math.max(...values)
+  const flat = max === min
   const span = max - min || 1
   const pts = values
     .map((v, i) => {
       const x = (i / (values.length - 1)) * w
-      const y = h - 3 - ((v - min) / span) * (h - 8)
+      const y = flat ? h / 2 : h - 3 - ((v - min) / span) * (h - 8)
       return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`
     })
     .join(' ')

@@ -1,0 +1,91 @@
+package com.lolance.memeservice.service.impl;
+
+import com.lolance.memeservice.dto.MemeReactionRequest;
+import com.lolance.memeservice.event.MemeEventPublisher;
+import com.lolance.memeservice.event.MemeReacted;
+import com.lolance.memeservice.mapper.MemeMapper;
+import com.lolance.memeservice.model.Meme;
+import com.lolance.memeservice.model.enums.MemeSource;
+import com.lolance.memeservice.model.enums.MemeStatus;
+import com.lolance.memeservice.repository.MemeRepository;
+import com.lolance.memeservice.repository.MemeViralitySnapshotRepository;
+import com.lolance.memeservice.repository.NewsItemRepository;
+import com.lolance.memeservice.service.MemeStorageService;
+import com.lolance.memeservice.service.TagService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class MemeServiceImplTest {
+
+    @Mock
+    private MemeRepository memeRepository;
+
+    @Mock
+    private MemeViralitySnapshotRepository snapshotRepository;
+
+    @Mock
+    private NewsItemRepository newsItemRepository;
+
+    @Mock
+    private TagService tagService;
+
+    @Mock
+    private MemeStorageService storageService;
+
+    @Mock
+    private MemeMapper memeMapper;
+
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
+    @Mock
+    private MemeEventPublisher memeEventPublisher;
+
+    @Mock
+    private ReactionBufferService reactionBufferService;
+
+    @InjectMocks
+    private MemeServiceImpl service;
+
+    @Test
+    void recordReactionsPublishesMemeReactedWithCounts() {
+        UUID id = UUID.randomUUID();
+        Meme meme = Meme.builder()
+            .ticker("STONKS")
+            .title("Stonsk")
+            .imagePath("stonks.png")
+            .contentType("image/png")
+            .source(MemeSource.STARTER)
+            .status(MemeStatus.ACTIVE)
+            .build();
+
+        when(memeRepository.findWithTagsById(id)).thenReturn(Optional.of(meme));
+        when(snapshotRepository.findByMemeIdOrderByRecordedAtDesc(eq(id), any())).thenReturn(List.of());
+
+        service.recordReactions(id, new MemeReactionRequest(0L, 3L, 4L));
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(applicationEventPublisher).publishEvent(captor.capture());
+        MemeReacted event = (MemeReacted) captor.getValue();
+        assertThat(event.ticker()).isEqualTo("STONKS");
+        assertThat(event.views()).isZero();
+        assertThat(event.likes()).isEqualTo(3L);
+        assertThat(event.reposts()).isEqualTo(4L);
+    }
+}

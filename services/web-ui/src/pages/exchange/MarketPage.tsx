@@ -12,29 +12,31 @@ import { changeDirection, formatChange, formatPrice, plural } from '@/utils/form
 
 function MarketSkeleton() {
   return (
-    <table className="data-table market-table" aria-busy="true">
-      <caption className="sr-only">Загрузка котировок</caption>
-      <thead>
-        <tr>
-          <th scope="col">Мем</th>
-          <th scope="col">Цена</th>
-          <th scope="col">За 24 ч</th>
-          <th scope="col" colSpan={2}>Сигнал</th>
-          <th scope="col" className="col-right">Уведомл.</th>
-        </tr>
-      </thead>
-      <tbody>
-        {Array.from({ length: 5 }).map((_, row) => (
-          <tr key={row}>
-            {Array.from({ length: 5 }).map((_, cell) => (
-              <td key={cell}>
-                <span className="skeleton" />
-              </td>
-            ))}
+    <div className="table-scroll">
+      <table className="data-table market-table" aria-busy="true">
+        <caption className="sr-only">Загрузка котировок</caption>
+        <thead>
+          <tr>
+            <th scope="col">Мем</th>
+            <th scope="col">Цена</th>
+            <th scope="col">За 24 ч</th>
+            <th scope="col" colSpan={2}>Сигнал</th>
+            <th scope="col" className="col-right">Уведомл.</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {Array.from({ length: 5 }).map((_, row) => (
+            <tr key={row}>
+              {Array.from({ length: 5 }).map((_, cell) => (
+                <td key={cell}>
+                  <span className="skeleton" />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -111,28 +113,30 @@ export default function MarketPage() {
               {loading ? (
                 <MarketSkeleton />
               ) : showTable ? (
-                <table className="data-table market-table" aria-busy={seriesLoading || undefined}>
-                  <caption className="sr-only">Котировки мемов</caption>
-                  <thead><tr><th scope="col">Мем</th><th scope="col">Цена</th><th scope="col">За 24 ч</th><th scope="col" colSpan={2}>Сигнал</th><th scope="col" className="col-right">Уведомл.</th></tr></thead>
-                  <tbody>
-                    {rows.map((m) => {
-                      const dir = changeDirection(m.change24h)
-                      return (
-                        <tr key={m.id}>
-                          <td><Link to={`/exchange/meme/${m.id}`} className="row-link"><MemeCell meme={m} withTicker={false} /><span className="sr-only">{m.name} / {m.ticker}</span></Link></td>
-                          <td className="price">{formatPrice(m.price)}</td>
-                          <td className={`change change--${dir}`}>{formatChange(m.change24h)}</td>
-                          <td className="signal"><span className={`change change--${dir}`}>{dir === 'down' ? <ArrowDown width={11} height={11} /> : <ArrowUp width={11} height={11} />}{dir === 'down' ? 'Снижение' : 'Рост'}</span></td>
-                          <td className="col-spark">
-                            <Sparkline values={m.series} direction={dir} label={`Динамика ${m.ticker} за 24 часа`} />
-                          </td>
-                          <td className="col-right"><TickerAlertButton ticker={m.ticker} compact /></td>
-                        </tr>
-                      )
-                    })}
-                    {rows.length === 0 && <tr><td colSpan={6} className="empty">Ничего не найдено. Попробуйте другой запрос.</td></tr>}
-                  </tbody>
-                </table>
+                <div className="table-scroll">
+                  <table className="data-table market-table" aria-busy={seriesLoading || undefined}>
+                    <caption className="sr-only">Котировки мемов</caption>
+                    <thead><tr><th scope="col">Мем</th><th scope="col">Цена</th><th scope="col">За 24 ч</th><th scope="col" colSpan={2}>Сигнал</th><th scope="col" className="col-right">Уведомл.</th></tr></thead>
+                    <tbody>
+                      {rows.map((m) => {
+                        const dir = changeDirection(m.change24h)
+                        return (
+                          <tr key={m.id}>
+                            <td><Link to={`/exchange/meme/${m.id}`} className="row-link"><MemeCell meme={m} withTicker={false} /><span className="sr-only">{m.name} / {m.ticker}</span></Link></td>
+                            <td className="price">{formatPrice(m.price)}</td>
+                            <td className={`change change--${dir}`}>{formatChange(m.change24h)}</td>
+                            <td className="signal"><span className={`change change--${dir}`}>{dir === 'down' ? <ArrowDown width={11} height={11} /> : <ArrowUp width={11} height={11} />}{dir === 'down' ? 'Снижение' : 'Рост'}</span></td>
+                            <td className="col-spark">
+                              <Sparkline values={m.series} direction={dir} label={`Динамика ${m.ticker} за 24 часа`} />
+                            </td>
+                            <td className="col-right"><TickerAlertButton ticker={m.ticker} compact /></td>
+                          </tr>
+                        )
+                      })}
+                      {rows.length === 0 && <tr><td colSpan={6} className="empty">Ничего не найдено. Попробуйте другой запрос.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <MarketError message={error} onRetry={() => void retryMarket()} />
               )}

@@ -36,7 +36,7 @@ Exchange должен публиковать доменные события (`t
 
 - Produces:
   - `orders`: `OrderPlaced`, `OrderPartiallyFilled`, `OrderFilled`, `OrderCancelled`, `OrderRejected`.
-  - `trades`: `TradeExecuted` (`kind=NORMAL|DELISTING_SETTLEMENT`).
+  - `trades`: `TradeExecuted` (`kind=MATCH|DELISTING_SETTLEMENT`).
   - `players`: `PlayerRegistered` (создание админом и self-registration; также при авто-создании MM на MemeListed).
 - Consumes:
   - `memes`: `MemeListed`, `MemeDelisted`.

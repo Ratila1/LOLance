@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -120,7 +121,7 @@ class AuthServiceTest {
     }
 
     @Test
-    void registerDuplicateEmailReturnsUniformSuccessWithoutSideEffects() {
+    void registerDuplicateEmailReturnsUniformSuccessAndNotifiesOwner() {
         UUID existingId = UUID.randomUUID();
         var existing = new CredentialsRepository.CredentialsRecord(
                 existingId, "dup@example.com", "hash", Instant.now(), 0);
@@ -131,6 +132,8 @@ class AuthServiceTest {
         assertThat(response.message()).isEqualTo(AuthService.REGISTER_MESSAGE);
         assertThat(response.player().playerId()).isEqualTo(existingId.toString());
         verify(playerRepository, never()).insert(any());
+        verify(exchangeCoreService, never()).createAccount(any(), anyLong());
+        verify(mailService).sendRegistrationAttemptNotice("dup@example.com");
         verify(mailService, never()).sendEmailVerificationCode(anyString(), anyString());
         verify(tokenRepository, never()).insertCode(anyString(), anyString(), any(), any(), any(), any());
     }

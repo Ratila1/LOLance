@@ -6,7 +6,7 @@ export type BffOrderSide = 'BUY' | 'SELL'
 export type BffOrderType = 'MARKET' | 'LIMIT'
 export type BffOrderStatus = 'OPEN' | 'PARTIALLY_FILLED' | 'FILLED' | 'CANCELLED' | 'REJECTED'
 export type OrderFilterStatus = 'OPEN' | 'FILLED' | 'CANCELLED' | 'ALL'
-export type TradeKind = 'NORMAL' | 'DELISTING_SETTLEMENT'
+export type TradeKind = 'MATCH' | 'DELISTING_SETTLEMENT'
 
 export interface InstrumentDto {
   ticker: string

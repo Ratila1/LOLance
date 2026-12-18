@@ -29,7 +29,7 @@ enum InstrumentStatus {
 }
 
 enum TradeKind {
-    NORMAL
+    MATCH
     DELISTING_SETTLEMENT
 }
 
