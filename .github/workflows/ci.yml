@@ -55,7 +55,7 @@ jobs:
           docker run --rm --network host -e PGPASSWORD \
             -v "$GITHUB_WORKSPACE/services/exchange-service/src/main/resources/db/migration:/migrations:ro" \
             postgres:16-alpine \
-            sh -c 'for f in /migrations/V*.sql; do echo "Applying $f"; psql -h localhost -U exchange -d exchange -v ON_ERROR_STOP=1 -f "$f"; done'
+            sh -c 'for f in $(ls /migrations/V*.sql | sort -V); do echo "Applying $f"; psql -h localhost -U exchange -d exchange -v ON_ERROR_STOP=1 -f "$f"; done'
       - name: Build and test exchange-service
         # `check` includes `test` + jacocoTestCoverageVerification (Phase 7 gate).
         run: |

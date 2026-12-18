@@ -156,12 +156,18 @@ public class QuotingEngine {
             }
         }
 
-        // Start each cycle at a different ticker, so a cycle that runs out of rate limit or budget
-        // never starves the same tail of the list every time.
+        // Rotate first so quiet tickers never starve, then prioritize tickers with active hype so
+        // hype spikes are repriced immediately instead of waiting behind hundreds of idle memes.
         int size = tickers.size();
         int start = size == 0 ? 0 : Math.floorMod(rotation.getAndIncrement(), size);
+        List<String> ordered = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
-            String ticker = tickers.get((start + i) % size);
+            ordered.add(tickers.get((start + i) % size));
+        }
+        ordered.sort((a, b) -> Double.compare(
+                hypeByTicker.getOrDefault(b, 0.0),
+                hypeByTicker.getOrDefault(a, 0.0)));
+        for (String ticker : ordered) {
             quoteTicker(ticker, byTicker.get(ticker),
                     hypeByTicker.getOrDefault(ticker, 0.0),
                     openByTicker.getOrDefault(ticker, List.of()),
@@ -185,7 +191,7 @@ public class QuotingEngine {
             return;
         }
         try {
-            Long marketPrice = fetchLastPrice(ticker, instrument, deadline);
+            Long marketPrice = fetchLastPrice(ticker, instrument, state, hype, deadline);
             long position = positions.getOrDefault(ticker, 0L);
             QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(), marketPrice, hype, position,
                     maxPositionPerTicker);
@@ -245,10 +251,19 @@ public class QuotingEngine {
     }
 
     /**
-     * Last traded price, used as the anchor for the fair price. Falls back to the instrument's own
-     * last price, and to {@code null} (listing price) when the book is unavailable.
+     * Last traded price, used as the anchor for the fair price. Queries the live orderbook on
+     * initial bootstrap or when hype is active, and reuses {@code instrument.lastPriceMinor()}
+     * from the batch {@code listInstruments} call for quiet already-quoted tickers to avoid
+     * burning the cycle budget on hundreds of idle memes.
      */
-    private Long fetchLastPrice(String ticker, Instrument instrument, Deadline deadline) {
+    private Long fetchLastPrice(String ticker,
+                                Instrument instrument,
+                                TickerState state,
+                                double hype,
+                                Deadline deadline) {
+        if (state != null && hype <= 0 && instrument.lastPriceMinor() != null && instrument.lastPriceMinor() > 0) {
+            return instrument.lastPriceMinor();
+        }
         try {
             OrderBook book = exchange.getOrderbook(ticker, deadline);
             if (book != null && book.lastPriceMinor() != null && book.lastPriceMinor() > 0) {

@@ -8,11 +8,54 @@ import { Pagination } from '@/components/ui/Pagination'
 import { ArrowDown, ArrowUp, SearchIcon } from '@/components/ui/icons'
 import { Reveal } from '@/components/ui/Reveal'
 import { Sparkline } from '@/components/ui/Sparkline'
-import { useExchange } from '@/store/ExchangeContext'
+import type { Meme } from '@/data/memes'
+import { makeSeries } from '@/data/series'
+import { useExchange, type MarketInstrument, type MarketTimeframe } from '@/store/ExchangeContext'
 import { changeDirection, formatChange, formatPrice, plural } from '@/utils/format'
 
 const PAGE_SIZES = [10, 20, 50] as const
 const DEFAULT_PAGE_SIZE = PAGE_SIZES[0]
+
+const TIMEFRAMES: {
+  id: MarketTimeframe
+  label: string
+  column: string
+  leaderLabel: string
+  sparkSuffix: string
+}[] = [
+  { id: 'realtime', label: 'Реальное время', column: 'Сейчас', leaderLabel: 'Лидер сейчас', sparkSuffix: 'в реальном времени' },
+  { id: '1h', label: '1 час', column: 'За 1 ч', leaderLabel: 'Лидер часа', sparkSuffix: 'за 1 час' },
+  { id: '24h', label: '24 часа', column: 'За 24 ч', leaderLabel: 'Лидер суток', sparkSuffix: 'за 24 часа' },
+  { id: '7d', label: '7 дней', column: 'За 7 д', leaderLabel: 'Лидер недели', sparkSuffix: 'за 7 дней' },
+]
+
+function resolveSeriesForTimeframe(
+  instrument: MarketInstrument,
+  timeframe: MarketTimeframe,
+  isDemo: boolean,
+  seriesByTimeframe: Record<MarketTimeframe, Record<string, number[]>>,
+): number[] {
+  if (isDemo) {
+    if (timeframe === '24h') return instrument.series
+    const range = timeframe === 'realtime' ? '1h' : timeframe
+    const generated = makeSeries(instrument as unknown as Meme, range)
+    return timeframe === 'realtime' ? generated.slice(-12) : generated
+  }
+  if (timeframe === '24h') return instrument.series
+  return seriesByTimeframe[timeframe][instrument.ticker.toUpperCase()] ?? []
+}
+
+function resolveChangeForTimeframe(
+  instrument: MarketInstrument,
+  timeframe: MarketTimeframe,
+  series: number[],
+): number {
+  if (timeframe === '24h') return instrument.change24h
+  if (series.length >= 2 && series[0] > 0) {
+    return Number(((series[series.length - 1] / series[0] - 1) * 100).toFixed(1))
+  }
+  return instrument.change24h
+}
 
 function parsePage(raw: string | null): number {
   const value = Number(raw)
@@ -71,25 +114,37 @@ function MarketError({ message, onRetry }: { message: string | null; onRetry: ()
 
 export default function MarketPage() {
   const {
-    status, error, isLive, isDemo, isStale, seriesLoading, instruments, retryMarket, requestSeries,
+    status, error, isLive, isDemo, isStale, seriesLoading, seriesByTimeframe, instruments, retryMarket, requestSeries,
   } = useExchange()
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'all' | 'up' | 'down'>('all')
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
+  const [timeframe, setTimeframe] = useState<MarketTimeframe>('24h')
   const quotesRef = useRef<HTMLElement | null>(null)
 
   const loading = status === 'loading'
   const failed = status === 'error'
+  const tfMeta = TIMEFRAMES.find((t) => t.id === timeframe) ?? TIMEFRAMES[2]
+
+  const enrichedInstruments = useMemo(
+    () =>
+      instruments.map((m) => {
+        const tfSeries = resolveSeriesForTimeframe(m, timeframe, isDemo, seriesByTimeframe)
+        const tfChange = resolveChangeForTimeframe(m, timeframe, tfSeries)
+        return { ...m, tfSeries, tfChange }
+      }),
+    [instruments, timeframe, isDemo, seriesByTimeframe],
+  )
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return instruments.filter(
+    return enrichedInstruments.filter(
       (m) =>
         (!q || m.name.toLowerCase().includes(q) || m.ticker.toLowerCase().includes(q)) &&
-        (mode === 'all' || (mode === 'up' ? m.change24h > 0 : m.change24h < 0)),
+        (mode === 'all' || (mode === 'up' ? m.tfChange > 0 : m.tfChange < 0)),
     )
-  }, [instruments, query, mode])
+  }, [enrichedInstruments, query, mode])
 
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize))
   const requestedPage = parsePage(searchParams.get('page'))
@@ -136,15 +191,15 @@ export default function MarketPage() {
   const pageTickers = pageRows.map((m) => m.ticker).join(',')
   useEffect(() => {
     if (status !== 'live' || pageRows.length === 0) return
-    void requestSeries(pageRows)
-    // pageRows меняет ссылку на каждом тике котировок, поэтому зависимость — по составу тикеров.
+    void requestSeries(pageRows, timeframe)
+    // pageRows меняет ссылку на каждом тике котировок, поэтому зависимость — по составу тикеров и периоду.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, pageTickers, requestSeries])
+  }, [status, pageTickers, timeframe, requestSeries])
 
   const leader = useMemo(() => {
-    if (instruments.length === 0) return null
-    return [...instruments].sort((a, b) => b.change24h - a.change24h)[0]
-  }, [instruments])
+    if (enrichedInstruments.length === 0) return null
+    return [...enrichedInstruments].sort((a, b) => b.tfChange - a.tfChange)[0]
+  }, [enrichedInstruments])
 
   const memeOfDay = leader ?? instruments[0]
   const showTable = !loading && !(failed && instruments.length === 0)
@@ -171,8 +226,18 @@ export default function MarketPage() {
         <div className="stack">
           <Reveal>
             <section className="card quotes-card" aria-labelledby="quotes-title" ref={quotesRef}>
-              <CardLabel>01 / Котировки</CardLabel>
-              <h2 id="quotes-title" className="section-title card-heading">Все мемы</h2>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <CardLabel>01 / Котировки</CardLabel>
+                  <h2 id="quotes-title" className="section-title card-heading">Все мемы</h2>
+                </div>
+                {isLive && (
+                  <span className="live-pill" aria-label="Данные обновляются в реальном времени">
+                    <span className="live-pill__dot" aria-hidden="true" />
+                    LIVE
+                  </span>
+                )}
+              </div>
               <div className="filters">
                 <label className="filter filter--search">
                   <SearchIcon width={12} height={12} /><span className="sr-only">Поиск мема</span>
@@ -197,7 +262,15 @@ export default function MarketPage() {
                     {PAGE_SIZES.map((size) => <option key={size} value={size}>По {size}</option>)}
                   </select>
                 </label>
-                <span className="filter filter--static">За 24 часа</span>
+                <label className="filter"><span className="sr-only">Период отслеживания</span>
+                  <select
+                    value={timeframe}
+                    aria-label="Период отслеживания"
+                    onChange={(e) => { setTimeframe(e.target.value as MarketTimeframe); resetPage() }}
+                  >
+                    {TIMEFRAMES.map((tf) => <option key={tf.id} value={tf.id}>{tf.label}</option>)}
+                  </select>
+                </label>
               </div>
 
               {loading ? (
@@ -207,18 +280,18 @@ export default function MarketPage() {
                   <div className="table-scroll">
                     <table className="data-table market-table" aria-busy={seriesLoading || undefined}>
                       <caption className="sr-only">Котировки мемов</caption>
-                      <thead><tr><th scope="col">Мем</th><th scope="col">Цена</th><th scope="col">За 24 ч</th><th scope="col" colSpan={2}>Сигнал</th><th scope="col" className="col-right">Уведомл.</th></tr></thead>
+                      <thead><tr><th scope="col">Мем</th><th scope="col">Цена</th><th scope="col">{tfMeta.column}</th><th scope="col" colSpan={2}>Сигнал</th><th scope="col" className="col-right">Уведомл.</th></tr></thead>
                       <tbody>
                         {pageRows.map((m) => {
-                          const dir = changeDirection(m.change24h)
+                          const dir = changeDirection(m.tfChange)
                           return (
                             <tr key={m.id}>
                               <td><Link to={`/exchange/meme/${m.id}`} className="row-link"><MemeCell meme={m} withTicker={false} /><span className="sr-only">{m.name} / {m.ticker}</span></Link></td>
                               <td className="price">{formatPrice(m.price)}</td>
-                              <td className={`change change--${dir}`}>{formatChange(m.change24h)}</td>
+                              <td className={`change change--${dir}`}>{formatChange(m.tfChange)}</td>
                               <td className="signal"><span className={`change change--${dir}`}>{dir === 'down' ? <ArrowDown width={11} height={11} /> : <ArrowUp width={11} height={11} />}{dir === 'down' ? 'Снижение' : 'Рост'}</span></td>
                               <td className="col-spark">
-                                <Sparkline values={m.series} direction={dir} label={`Динамика ${m.ticker} за 24 часа`} />
+                                <Sparkline values={m.tfSeries} direction={dir} label={`Динамика ${m.ticker} ${tfMeta.sparkSuffix}`} />
                               </td>
                               <td className="col-right"><TickerAlertButton ticker={m.ticker} compact /></td>
                             </tr>
@@ -242,7 +315,7 @@ export default function MarketPage() {
           <Reveal delay={80}>
             <StatTiles tiles={[
               { label: 'Мемов на рынке', value: loading ? '—' : String(instruments.length), lime: true },
-              { label: 'Лидер суток', value: loading || !leader ? '—' : `${leader.ticker} ${formatChange(leader.change24h)}` },
+              { label: tfMeta.leaderLabel, value: loading || !leader ? '—' : `${leader.ticker} ${formatChange(leader.tfChange)}` },
               { label: 'Режим', value: loading ? 'Загрузка' : isDemo ? 'Демо' : isLive ? 'Биржа' : 'Нет данных' },
             ]} />
           </Reveal>

@@ -44,17 +44,32 @@ export default function MemeCardPage() {
 
   useEffect(() => {
     if (!isLive || !meme) return
+    let active = true
     const controller = new AbortController()
-    Promise.all([
-      fetchTrades({ ticker: meme.ticker, mine: false, size: 10, signal: controller.signal }).catch(() => []),
-      fetchOrderBook(meme.ticker, 5, controller.signal).catch(() => null),
-    ]).then(([tradesRes, bookRes]) => {
-      if (controller.signal.aborted) return
-      setLiveTrades(tradesRes)
-      setOrderBook(bookRes)
-    })
-    return () => controller.abort()
-  }, [isLive, meme])
+
+    const loadBookAndTrades = (signal?: AbortSignal) => {
+      Promise.all([
+        fetchTrades({ ticker: meme.ticker, mine: false, size: 10, signal }).catch(() => []),
+        fetchOrderBook(meme.ticker, 5, signal).catch(() => null),
+      ]).then(([tradesRes, bookRes]) => {
+        if (!active || signal?.aborted) return
+        setLiveTrades(tradesRes)
+        setOrderBook(bookRes)
+      })
+    }
+
+    loadBookAndTrades(controller.signal)
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+      loadBookAndTrades()
+    }, 2_500)
+
+    return () => {
+      active = false
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [isLive, meme?.ticker])
 
   if (!id) {
     return (
