@@ -33,6 +33,7 @@ export interface TelegramLinkResponse {
 export interface TelegramStatusResponse {
   linked: boolean
   chatIdMasked: string | null
+  botUsername?: string | null
 }
 
 export interface DigestRunResponse {

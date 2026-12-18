@@ -31,6 +31,9 @@ public final class KafkaEventTypeResolver {
             if ("NewsPublished".equals(eventType)) {
                 return TYPES.constructType(NewsPublished.class);
             }
+            if (!eventType.isBlank()) {
+                return TYPES.constructType(Object.class);
+            }
         }
         if (Topics.NEWS.equals(topic)) {
             return TYPES.constructType(NewsPublished.class);

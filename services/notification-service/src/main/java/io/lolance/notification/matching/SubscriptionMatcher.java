@@ -41,9 +41,9 @@ public final class SubscriptionMatcher {
         String safeTicker = event.ticker() != null ? HtmlUtils.htmlEscape(event.ticker()) : "general";
 
         String text = switch (event.newsType()) {
-            case BANNED -> "🚫 <b>%s</b> (%s) banned: %s".formatted(safeTicker, safeTicker, safeHeadline);
-            case TRENDING -> "📈 <b>%s</b> (%s) trending: %s".formatted(safeTicker, safeTicker, safeHeadline);
-            case MENTIONED -> "💬 <b>%s</b> (%s) mentioned: %s".formatted(safeTicker, safeTicker, safeHeadline);
+            case BANNED -> "🚫 <b>%s</b> banned: %s".formatted(safeTicker, safeHeadline);
+            case TRENDING -> "📈 <b>%s</b> trending: %s".formatted(safeTicker, safeHeadline);
+            case MENTIONED -> "💬 <b>%s</b> mentioned: %s".formatted(safeTicker, safeHeadline);
         };
 
         return Optional.of(new MatchResult(text));

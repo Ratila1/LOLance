@@ -13,6 +13,7 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("com.github.ben-manes.caffeine:caffeine:3.1.8")
     implementation("jakarta.validation:jakarta.validation-api:3.1.0")
+    implementation("io.micrometer:micrometer-core")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")

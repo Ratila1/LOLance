@@ -65,12 +65,6 @@ class SecurityIT extends AbstractIT {
     }
 
     @Test
-    void validApiKeyAllowsAccess() {
-        // This would require a real API key from exchange
-        // In test, we mock the introspection
-    }
-
-    @Test
     void problemJsonFormatFor401() throws Exception {
         mockMvc.perform(get("/api/subscriptions"))
                 .andExpect(status().isUnauthorized())
@@ -80,10 +74,5 @@ class SecurityIT extends AbstractIT {
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.traceId").exists());
-    }
-
-    @Test
-    void problemJsonFormatFor403() {
-        // Would need authenticated but unauthorized user
     }
 }

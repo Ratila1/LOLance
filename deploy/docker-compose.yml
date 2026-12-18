@@ -173,6 +173,7 @@ services:
         condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
+    restart: unless-stopped
 
   graphql-bff:
     build:

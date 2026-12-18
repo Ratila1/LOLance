@@ -252,4 +252,48 @@ describe('Notifications & Telegram UI', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Подписаться' }))
     expect(await within(dialog).findByText(/Подписка создана: Цена выше порога · CAPY/)).toBeInTheDocument()
   })
+
+  it('shows direct Telegram bot link both before and after linking when botUsername is returned by status', async () => {
+    seedAuth()
+    let linkedState = false
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url === '/api/me') {
+        return jsonResponse({
+          playerId: 'player-123',
+          email: 'user@lolance.ru',
+          displayName: 'CapyTrader',
+          kind: 'USER',
+        })
+      }
+      if (url === '/api/telegram/status') {
+        return jsonResponse({
+          linked: linkedState,
+          chatIdMasked: linkedState ? '***6789' : null,
+          botUsername: '@lolance_notify_bot',
+        })
+      }
+      if (url === '/api/subscriptions') {
+        return jsonResponse([])
+      }
+      return jsonResponse({}, 404)
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/profile?tab=subscribe']}>
+        <App />
+      </MemoryRouter>,
+    )
+
+    const preLink = await screen.findByRole('link', { name: /Перейти к боту @lolance_notify_bot/i })
+    expect(preLink).toHaveAttribute('href', 'https://t.me/lolance_notify_bot')
+    expect(preLink).toHaveAttribute('target', '_blank')
+
+    linkedState = true
+    await userEvent.click(screen.getByRole('button', { name: 'Проверить статус' }))
+
+    const linkedBotLink = await screen.findByRole('link', { name: /Открыть бота @lolance_notify_bot/i })
+    expect(linkedBotLink).toHaveAttribute('href', 'https://t.me/lolance_notify_bot')
+    expect(linkedBotLink).toHaveAttribute('target', '_blank')
+  })
 })

@@ -15,7 +15,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import static io.lolance.notification.db.Tables.DAILY_STATS;
 import static io.lolance.notification.db.Tables.LAST_PRICES;
+import static io.lolance.notification.db.Tables.PROCESSED_TRADE_STATS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TradeIngestIT extends AbstractIT {
@@ -74,38 +76,57 @@ class TradeIngestIT extends AbstractIT {
     @Test
     void redeliveredEventIdDoesNotDoubleDailyStats() throws Exception {
         var eventId = UUID.randomUUID();
+        var buyerId = UUID.randomUUID();
+        var sellerId = UUID.randomUUID();
+        var occurredAt = Instant.now();
         var event = new TradeExecuted(
                 eventId,
-                Instant.now(),
+                occurredAt,
                 1,
                 UUID.randomUUID(),
                 1L,
                 "TEST2",
                 15000L,
                 10L,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                buyerId,
+                sellerId,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
 
-        // Send twice
         sendTrade("TEST2", event);
         sendTrade("TEST2", event);
 
+        TestAwait.until("processed_trade_stats for TEST2", Duration.ofSeconds(20),
+                () -> dsl.fetchCount(PROCESSED_TRADE_STATS, PROCESSED_TRADE_STATS.EVENT_ID.eq(eventId)) == 1);
         Thread.sleep(500);
 
-        // daily_stats should only count once
-        // This is verified by checking the processed_trade_stats table
-        // The second send should be ignored by markIfNew
+        var buyerStats = dsl.select(DAILY_STATS.TRADES_COUNT, DAILY_STATS.VOLUME_MINOR)
+                .from(DAILY_STATS)
+                .where(DAILY_STATS.PLAYER_ID.eq(buyerId))
+                .fetchOne();
+        assertThat(buyerStats).isNotNull();
+        assertThat(buyerStats.get(DAILY_STATS.TRADES_COUNT)).isEqualTo(1);
+        assertThat(buyerStats.get(DAILY_STATS.VOLUME_MINOR)).isEqualTo(150_000L);
+
+        var sellerStats = dsl.select(DAILY_STATS.TRADES_COUNT, DAILY_STATS.VOLUME_MINOR)
+                .from(DAILY_STATS)
+                .where(DAILY_STATS.PLAYER_ID.eq(sellerId))
+                .fetchOne();
+        assertThat(sellerStats).isNotNull();
+        assertThat(sellerStats.get(DAILY_STATS.TRADES_COUNT)).isEqualTo(1);
+        assertThat(sellerStats.get(DAILY_STATS.VOLUME_MINOR)).isEqualTo(150_000L);
     }
 
     @Test
     void delistingSettlementUpdatesStatsButNotLastPrices() throws Exception {
+        var eventId = UUID.randomUUID();
+        var buyerId = UUID.randomUUID();
+        var sellerId = UUID.randomUUID();
         var event = new TradeExecuted(
-                UUID.randomUUID(),
+                eventId,
                 Instant.now(),
                 1,
                 UUID.randomUUID(),
@@ -113,8 +134,8 @@ class TradeIngestIT extends AbstractIT {
                 "TEST3",
                 1000L,
                 100L,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                buyerId,
+                sellerId,
                 null,
                 null,
                 TradeExecuted.Side.BUY,
@@ -122,19 +143,30 @@ class TradeIngestIT extends AbstractIT {
         );
         sendTrade("TEST3", event);
 
-        Thread.sleep(500);
+        TestAwait.until("processed_trade_stats for TEST3", Duration.ofSeconds(20),
+                () -> dsl.fetchCount(PROCESSED_TRADE_STATS, PROCESSED_TRADE_STATS.EVENT_ID.eq(eventId)) == 1);
 
-        // daily_stats should be updated
+        var sellerStats = dsl.select(DAILY_STATS.TRADES_COUNT, DAILY_STATS.VOLUME_MINOR)
+                .from(DAILY_STATS)
+                .where(DAILY_STATS.PLAYER_ID.eq(sellerId))
+                .fetchOne();
+        assertThat(sellerStats).isNotNull();
+        assertThat(sellerStats.get(DAILY_STATS.TRADES_COUNT)).isEqualTo(1);
+        assertThat(sellerStats.get(DAILY_STATS.VOLUME_MINOR)).isEqualTo(100_000L);
+
         // last_prices should NOT be updated for DELISTING_SETTLEMENT
+        assertThat(dsl.fetchCount(LAST_PRICES, LAST_PRICES.TICKER.eq("TEST3"))).isZero();
         var prevPrice = lastPriceService.prevAndSet("TEST3", 2000L);
-        assertThat(prevPrice).isEmpty(); // First MATCH trade would set it
+        assertThat(prevPrice).isEmpty();
     }
 
     @Test
     void systemPlayerIsExcludedFromDailyStats() throws Exception {
+        var eventId = UUID.randomUUID();
         var systemId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var sellerId = UUID.randomUUID();
         var event = new TradeExecuted(
-                UUID.randomUUID(),
+                eventId,
                 Instant.now(),
                 1,
                 UUID.randomUUID(),
@@ -143,7 +175,7 @@ class TradeIngestIT extends AbstractIT {
                 15000L,
                 10L,
                 systemId,
-                UUID.randomUUID(),
+                sellerId,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 TradeExecuted.Side.BUY,
@@ -151,7 +183,15 @@ class TradeIngestIT extends AbstractIT {
         );
         sendTrade("TEST4", event);
 
-        Thread.sleep(500);
-        // SYSTEM player trades should not update daily_stats
+        TestAwait.until("processed_trade_stats for TEST4", Duration.ofSeconds(20),
+                () -> dsl.fetchCount(PROCESSED_TRADE_STATS, PROCESSED_TRADE_STATS.EVENT_ID.eq(eventId)) == 1);
+
+        assertThat(dsl.fetchCount(DAILY_STATS, DAILY_STATS.PLAYER_ID.eq(systemId))).isZero();
+        var sellerStats = dsl.select(DAILY_STATS.TRADES_COUNT, DAILY_STATS.VOLUME_MINOR)
+                .from(DAILY_STATS)
+                .where(DAILY_STATS.PLAYER_ID.eq(sellerId))
+                .fetchOne();
+        assertThat(sellerStats).isNotNull();
+        assertThat(sellerStats.get(DAILY_STATS.TRADES_COUNT)).isEqualTo(1);
     }
 }

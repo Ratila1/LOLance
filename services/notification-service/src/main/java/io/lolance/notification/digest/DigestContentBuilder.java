@@ -6,6 +6,7 @@ import org.jooq.DSLContext;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Locale;
@@ -20,18 +21,22 @@ public class DigestContentBuilder {
     private final DSLContext dsl;
     private final DigestBatchCache batchCache;
     private final NotificationProperties props;
+    private final Clock clock;
 
-    public DigestContentBuilder(DSLContext dsl, DigestBatchCache batchCache, NotificationProperties props) {
+    public DigestContentBuilder(DSLContext dsl, DigestBatchCache batchCache, NotificationProperties props, Clock clock) {
         this.dsl = dsl;
         this.batchCache = batchCache;
         this.props = props;
+        this.clock = clock;
     }
 
     public String build(SendNotification notification) {
         var portfolios = batchCache.getPortfolios();
         var topMovers = batchCache.getTopMovers();
 
-        LocalDate digestDay = Instant.now().atZone(props.digest().zone()).toLocalDate();
+        LocalDate digestDay = (notification.digestDay() != null && !notification.digestDay().isBlank())
+                ? LocalDate.parse(notification.digestDay())
+                : Instant.now(clock).atZone(props.digest().zone()).toLocalDate();
 
         var playerStats = dsl.select(DAILY_STATS.TRADES_COUNT, DAILY_STATS.VOLUME_MINOR)
                 .from(DAILY_STATS)

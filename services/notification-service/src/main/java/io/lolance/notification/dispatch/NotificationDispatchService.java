@@ -10,6 +10,7 @@ import io.lolance.notification.observability.LogMasker;
 import io.lolance.notification.observability.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
@@ -59,12 +60,19 @@ public class NotificationDispatchService {
                        @Header(name = "traceparent", required = false) String traceparent,
                        Channel channel,
                        @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag) throws IOException {
+        MDC.put("playerId", notification.playerId().toString());
+        MDC.put("subscriptionId", notification.subscriptionId().toString());
+        MDC.put("notificationId", notification.notificationId());
         try {
             process(notification, attempt, traceparent);
             channel.basicAck(deliveryTag, false);
         } catch (Exception ex) {
             log.error("Unhandled error dispatching notification {}: {}", notification.notificationId(), ex.getMessage(), ex);
             channel.basicNack(deliveryTag, false, false);
+        } finally {
+            MDC.remove("playerId");
+            MDC.remove("subscriptionId");
+            MDC.remove("notificationId");
         }
     }
 
@@ -119,6 +127,7 @@ public class NotificationDispatchService {
                 notification.chatId(),
                 notification.kind(),
                 text,
+                notification.digestDay(),
                 notification.createdAt(),
                 attempt
         );

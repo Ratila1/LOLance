@@ -28,6 +28,7 @@ public class DlqRouter {
                 msg.chatId(),
                 msg.kind(),
                 msg.text(),
+                msg.digestDay(),
                 msg.createdAt(),
                 5
         );

@@ -60,3 +60,60 @@ groups:
             publisher polls every second. Either Kafka is refusing publishes or
             the publisher is not running (OUTBOX_PUBLISHER_ENABLED).
           runbook: docs/adr/0001-exchange-outbox-kafka-dlt.md
+
+  - name: notification
+    interval: 30s
+    rules:
+      - alert: NotificationDlqNotEmpty
+        expr: notification_dlq_size > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: notification-service
+          team: notification
+        annotations:
+          summary: 'Notification DLQ has {{ $value }} message(s)'
+          description: >-
+            notify.dlq is non-empty for 1 minute. Notifications exhausted 5 retry
+            attempts against Telegram or exchange-service. Inspect via
+            GET /admin/dlq and replay after root cause is resolved.
+          runbook: docs/adr/0001-retry-scheme-and-dlq.md
+
+      - alert: NotificationKafkaDltMessages
+        expr: increase(kafka_dlt_messages_total{service="notification-service"}[2m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          service: notification-service
+          team: notification
+        annotations:
+          summary: 'Poison message routed to Kafka DLT by notification-service'
+          description: >-
+            notification-service routed malformed/unserializable Kafka messages
+            to .DLT on topic {{ $labels.topic }}. Consumers continued processing
+            subsequent valid events.
+
+      - alert: NotificationTelegramCircuitBreakerOpen
+        expr: resilience4j_circuitbreaker_state{name="telegram",state="open"} == 1
+        for: 30s
+        labels:
+          severity: critical
+          service: notification-service
+          team: notification
+        annotations:
+          summary: 'Telegram circuit breaker is OPEN'
+          description: >-
+            Telegram Bot API circuit breaker has been OPEN for 30s. Outbound
+            deliveries are being short-circuited into RabbitMQ retry queues.
+
+      - alert: NotificationKafkaConsumerLagHigh
+        expr: max by (topic) (kafka_consumer_fetch_manager_records_lag_max{job="lolance-services",instance=~"notification.*"}) > 500
+        for: 2m
+        labels:
+          severity: warning
+          service: notification-service
+          team: notification
+        annotations:
+          summary: 'Notification Kafka consumer lag > 500 on {{ $labels.topic }}'
+          description: >-
+            notification-service Kafka consumer lag exceeded 500 records for 2 minutes.

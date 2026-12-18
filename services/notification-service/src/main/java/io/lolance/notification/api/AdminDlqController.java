@@ -138,6 +138,7 @@ public class AdminDlqController {
                         notification.chatId(),
                         notification.kind(),
                         notification.text(),
+                        notification.digestDay(),
                         notification.createdAt(),
                         0
                 );
@@ -192,8 +193,36 @@ public class AdminDlqController {
         );
 
         sentRepo.markRetryScheduled(notification, 0);
+        removeFromDlq(notificationId);
         publisher.publish(notification);
         return ResponseEntity.ok().build();
+    }
+
+    private void removeFromDlq(String notificationId) {
+        String dlqName = props.bus().dlq();
+        QueueInformation info = rabbitAdmin.getQueueInfo(dlqName);
+        int maxScan = info != null ? (int) Math.min(1000, Math.max(1, info.getMessageCount())) : 1000;
+
+        rabbitTemplate.execute(channel -> {
+            List<Long> requeueTags = new ArrayList<>();
+            for (int i = 0; i < maxScan; i++) {
+                GetResponse response = channel.basicGet(dlqName, false);
+                if (response == null) {
+                    break;
+                }
+                long tag = response.getEnvelope().getDeliveryTag();
+                String payload = new String(response.getBody(), StandardCharsets.UTF_8);
+                if (payload.contains("\"" + notificationId + "\"")) {
+                    channel.basicAck(tag, false);
+                    break;
+                }
+                requeueTags.add(tag);
+            }
+            for (long tag : requeueTags) {
+                channel.basicNack(tag, false, true);
+            }
+            return null;
+        });
     }
 
     @Schema(description = "Состояние очереди DLQ")
