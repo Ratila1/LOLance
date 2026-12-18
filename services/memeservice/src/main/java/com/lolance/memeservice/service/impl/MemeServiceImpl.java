@@ -20,6 +20,7 @@ import com.lolance.memeservice.event.HypeEvent;
 import com.lolance.memeservice.event.MemeDelisted;
 import com.lolance.memeservice.event.MemeEventPublisher;
 import com.lolance.memeservice.event.MemeListed;
+import com.lolance.memeservice.event.MemeReacted;
 import com.lolance.memeservice.event.ReactionType;
 import com.lolance.memeservice.exception.DuplicateMemeException;
 import com.lolance.memeservice.exception.MemeDelistedException;
@@ -156,6 +157,7 @@ public class MemeServiceImpl implements MemeService {
         Meme meme = findActiveOrThrow(id);
         boolean wasEligible = listingPolicy.isEligible(meme);
         applyReactions(meme, request.views(), request.likes(), request.reposts());
+
         if (!wasEligible && listingPolicy.isEligible(meme)) {
             listingPolicy.publishListed(memeMapper.toResponse(meme), applicationEventPublisher, initialPriceMinor);
         }

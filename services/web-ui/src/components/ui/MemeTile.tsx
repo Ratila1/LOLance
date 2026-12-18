@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { BoltIcon, CapyIcon, CatIcon, WaitIcon } from './icons'
+import { normalizeImageUrl } from '@/utils/images'
 
 const MAP: Record<string, { Icon: typeof CapyIcon; bg: string; fg: string }> = {
   capy: { Icon: CapyIcon, bg: 'var(--tile-capy-bg)', fg: 'var(--tile-capy-fg)' },
@@ -8,10 +10,21 @@ const MAP: Record<string, { Icon: typeof CapyIcon; bg: string; fg: string }> = {
 }
 
 export function MemeTile({ id, imageUrl }: { id: string; imageUrl?: string }) {
-  if (imageUrl) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setFailed(false)
+  }, [imageUrl])
+
+  const src = normalizeImageUrl(imageUrl)
+  if (src && !failed) {
     return (
       <span className="meme-tile" aria-hidden="true" style={{ overflow: 'hidden' }}>
-        <img src={imageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <img
+          src={src}
+          alt=""
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          onError={() => setFailed(true)}
+        />
       </span>
     )
   }

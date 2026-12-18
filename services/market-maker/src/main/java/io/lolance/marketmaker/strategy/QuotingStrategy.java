@@ -31,9 +31,16 @@ public final class QuotingStrategy {
     private final double h0;
     private final long repriceThresholdMinor;
     private final double skewStrength;
+    private final double repriceRelativeThreshold;
 
     public QuotingStrategy(long spreadMinor, int levels, long levelSize, double k, double h0,
                            long repriceThresholdMinor, double skewStrength) {
+        this(spreadMinor, levels, levelSize, k, h0, repriceThresholdMinor, skewStrength, 0.0);
+    }
+
+    public QuotingStrategy(long spreadMinor, int levels, long levelSize, double k, double h0,
+                           long repriceThresholdMinor, double skewStrength,
+                           double repriceRelativeThreshold) {
         if (spreadMinor < 1) {
             throw new IllegalArgumentException("spreadMinor must be >= 1");
         }
@@ -55,6 +62,10 @@ public final class QuotingStrategy {
         if (!Double.isFinite(skewStrength) || skewStrength < 0 || skewStrength > 1) {
             throw new IllegalArgumentException("skewStrength must be in [0, 1]");
         }
+        if (!Double.isFinite(repriceRelativeThreshold)
+                || repriceRelativeThreshold < 0 || repriceRelativeThreshold >= 1) {
+            throw new IllegalArgumentException("repriceRelativeThreshold must be in [0, 1)");
+        }
         this.spreadMinor = spreadMinor;
         this.levels = levels;
         this.levelSize = levelSize;
@@ -62,12 +73,13 @@ public final class QuotingStrategy {
         this.h0 = h0;
         this.repriceThresholdMinor = repriceThresholdMinor;
         this.skewStrength = skewStrength;
+        this.repriceRelativeThreshold = repriceRelativeThreshold;
     }
 
     public static QuotingStrategy from(MarketMakerProperties properties) {
         return new QuotingStrategy(properties.spreadMinor(), properties.levels(), properties.levelSize(),
                 properties.fairK(), properties.fairH0(), properties.repriceThresholdMinor(),
-                properties.skewStrength());
+                properties.skewStrength(), properties.repriceRelativeThreshold());
     }
 
     /** Fair price for a base price and a hype index; {@code hype <= 0} means "no signal". */
@@ -125,10 +137,23 @@ public final class QuotingStrategy {
         return Math.max(1L, fair - skew);
     }
 
-    /** Reprice only when the fair price actually moved by at least the configured threshold. */
+    /**
+     * Reprice only when the fair price moved beyond the absolute threshold or the relative deadband.
+     * The relative deadband is measured from the last quoted price and is symmetric, so it also acts
+     * as a small hysteresis band: noise or a single small reaction inside it does not cancel/replace.
+     */
     public boolean needsReprice(long newFairPriceMinor, long quotedFairPriceMinor) {
         long delta = Math.abs(newFairPriceMinor - quotedFairPriceMinor);
-        return delta > 0 && delta >= repriceThresholdMinor;
+        if (delta == 0) {
+            return false;
+        }
+        long threshold = repriceThresholdMinor;
+        if (repriceRelativeThreshold > 0) {
+            long relativeThreshold = Math.round(
+                Math.max(newFairPriceMinor, quotedFairPriceMinor) * repriceRelativeThreshold);
+            threshold = Math.max(threshold, relativeThreshold);
+        }
+        return delta >= threshold;
     }
 
     public long spreadMinor() {
@@ -145,6 +170,10 @@ public final class QuotingStrategy {
 
     public long repriceThresholdMinor() {
         return repriceThresholdMinor;
+    }
+
+    public double repriceRelativeThreshold() {
+        return repriceRelativeThreshold;
     }
 
     public double skewStrength() {

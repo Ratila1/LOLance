@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '@/App'
 
 function seedAuth() {
@@ -29,6 +29,10 @@ function jsonResponse(body: unknown, status = 200) {
 afterEach(() => {
   localStorage.clear()
   vi.restoreAllMocks()
+})
+
+beforeEach(() => {
+  localStorage.setItem('lolance_demo', '1')
 })
 
 describe('Notifications & Telegram UI', () => {

@@ -15,10 +15,17 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
                 "exchange.security.jwt.issuer=test-issuer",
                 "exchange.security.jwt.ttl-seconds=3600",
                 "exchange.security.api-key-env=test",
-                "exchange.mail.base-url=http://localhost:8081",
+                "exchange.auth.code-secret=test-secret",
                 "exchange.bootstrap.initial-balance-minor=1000000",
                 "exchange.rate-limit.default-rps=100000",
                 "exchange.rate-limit.market-maker-rps=100000",
@@ -78,28 +85,40 @@ class ExchangeApiIntegrationTest {
 
         // resend-verification endpoint (new)
         String playerId = (String) player.get("playerId");
+
+        // resend within the code cooldown is still a silent 204
         Resp resend = postJson("/api/auth/resend-verification?email=flow@example.com", Map.of(), Map.of());
         assertThat(resend.status).isEqualTo(204);
-        String newToken = dsl.select(EMAIL_VERIFICATION_TOKENS.TOKEN)
-                .from(EMAIL_VERIFICATION_TOKENS)
-                .where(EMAIL_VERIFICATION_TOKENS.PLAYER_ID.eq(UUID.fromString(playerId)))
-                .orderBy(EMAIL_VERIFICATION_TOKENS.CREATED_AT.desc())
-                .limit(1)
-                .fetchOne(EMAIL_VERIFICATION_TOKENS.TOKEN);
-        assertThat(newToken).isNotBlank();
-
-        // bad verify token
-        Resp badVerify = get("/api/auth/verify?token=bad-token", Map.of());
-        assertThat(badVerify.status).isIn(400, 401, 404, 422);
-
-        // wrong password
-        Resp wrongPw = postJson("/api/auth/login", Map.of("email", "flow@example.com", "password", "wrongpass1"), Map.of());
-        assertThat(wrongPw.status).isEqualTo(401);
 
         // cannot login before verification (unified 401, no oracle)
         Resp notVerified = postJson("/api/auth/login", Map.of("email", "flow@example.com", "password", "password123"), Map.of());
         assertThat(notVerified.status).isEqualTo(401);
         assertThat(notVerified.map().get("code")).isEqualTo("INVALID_CREDENTIALS");
+
+        // wrong password while unverified
+        Resp wrongPw = postJson("/api/auth/login", Map.of("email", "flow@example.com", "password", "wrongpass1"), Map.of());
+        assertThat(wrongPw.status).isEqualTo(401);
+
+        // seed a known code and confirm through POST /api/auth/confirm
+        seedCode(UUID.fromString(playerId), "246810");
+        Resp confirm = postJson("/api/auth/confirm",
+                Map.of("email", "flow@example.com", "code", "246810"), Map.of());
+        assertThat(confirm.status).isEqualTo(200);
+        assertThat(confirm.header("Cache-Control")).isEqualTo("no-store");
+        Map<String, Object> auth = confirm.map();
+        String jwt = (String) auth.get("accessToken");
+        assertThat(jwt).isNotBlank();
+        assertThat(auth.get("tokenType")).isEqualTo("Bearer");
+        assertThat(((Map<String, Object>) auth.get("player")).get("emailVerified")).isEqualTo(true);
+
+        // login after verification
+        Resp login = postJson("/api/auth/login", Map.of("email", "flow@example.com", "password", "password123"), Map.of());
+        assertThat(login.status).isEqualTo(200);
+
+        // /api/me with JWT
+        Resp me = get("/api/me", Map.of("Authorization", "Bearer " + login.map().get("accessToken")));
+        assertThat(me.status).isEqualTo(200);
+        assertThat(me.map().get("email")).isEqualTo("flow@example.com");
 
         // duplicate register: uniform non-409 success-shaped response
         Resp dupReg = postJson("/api/auth/register", Map.of(
@@ -242,27 +261,31 @@ class ExchangeApiIntegrationTest {
         ), Map.of());
         assertThat(reg.status).isEqualTo(200);
 
-        // Tokens are stored hashed, so seed a known raw token's hash directly.
+        // Tokens are stored only as HMAC hashes, so seed a known code directly.
         UUID playerId = UUID.fromString((String) ((Map<String, Object>) reg.map().get("player")).get("playerId"));
-        String token = "known-confirm-token-1234567890";
-        var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
-        dsl.execute("insert into email_verification_tokens (token, player_id, expires_at, created_at) values (?,?,?::timestamptz,?::timestamptz)",
-                io.lolance.exchange.infrastructure.security.ApiKeyAuthenticationFilter.sha256Hex(token),
-                playerId, now.plusHours(1), now);
+        seedCode(playerId, "975310");
 
         // GET confirm is gone (405)
-        Resp getConfirm = get("/api/auth/confirm?token=" + token, Map.of());
+        Resp getConfirm = get("/api/auth/confirm?token=975310", Map.of());
         assertThat(getConfirm.status).isEqualTo(405);
 
-        // confirm via POST with JSON body
-        Resp confirm = postJson("/api/auth/confirm", Map.of("token", token), Map.of());
+        // wrong code is rejected before redemption
+        Resp wrongCode = postJson("/api/auth/confirm",
+                Map.of("email", "jwt@example.com", "code", "000000"), Map.of());
+        assertThat(wrongCode.status).isEqualTo(400);
+        assertThat(wrongCode.map().get("code")).isEqualTo("INVALID_CODE");
+
+        // correct code still works after one failed attempt
+        Resp confirm = postJson("/api/auth/confirm",
+                Map.of("email", "jwt@example.com", "code", "975310"), Map.of());
         assertThat(confirm.status).isEqualTo(200);
         assertThat(confirm.header("Cache-Control")).isEqualTo("no-store");
 
-        // double-confirm same token fails (atomic redeem, sequential)
-        Resp confirmAgain = postJson("/api/auth/confirm", Map.of("token", token), Map.of());
+        // double-confirm same code fails (atomic redeem, sequential)
+        Resp confirmAgain = postJson("/api/auth/confirm",
+                Map.of("email", "jwt@example.com", "code", "975310"), Map.of());
         assertThat(confirmAgain.status).isEqualTo(400);
-        assertThat(confirmAgain.map().get("code")).isEqualTo("INVALID_TOKEN");
+        assertThat(confirmAgain.map().get("code")).isEqualTo("INVALID_CODE");
         Map<String, Object> auth = confirm.map();
         String jwt = (String) auth.get("accessToken");
         assertThat(jwt).isNotBlank();
@@ -310,8 +333,9 @@ class ExchangeApiIntegrationTest {
                 "email", "lockout@example.com", "password", "password123", "displayName", "Lock User"), Map.of());
         assertThat(reg.status).isEqualTo(200);
         UUID playerId = UUID.fromString((String) ((Map<String, Object>) reg.map().get("player")).get("playerId"));
-        seedConfirmToken(playerId, "lockout-confirm-token-123456");
-        Resp confirm = postJson("/api/auth/confirm", Map.of("token", "lockout-confirm-token-123456"), Map.of());
+        seedCode(playerId, "456789");
+        Resp confirm = postJson("/api/auth/confirm",
+                Map.of("email", "lockout@example.com", "code", "456789"), Map.of());
         assertThat(confirm.status).isEqualTo(200);
 
         for (int i = 0; i < 5; i++) {
@@ -332,14 +356,15 @@ class ExchangeApiIntegrationTest {
                 "email", "resend@example.com", "password", "password123", "displayName", "Resend User"), Map.of());
         assertThat(reg.status).isEqualTo(200);
         UUID playerId = UUID.fromString((String) ((Map<String, Object>) reg.map().get("player")).get("playerId"));
-        seedConfirmToken(playerId, "old-resend-token-1234567890");
+        seedCode(playerId, "111222");
 
         Resp resend = postJson("/api/auth/resend-verification?email=resend@example.com", Map.of(), Map.of());
         assertThat(resend.status).isEqualTo(204);
 
-        Resp oldConfirm = postJson("/api/auth/confirm", Map.of("token", "old-resend-token-1234567890"), Map.of());
+        Resp oldConfirm = postJson("/api/auth/confirm",
+                Map.of("email", "resend@example.com", "code", "111222"), Map.of());
         assertThat(oldConfirm.status).isEqualTo(400);
-        assertThat(oldConfirm.map().get("code")).isEqualTo("INVALID_TOKEN");
+        assertThat(oldConfirm.map().get("code")).isEqualTo("INVALID_CODE");
 
         // unknown email resend is also silent 204
         Resp unknownResend = postJson("/api/auth/resend-verification?email=nobody@example.com", Map.of(), Map.of());
@@ -367,8 +392,9 @@ class ExchangeApiIntegrationTest {
                 "email", "blocked@example.com", "password", "password123", "displayName", "Blocked User"), Map.of());
         assertThat(reg.status).isEqualTo(200);
         UUID playerId = UUID.fromString((String) ((Map<String, Object>) reg.map().get("player")).get("playerId"));
-        seedConfirmToken(playerId, "blocked-confirm-token-12345");
-        Resp confirm = postJson("/api/auth/confirm", Map.of("token", "blocked-confirm-token-12345"), Map.of());
+        seedCode(playerId, "222333");
+        Resp confirm = postJson("/api/auth/confirm",
+                Map.of("email", "blocked@example.com", "code", "222333"), Map.of());
         assertThat(confirm.status).isEqualTo(200);
         String jwt = (String) confirm.map().get("accessToken");
 
@@ -380,11 +406,27 @@ class ExchangeApiIntegrationTest {
         assertThat(meBlocked.status).isIn(401, 403);
     }
 
-    private void seedConfirmToken(UUID playerId, String rawToken) {
-        var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
-        dsl.execute("insert into email_verification_tokens (token, player_id, expires_at, created_at) values (?,?,?::timestamptz,?::timestamptz)",
-                io.lolance.exchange.infrastructure.security.ApiKeyAuthenticationFilter.sha256Hex(rawToken),
-                playerId, now.plusHours(1), now);
+    private void seedCode(UUID playerId, String code) {
+        var now = OffsetDateTime.now(ZoneOffset.UTC);
+        dsl.insertInto(EMAIL_VERIFICATION_TOKENS)
+                .set(EMAIL_VERIFICATION_TOKENS.TOKEN, UUID.randomUUID().toString())
+                .set(EMAIL_VERIFICATION_TOKENS.CODE_HASH, hashCode(code))
+                .set(EMAIL_VERIFICATION_TOKENS.PLAYER_ID, playerId)
+                .set(EMAIL_VERIFICATION_TOKENS.EXPIRES_AT, now.plusHours(1))
+                .set(EMAIL_VERIFICATION_TOKENS.ATTEMPTS, 0)
+                .set(EMAIL_VERIFICATION_TOKENS.RESEND_AFTER, now.minusSeconds(1))
+                .set(EMAIL_VERIFICATION_TOKENS.CREATED_AT, now)
+                .execute();
+    }
+
+    private String hashCode(String code) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec("test-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(code.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

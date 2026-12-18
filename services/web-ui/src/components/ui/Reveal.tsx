@@ -11,12 +11,20 @@ export function Reveal({ children, delay = 0, className = '' }: Props) {
   useEffect(() => {
     const el = ref.current
     if (!el || !supported) return
+    // Элемент может быть выше экрана (таблица на 300+ строк): порог 0.08
+    // для него недостижим, и контент навсегда остаётся прозрачным.
     const io = new IntersectionObserver(
       ([e]) => { if (e.isIntersecting) { setVisible(true); io.disconnect() } },
-      { threshold: 0.08, rootMargin: '0px 0px -4% 0px' },
+      { threshold: 0 },
     )
     io.observe(el)
-    return () => io.disconnect()
+    // Страховка на случай, когда observer не сработал (например, элемент
+    // изначально вне вьюпорта и пользователь не скроллил).
+    const fallback = setTimeout(() => setVisible(true), 800)
+    return () => {
+      io.disconnect()
+      clearTimeout(fallback)
+    }
   }, [supported])
 
   return (

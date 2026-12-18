@@ -35,6 +35,7 @@ mm:
   fair-k: ${MM_FAIR_K:0.5}
   fair-h0: ${MM_FAIR_H0:10.0}
   reprice-threshold-minor: ${MM_REPRICE_THRESHOLD_MINOR:1}
+  reprice-relative-threshold: ${MM_REPRICE_RELATIVE_THRESHOLD:0.01}
   skew-strength: ${MM_SKEW_STRENGTH:0.2}
   max-position-per-ticker: ${MM_MAX_POSITION_PER_TICKER:20000}
   hype-window: ${MM_HYPE_WINDOW:5m}

@@ -53,7 +53,8 @@ class MarketDataClientTest {
                 1500,
                 30,
                 1000,
-                60);
+                60,
+                0.0);
     }
 
     private static MarketDataClient client(TimeSource time) {

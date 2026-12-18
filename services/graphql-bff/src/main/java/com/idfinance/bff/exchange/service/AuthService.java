@@ -12,9 +12,7 @@ public interface AuthService {
 
     RegisterResponse register(RegisterRequest request);
 
-    AuthResponse confirmEmail(String token);
-
-    AuthResponse confirmEmailByLink(String token);
+    AuthResponse confirmEmail(String email, String code);
 
     boolean resendVerification(String email);
 

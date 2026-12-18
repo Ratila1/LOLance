@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -9,6 +9,11 @@ import {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  localStorage.removeItem('lolance_demo')
+})
+
+beforeEach(() => {
+  localStorage.setItem('lolance_demo', '1')
 })
 
 describe('exchange logic', () => {
@@ -50,13 +55,14 @@ describe('exchange pages', () => {
     renderAt('/exchange')
     await userEvent.type(screen.getByPlaceholderText('Поиск мема'), 'кот')
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
-    expect(screen.getByText('1 мем · Демо-котировки')).toBeInTheDocument()
+    expect(screen.getByText('Показано 1–1 из 1 мем · Демо-котировки')).toBeInTheDocument()
   })
   it('trade form executes demo order and updates balance', async () => {
     renderAt('/exchange/trade')
     expect(screen.getByText('642,00 М', { selector: 'output' })).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Тип заявки'), 'market')
     await userEvent.click(screen.getByRole('button', { name: /Купить CAPY/ }))
-    expect(screen.getByText(/Демо-сделка исполнена/)).toBeInTheDocument()
+    expect(await screen.findByText(/Демо-сделка исполнена/, {}, { timeout: 3000 })).toBeInTheDocument()
     expect(screen.getAllByText('1 838,00 М').length).toBeGreaterThan(0)
   })
   it('trade form shows an error for too many units', async () => {
@@ -73,12 +79,15 @@ describe('exchange pages', () => {
     await userEvent.click(screen.getByRole('button', { name: /Отменить заявку: CAPY/ }))
     expect(screen.getAllByRole('button', { name: /Отменить/ })).toHaveLength(2)
   })
-  it('unknown meme redirects to market', async () => {
+  it('unknown meme shows a picker instead of redirecting', async () => {
     renderAt('/exchange/meme/nope')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Рынок мемов' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Мем не найден' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Поиск по названию или тикеру')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /На рынок/ })).toBeInTheDocument()
   })
 
   it('loads live instruments from BFF when available', async () => {
+    localStorage.removeItem('lolance_demo')
     vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
       const body = init?.body ? JSON.parse(String(init.body)) : {}
       const q = String(body.query ?? '')

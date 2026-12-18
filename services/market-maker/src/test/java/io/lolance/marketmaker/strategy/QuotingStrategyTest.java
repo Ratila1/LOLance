@@ -165,6 +165,16 @@ class QuotingStrategyTest {
     }
 
     @Test
+    void repriceUsesRelativeDeadbandAroundLastQuote() {
+        QuotingStrategy strategy = new QuotingStrategy(1, 3, 100, 0.5, 10.0, 1, 0.0, 0.01);
+
+        assertThat(strategy.needsReprice(1005, 1000)).isFalse();
+        assertThat(strategy.needsReprice(1010, 1000)).isTrue();
+        assertThat(strategy.needsReprice(995, 1000)).isFalse();
+        assertThat(strategy.needsReprice(990, 1000)).isTrue();
+    }
+
+    @Test
     void zeroThresholdStillIgnoresUnchangedFair() {
         QuotingStrategy strategy = strategy(1, 3, 100, 0.5, 10.0, 0);
 
@@ -189,6 +199,10 @@ class QuotingStrategyTest {
         assertThatThrownBy(() -> strategy(1, 1, 1, 0.5, 10.0, 1, 1.5))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> strategy(1, 1, 1, 0.5, 10.0, 1, -0.1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new QuotingStrategy(1, 1, 1, 0.5, 10.0, 1, 0.0, 1.0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new QuotingStrategy(1, 1, 1, 0.5, 10.0, 1, 0.0, -0.1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
