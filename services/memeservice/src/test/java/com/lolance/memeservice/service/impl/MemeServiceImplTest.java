@@ -3,6 +3,7 @@ package com.lolance.memeservice.service.impl;
 import com.lolance.memeservice.dto.MemeReactionRequest;
 import com.lolance.memeservice.event.MemeEventPublisher;
 import com.lolance.memeservice.event.MemeReacted;
+import com.lolance.memeservice.integration.exchange.MemeListingPolicy;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.Meme;
 import com.lolance.memeservice.model.enums.MemeSource;
@@ -59,6 +60,12 @@ class MemeServiceImplTest {
 
     @Mock
     private ReactionBufferService reactionBufferService;
+
+    @Mock
+    private MemeListingPolicy listingPolicy;
+
+    @Mock
+    private MemeReadCache readCache;
 
     @InjectMocks
     private MemeServiceImpl service;

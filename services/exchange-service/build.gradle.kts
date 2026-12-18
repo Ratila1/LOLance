@@ -116,6 +116,7 @@ tasks.withType<Test> {
     systemProperty("exchange.security.internal-token", "test-internal-token-test-token-123456789")
     systemProperty("exchange.security.admin-token", "test-admin-token-test-token-1234567890")
     systemProperty("exchange.security.jwt.secret", "test-secret-test-secret-test-secret-32")
+    systemProperty("exchange.auth.code-secret", "test-auth-code-secret-test-secret-32")
 }
 
 tasks.jacocoTestReport {

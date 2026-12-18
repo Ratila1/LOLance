@@ -157,6 +157,8 @@ public class MemeServiceImpl implements MemeService {
         Meme meme = findActiveOrThrow(id);
         boolean wasEligible = listingPolicy.isEligible(meme);
         applyReactions(meme, request.views(), request.likes(), request.reposts());
+        applicationEventPublisher.publishEvent(new MemeReacted(
+            meme.getId(), meme.getTicker(), request.views(), request.likes(), request.reposts(), "api"));
 
         if (!wasEligible && listingPolicy.isEligible(meme)) {
             listingPolicy.publishListed(memeMapper.toResponse(meme), applicationEventPublisher, initialPriceMinor);

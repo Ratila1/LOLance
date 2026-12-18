@@ -91,6 +91,15 @@ export interface PlaceResult {
   accountUpdated?: boolean
 }
 
+export type MarketTimeframe = 'realtime' | '1h' | '24h' | '7d'
+
+const TIMEFRAME_CANDLE_PARAMS: Record<MarketTimeframe, { interval: '1m' | '5m' | '1h'; limit: number; mode: '24h' | 'listing'; windowMs: number }> = {
+  realtime: { interval: '1m', limit: 30, mode: 'listing', windowMs: 30 * 60_000 },
+  '1h': { interval: '1m', limit: 60, mode: 'listing', windowMs: 60 * 60_000 },
+  '24h': { interval: '1h', limit: 24, mode: '24h', windowMs: 24 * 60 * 60_000 },
+  '7d': { interval: '1h', limit: 168, mode: 'listing', windowMs: 7 * 24 * 60 * 60_000 },
+}
+
 interface Ctx {
   status: MarketStatus
   isLive: boolean
@@ -101,8 +110,9 @@ interface Ctx {
   accountError: string | null
   accountLoading: boolean
   seriesLoading: boolean
-  /** Догружает часовые свечи для переданных тикеров; уже загруженные пропускает. */
-  requestSeries: (sources: ListingSeriesSource[]) => Promise<void>
+  /** Догружает свечи для переданных тикеров и периода; уже загруженные пропускает. */
+  requestSeries: (sources: ListingSeriesSource[], timeframe?: MarketTimeframe) => Promise<void>
+  seriesByTimeframe: Record<MarketTimeframe, Record<string, number[]>>
   instruments: MarketInstrument[]
   getInstrument: (idOrTicker: string) => MarketInstrument | undefined
   cash: number
@@ -267,7 +277,12 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
     demoModeRef.current ? 'demo' : initialCache.length > 0 ? 'live' : 'loading',
   )
   const [liveInstruments, setLiveInstruments] = useState<MarketInstrument[]>(initialCache)
-  const [seriesByTicker, setSeriesByTicker] = useState<Record<string, number[]>>({})
+  const [seriesByTimeframe, setSeriesByTimeframe] = useState<Record<MarketTimeframe, Record<string, number[]>>>({
+    realtime: {},
+    '1h': {},
+    '24h': {},
+    '7d': {},
+  })
   const [seriesLoading, setSeriesLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [accountError, setAccountError] = useState<string | null>(null)
@@ -287,20 +302,22 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
   const seriesPendingRef = useRef(0)
   const seriesGenerationRef = useRef(0)
 
-  const requestSeries = useCallback(async (sources: ListingSeriesSource[]) => {
+  const requestSeries = useCallback(async (sources: ListingSeriesSource[], timeframe: MarketTimeframe = '24h') => {
     const unique = new Map<string, ListingSeriesSource>()
     for (const source of sources) {
       const ticker = source.ticker.toUpperCase()
       if (!ticker || unique.has(ticker)) continue
       unique.set(ticker, { ...source, ticker })
     }
-    const items = [...unique.values()].filter(
-      (item) => !seriesRequestedRef.current.has(item.ticker) && !seriesInFlightRef.current.has(item.ticker),
-    )
+    const items = [...unique.values()].filter((item) => {
+      const key = `${timeframe}:${item.ticker}`
+      return !seriesRequestedRef.current.has(key) && !seriesInFlightRef.current.has(key)
+    })
     if (items.length === 0) return
 
+    const cfg = TIMEFRAME_CANDLE_PARAMS[timeframe]
     const generation = seriesGenerationRef.current
-    for (const item of items) seriesInFlightRef.current.add(item.ticker)
+    for (const item of items) seriesInFlightRef.current.add(`${timeframe}:${item.ticker}`)
     seriesPendingRef.current += 1
     setSeriesLoading(true)
 
@@ -308,26 +325,30 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
     try {
       await mapLimit(items, 4, async (item) => {
         const ticker = item.ticker.toUpperCase()
+        const key = `${timeframe}:${ticker}`
         try {
-          const candles = await fetchCandlesCached(ticker, '1h', 24)
+          const candles = await fetchCandlesCached(ticker, cfg.interval, cfg.limit)
           if (!Array.isArray(candles)) return
-          const values = withListingBaseline(candles.slice(-24), item)
+          const values = withListingBaseline(candles.slice(-cfg.limit), item, {
+            mode: cfg.mode,
+            windowMs: cfg.windowMs,
+          })
             .map((candle) => candle.close / 100)
             .filter((value) => Number.isFinite(value))
           if (values.length >= 2) results.set(ticker, values)
-          seriesRequestedRef.current.add(ticker)
+          seriesRequestedRef.current.add(key)
         } catch {
           // Ошибка одного тикера не валит остальные: строка покажет «нет данных».
           // Тикер не помечаем загруженным, чтобы следующий запрос мог повторить попытку.
         } finally {
-          seriesInFlightRef.current.delete(ticker)
+          seriesInFlightRef.current.delete(key)
         }
       })
       if (results.size > 0 && generation === seriesGenerationRef.current) {
-        setSeriesByTicker((prev) => {
-          const next = { ...prev }
-          for (const [ticker, values] of results) next[ticker] = values
-          return next
+        setSeriesByTimeframe((prev) => {
+          const nextBucket = { ...prev[timeframe] }
+          for (const [ticker, values] of results) nextBucket[ticker] = values
+          return { ...prev, [timeframe]: nextBucket }
         })
       }
     } finally {
@@ -339,7 +360,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
   const loadMarket = useCallback((): Promise<void> => {
     if (demoModeRef.current) {
       setLiveInstruments(DEMO_INSTRUMENTS)
-      setSeriesByTicker({})
+      setSeriesByTimeframe({ realtime: {}, '1h': {}, '24h': {}, '7d': {} })
       setSeriesLoading(false)
       setError(null)
       setStatus('demo')
@@ -441,7 +462,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       seriesGenerationRef.current += 1
       seriesRequestedRef.current.clear()
       seriesInFlightRef.current.clear()
-      setSeriesByTicker({})
+      setSeriesByTimeframe({ realtime: {}, '1h': {}, '24h': {}, '7d': {} })
       setSeriesLoading(false)
       setStatus('error')
       setError(message)
@@ -538,22 +559,103 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
           }
         }),
       )
-      setSeriesByTicker((prev) => {
-        const current = prev[targetTicker]
-        if (!current || current.length < 2) return prev
-        return { ...prev, [targetTicker]: [current[0], ...current.slice(-22), nextPrice] }
+      setSeriesByTimeframe((prev) => {
+        const next = { ...prev }
+        for (const tf of ['realtime', '1h', '24h', '7d'] as const) {
+          const current = prev[tf][targetTicker]
+          if (!current || current.length === 0) {
+            next[tf] = { ...prev[tf], [targetTicker]: [nextPrice, nextPrice] }
+          } else if (current.length === 1) {
+            next[tf] = { ...prev[tf], [targetTicker]: [current[0], nextPrice] }
+          } else {
+            next[tf] = { ...prev[tf], [targetTicker]: [current[0], ...current.slice(-22), nextPrice] }
+          }
+        }
+        return next
       })
     })
   }, [status])
+
+  // Фоновое real-time обновление котировок и каталога на главной странице биржи,
+  // чтобы данные оставались актуальными даже при простоях/обрывах SSE.
+  useEffect(() => {
+    if (status !== 'live' || demoModeRef.current) return
+    const QUOTES_POLL_MS = 3_000
+    const CATALOG_POLL_MS = 30_000
+    let active = true
+
+    const pollQuotes = async () => {
+      if (!active || document.visibilityState !== 'visible') return
+      try {
+        const quotes = await fetchMarketQuotes()
+        if (!active || !Array.isArray(quotes) || quotes.length === 0) return
+        const quoteByTicker = new Map(quotes.map((q) => [q.ticker.toUpperCase(), q]))
+        setLiveInstruments((prev) => {
+          let changed = false
+          const next = prev.map((inst) => {
+            const q = quoteByTicker.get(inst.ticker.toUpperCase())
+            if (!q || !(q.lastPriceMinor > 0)) return inst
+            const nextPrice = q.lastPriceMinor / 100
+            const nextChange = Number((q.change24hPct ?? inst.change24h).toFixed(1))
+            if (inst.price === nextPrice && inst.change24h === nextChange) return inst
+            changed = true
+            return { ...inst, price: nextPrice, change24h: nextChange }
+          })
+          if (changed) writeCatalogCache(next)
+          return changed ? next : prev
+        })
+        setSeriesByTimeframe((prev) => {
+          let changed = false
+          const next = { ...prev }
+          for (const tf of ['realtime', '1h', '24h', '7d'] as const) {
+            let tfChanged = false
+            const nextBucket = { ...prev[tf] }
+            for (const [ticker, q] of quoteByTicker) {
+              if (!(q.lastPriceMinor > 0)) continue
+              const nextPrice = q.lastPriceMinor / 100
+              const current = nextBucket[ticker]
+              if (!current || current.length < 2) {
+                nextBucket[ticker] = [nextPrice, nextPrice]
+                tfChanged = true
+                continue
+              }
+              if (current[current.length - 1] === nextPrice) continue
+              nextBucket[ticker] = [current[0], ...current.slice(-22), nextPrice]
+              tfChanged = true
+            }
+            if (tfChanged) {
+              next[tf] = nextBucket
+              changed = true
+            }
+          }
+          return changed ? next : prev
+        })
+      } catch {
+        // тихий фоновый поллинг не переводит биржу в ошибку
+      }
+    }
+
+    const quotesTimer = window.setInterval(() => void pollQuotes(), QUOTES_POLL_MS)
+    const catalogTimer = window.setInterval(() => {
+      if (!active || document.visibilityState !== 'visible' || inFlightRef.current) return
+      void loadMarket()
+    }, CATALOG_POLL_MS)
+
+    return () => {
+      active = false
+      window.clearInterval(quotesTimer)
+      window.clearInterval(catalogTimer)
+    }
+  }, [status, loadMarket])
 
   const instruments = useMemo(() => {
     if (status === 'demo') return DEMO_INSTRUMENTS
     if (status !== 'live') return []
     return liveInstruments.map((inst) => ({
       ...inst,
-      series: seriesByTicker[inst.ticker.toUpperCase()] ?? [],
+      series: seriesByTimeframe['24h'][inst.ticker.toUpperCase()] ?? [],
     }))
-  }, [status, liveInstruments, seriesByTicker])
+  }, [status, liveInstruments, seriesByTimeframe])
 
   const getInstrument = useCallback(
     (idOrTicker: string) => {
@@ -787,6 +889,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       accountLoading,
       seriesLoading,
       requestSeries,
+      seriesByTimeframe,
       instruments,
       getInstrument,
       cash,
@@ -807,6 +910,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       accountLoading,
       seriesLoading,
       requestSeries,
+      seriesByTimeframe,
       instruments,
       getInstrument,
       cash,

@@ -27,7 +27,7 @@ mm:
   exchange-url: ${EXCHANGE_URL:http://localhost:8081}
   market-data-url: ${MARKET_DATA_URL:http://localhost:8083}
   api-key: ${MM_API_KEY:}
-  refresh-ms: ${MM_REFRESH_MS:5000}
+  refresh-ms: ${MM_REFRESH_MS:2000}
   initial-delay-ms: ${MM_INITIAL_DELAY_MS:1000}
   spread-minor: ${MM_SPREAD_MINOR:1}
   levels: ${MM_LEVELS:3}
@@ -40,7 +40,7 @@ mm:
   max-position-per-ticker: ${MM_MAX_POSITION_PER_TICKER:20000}
   hype-window: ${MM_HYPE_WINDOW:5m}
   hype-max-age-seconds: ${MM_HYPE_MAX_AGE_SECONDS:600}
-  cycle-budget-ms: ${MM_CYCLE_BUDGET_MS:2000}
+  cycle-budget-ms: ${MM_CYCLE_BUDGET_MS:5000}
   connect-timeout-ms: ${MM_CONNECT_TIMEOUT_MS:1000}
   request-timeout-ms: ${MM_REQUEST_TIMEOUT_MS:2000}
   max-backoff-seconds: ${MM_MAX_BACKOFF_SECONDS:30}

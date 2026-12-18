@@ -29,7 +29,7 @@ class CrowdTest {
     @Test
     void surgeFadesToBaseRate() {
         var until = Instant.EPOCH.plusSeconds(60);
-        var meme = new MemeRegistry.Meme("ABC", 20, new MemeRegistry.Surge(31, until));
+        var meme = new MemeRegistry.Meme("ABC", 20, MemeRegistry.HypeTier.WARM, new MemeRegistry.Surge(31, until));
         assertThat(meme.factor(Instant.EPOCH, 30)).isEqualTo(31);
         assertThat(meme.factor(until.plusSeconds(15), 30)).isEqualTo(16);
         assertThat(meme.factor(until.plusSeconds(60), 30)).isEqualTo(1);
