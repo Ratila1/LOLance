@@ -75,8 +75,43 @@ class ViralityServiceImplTest {
 
         viralityService.updateViralityTick();
 
-        assertThat(meme.getViralityScore()).isBetween(1.0, 100.0);
-        assertThat(meme.getForecastScore()).isBetween(1.0, 100.0);
+        assertThat(meme.getViralityScore()).isBetween(1.0, 99.9);
+        assertThat(meme.getForecastScore()).isBetween(1.0, 99.9);
+        verify(snapshotRepository).saveAll(anyList());
+    }
+
+    @Test
+    void updateViralityTick_differentiatesMemesByRelativeEngagement() {
+        Meme topMeme = Meme.builder()
+            .ticker("TOP")
+            .title("Top Meme")
+            .imagePath("top.webp")
+            .contentType("image/webp")
+            .source(MemeSource.STARTER)
+            .viralityScore(100.0)
+            .trendPhase(TrendPhase.PEAK)
+            .status(MemeStatus.ACTIVE)
+            .build();
+        topMeme.recordReactions(80_000L, 8_000L, 1_200L);
+
+        Meme lowerMeme = Meme.builder()
+            .ticker("LOW")
+            .title("Lower Meme")
+            .imagePath("low.webp")
+            .contentType("image/webp")
+            .source(MemeSource.STARTER)
+            .viralityScore(100.0)
+            .trendPhase(TrendPhase.STABLE)
+            .status(MemeStatus.ACTIVE)
+            .build();
+        lowerMeme.recordReactions(20_000L, 2_000L, 200L);
+
+        when(memeRepository.findAllByStatus(MemeStatus.ACTIVE)).thenReturn(List.of(topMeme, lowerMeme));
+
+        viralityService.updateViralityTick();
+
+        assertThat(topMeme.getViralityScore()).isLessThan(100.0);
+        assertThat(lowerMeme.getViralityScore()).isLessThan(topMeme.getViralityScore());
         verify(snapshotRepository).saveAll(anyList());
     }
 }

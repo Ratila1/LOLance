@@ -63,9 +63,9 @@ public interface MemeRepository extends JpaRepository<Meme, UUID>, JpaSpecificat
         SET m.viewsCount = m.viewsCount + :views,
             m.likesCount = m.likesCount + :likes,
             m.repostsCount = m.repostsCount + :reposts,
-            m.viralityScore = LEAST(100.0, ROUND((m.viralityScore + :boost) * 100.0) / 100.0),
-            m.trendPhase = CASE WHEN (m.viralityScore + :boost) > 75.0 THEN com.lolance.memeservice.model.enums.TrendPhase.PEAK ELSE com.lolance.memeservice.model.enums.TrendPhase.RISING END,
-            m.forecastScore = LEAST(100.0, ROUND((LEAST(100.0, m.viralityScore + :boost) + :forecastBoost) * 100.0) / 100.0),
+            m.viralityScore = LEAST(99.9, ROUND((m.viralityScore + LEAST(2.5, :boost * GREATEST(0.0, 100.0 - m.viralityScore) / 100.0)) * 100.0) / 100.0),
+            m.trendPhase = CASE WHEN (m.viralityScore + LEAST(2.5, :boost * GREATEST(0.0, 100.0 - m.viralityScore) / 100.0)) > 82.0 THEN com.lolance.memeservice.model.enums.TrendPhase.PEAK ELSE com.lolance.memeservice.model.enums.TrendPhase.RISING END,
+            m.forecastScore = LEAST(99.9, ROUND((LEAST(99.9, m.viralityScore + LEAST(2.5, :boost * GREATEST(0.0, 100.0 - m.viralityScore) / 100.0)) + :forecastBoost) * 100.0) / 100.0),
             m.forecastDirection = com.lolance.memeservice.model.enums.ForecastDirection.UP,
             m.updatedAt = :now
         WHERE m.id = :id AND m.status = com.lolance.memeservice.model.enums.MemeStatus.ACTIVE

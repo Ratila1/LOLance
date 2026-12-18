@@ -64,6 +64,8 @@ public abstract class BaseIntegrationTest {
         registry.add("meme.hype-news.base-url", WIREMOCK::baseUrl);
         registry.add("meme.starter-db.enabled", () -> "false");
         registry.add("meme.kafka.enabled", () -> "true");
+        registry.add("meme.listing.min-likes", () -> "0");
+        registry.add("meme.listing.min-virality-score", () -> "0");
         registry.add("lolance.security.internal-token", () -> TEST_INTERNAL_TOKEN);
         registry.add("lolance.security.admin-token", () -> TEST_ADMIN_TOKEN);
         registry.add("lolance.security.api-key.exchange-url", WIREMOCK::baseUrl);

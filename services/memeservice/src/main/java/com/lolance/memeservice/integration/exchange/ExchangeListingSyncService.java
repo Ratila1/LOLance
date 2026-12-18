@@ -44,6 +44,7 @@ public class ExchangeListingSyncService {
     private final RestClient exchangeClient;
     private final long initialPriceMinor;
     private final boolean syncEnabled;
+    private final MemeListingPolicy listingPolicy;
 
     @Autowired
     public ExchangeListingSyncService(
@@ -52,7 +53,8 @@ public class ExchangeListingSyncService {
         ApplicationEventPublisher applicationEventPublisher,
         @Value("${lolance.security.api-key.exchange-url:http://exchange:8081}") String exchangeUrl,
         @Value("${meme.listing.initial-price-minor:1000}") long initialPriceMinor,
-        @Value("${meme.listing.sync-enabled:true}") boolean syncEnabled
+        @Value("${meme.listing.sync-enabled:true}") boolean syncEnabled,
+        MemeListingPolicy listingPolicy
     ) {
         this(
             memeRepository,
@@ -60,7 +62,8 @@ public class ExchangeListingSyncService {
             applicationEventPublisher,
             buildClient(exchangeUrl),
             initialPriceMinor,
-            syncEnabled
+            syncEnabled,
+            listingPolicy
         );
     }
 
@@ -72,12 +75,33 @@ public class ExchangeListingSyncService {
         long initialPriceMinor,
         boolean syncEnabled
     ) {
+        this(
+            memeRepository,
+            memeMapper,
+            applicationEventPublisher,
+            exchangeClient,
+            initialPriceMinor,
+            syncEnabled,
+            MemeListingPolicy.allowAll()
+        );
+    }
+
+    ExchangeListingSyncService(
+        MemeRepository memeRepository,
+        MemeMapper memeMapper,
+        ApplicationEventPublisher applicationEventPublisher,
+        RestClient exchangeClient,
+        long initialPriceMinor,
+        boolean syncEnabled,
+        MemeListingPolicy listingPolicy
+    ) {
         this.memeRepository = memeRepository;
         this.memeMapper = memeMapper;
         this.applicationEventPublisher = applicationEventPublisher;
         this.exchangeClient = exchangeClient;
         this.initialPriceMinor = initialPriceMinor;
         this.syncEnabled = syncEnabled;
+        this.listingPolicy = listingPolicy != null ? listingPolicy : MemeListingPolicy.allowAll();
     }
 
     private static RestClient buildClient(String exchangeUrl) {
@@ -116,20 +140,15 @@ public class ExchangeListingSyncService {
 
         int published = 0;
         for (Meme meme : activeMemes) {
+            if (!listingPolicy.isEligible(meme)) {
+                continue;
+            }
             String ticker = meme.getTicker().trim().toUpperCase(Locale.ROOT);
             if (listedTickers.contains(ticker)) {
                 continue;
             }
             MemeResponse response = memeMapper.toResponse(meme);
-            List<String> tags = response.tags() != null ? List.copyOf(response.tags()) : List.of();
-            applicationEventPublisher.publishEvent(MemeListed.of(
-                response.id(),
-                response.ticker(),
-                response.title(),
-                response.imageUrl(),
-                tags,
-                initialPriceMinor
-            ));
+            listingPolicy.publishListed(response, applicationEventPublisher, initialPriceMinor);
             published++;
         }
 
