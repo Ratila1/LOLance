@@ -2,6 +2,7 @@ package io.lolance.notification.dispatch;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.type.TypeReference;
+import io.lolance.notification.observability.LogMasker;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -15,24 +16,45 @@ import java.util.Map;
 
 public class TelegramApiClientImpl implements TelegramApiClient {
 
-    private final RestClient restClient;
-    private final String botToken;
+    private static final LogMasker MASKER = new LogMasker();
+
+    private final RestClient sendRestClient;
+    private final RestClient pollRestClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public TelegramApiClientImpl(String baseUrl, String botToken, Duration connectTimeout, Duration readTimeout) {
-        this.botToken = botToken;
+        this(RestClient.builder(), baseUrl, botToken, connectTimeout, readTimeout, Duration.ofSeconds(35));
+    }
+
+    public TelegramApiClientImpl(RestClient.Builder restClientBuilder,
+                                 String baseUrl,
+                                 String botToken,
+                                 Duration connectTimeout,
+                                 Duration sendReadTimeout,
+                                 Duration pollReadTimeout) {
         String normalizedBaseUrl = baseUrl.endsWith("/")
                 ? baseUrl.substring(0, baseUrl.length() - 1)
                 : baseUrl;
+        String apiBase = normalizedBaseUrl + "/bot" + botToken;
 
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(connectTimeout);
-        factory.setReadTimeout(readTimeout);
+        SimpleClientHttpRequestFactory sendFactory = new SimpleClientHttpRequestFactory();
+        sendFactory.setConnectTimeout(connectTimeout);
+        sendFactory.setReadTimeout(sendReadTimeout);
 
-        this.restClient = RestClient.builder()
-                .baseUrl(normalizedBaseUrl + "/bot" + botToken)
+        this.sendRestClient = restClientBuilder.clone()
+                .baseUrl(apiBase)
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .requestFactory(factory)
+                .requestFactory(sendFactory)
+                .build();
+
+        SimpleClientHttpRequestFactory pollFactory = new SimpleClientHttpRequestFactory();
+        pollFactory.setConnectTimeout(Duration.ofSeconds(5));
+        pollFactory.setReadTimeout(pollReadTimeout);
+
+        this.pollRestClient = restClientBuilder.clone()
+                .baseUrl(apiBase)
+                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .requestFactory(pollFactory)
                 .build();
     }
 
@@ -45,24 +67,22 @@ public class TelegramApiClientImpl implements TelegramApiClient {
                     "parse_mode", parseMode
             );
 
-            var response = restClient.post()
+            return sendRestClient.post()
                     .uri("/sendMessage")
                     .body(requestBody)
                     .exchange((request, rawResponse) -> toTelegramResponse(rawResponse));
 
-            return response;
-
         } catch (RestClientException e) {
-            throw new TelegramApiException("Failed to send message", e);
+            throw new TelegramApiException("Failed to send message: " + MASKER.mask(e.getMessage()));
         } catch (Exception e) {
-            throw new TelegramApiException("Failed to parse response", e);
+            throw new TelegramApiException("Failed to parse response: " + MASKER.mask(e.getMessage()));
         }
     }
 
     @Override
     public TelegramResponse getUpdates(int offset, int limit, int timeout) {
         try {
-            return restClient.get()
+            return pollRestClient.get()
                     .uri(uriBuilder -> uriBuilder
                             .path("/getUpdates")
                             .queryParam("offset", offset)
@@ -72,9 +92,9 @@ public class TelegramApiClientImpl implements TelegramApiClient {
                     .exchange((request, rawResponse) -> toTelegramResponse(rawResponse));
 
         } catch (RestClientException e) {
-            throw new TelegramApiException("Failed to get updates", e);
+            throw new TelegramApiException("Failed to get updates: " + MASKER.mask(e.getMessage()));
         } catch (Exception e) {
-            throw new TelegramApiException("Failed to parse response", e);
+            throw new TelegramApiException("Failed to parse response: " + MASKER.mask(e.getMessage()));
         }
     }
 
@@ -89,6 +109,10 @@ public class TelegramApiClientImpl implements TelegramApiClient {
     }
 
     public static class TelegramApiException extends RuntimeException {
+        public TelegramApiException(String message) {
+            super(message);
+        }
+
         public TelegramApiException(String message, Throwable cause) {
             super(message, cause);
         }

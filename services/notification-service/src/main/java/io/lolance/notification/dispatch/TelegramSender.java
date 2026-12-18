@@ -1,8 +1,10 @@
 package io.lolance.notification.dispatch;
 
-import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
-import io.lolance.notification.config.NotificationProperties;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.lolance.notification.domain.SendNotification;
+import io.lolance.notification.observability.LogMasker;
+import io.lolance.notification.observability.NotificationMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,32 +18,49 @@ public class TelegramSender implements NotificationSender {
     private static final Logger log = LoggerFactory.getLogger(TelegramSender.class);
 
     private final TelegramApiClient apiClient;
-    private final NotificationProperties props;
+    private final CircuitBreaker circuitBreaker;
     private final MeterRegistry meterRegistry;
+    private final NotificationMetrics metrics;
 
-    public TelegramSender(TelegramApiClient apiClient, NotificationProperties props, MeterRegistry meterRegistry) {
+    public TelegramSender(TelegramApiClient apiClient,
+                          CircuitBreaker telegramCircuitBreaker,
+                          MeterRegistry meterRegistry,
+                          NotificationMetrics metrics) {
         this.apiClient = apiClient;
-        this.props = props;
+        this.circuitBreaker = telegramCircuitBreaker;
         this.meterRegistry = meterRegistry;
+        this.metrics = metrics;
     }
 
     @Override
-    @CircuitBreaker(name = "telegram", fallbackMethod = "fallback")
     public SendOutcome send(SendNotification notification) {
+        try {
+            return circuitBreaker.executeSupplier(() -> doSend(notification));
+        } catch (CallNotPermittedException ex) {
+            log.warn("Circuit breaker OPEN for Telegram, notification={}", notification.notificationId());
+            metrics.incrementCircuitBreakerOpen("telegram");
+            return new SendOutcome.TemporaryFailure(new RuntimeException("Circuit breaker open", ex));
+        } catch (TelegramServerException | TelegramApiClientImpl.TelegramApiException ex) {
+            log.warn("Telegram temporary failure for notification={}: {}", notification.notificationId(), ex.getMessage());
+            return new SendOutcome.TemporaryFailure(ex);
+        }
+    }
+
+    private SendOutcome doSend(SendNotification notification) {
         var response = apiClient.sendMessage(notification.chatId(), notification.text(), "HTML");
-        
         meterRegistry.counter("notification_telegram_requests_total", "status", String.valueOf(response.statusCode())).increment();
 
-        // Mask bot token in logs
-        log.debug("Telegram response: status={}, chatId=***{}", response.statusCode(), 
-                String.valueOf(notification.chatId()).substring(Math.max(0, String.valueOf(notification.chatId()).length() - 4)));
+        log.debug("Telegram response: status={}, chatId={}", response.statusCode(), LogMasker.maskChatId(notification.chatId()));
 
+        if (response.statusCode() >= 500) {
+            throw new TelegramServerException("HTTP " + response.statusCode() + ": " + response.body());
+        }
         return TelegramResponseMapper.parse(response.statusCode(), response.body());
     }
 
-    private SendOutcome fallback(SendNotification notification, Exception ex) {
-        log.warn("Circuit breaker open for Telegram, notification={}", notification.notificationId());
-        meterRegistry.counter("notification_circuit_breaker_open_total", "service", "telegram").increment();
-        return new SendOutcome.TemporaryFailure(new RuntimeException("Circuit breaker open", ex));
+    private static final class TelegramServerException extends RuntimeException {
+        TelegramServerException(String message) {
+            super(message);
+        }
     }
 }

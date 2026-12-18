@@ -69,7 +69,7 @@ public class TelegramCommandRouter {
                 .fetchOne(TELEGRAM_LINKS.PLAYER_ID);
 
         if (playerId == null) {
-            return Optional.of("ℹ️ Чат не привязан. Используйте /start <код> для привязки.");
+            return Optional.of("ℹ️ Чат не привязан. Используйте /start &lt;код&gt; для привязки.");
         }
 
         long subCount = dsl.fetchCount(
