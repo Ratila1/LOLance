@@ -5,7 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,10 +27,12 @@ public class SecurityStarterConfig {
     }
 
     @Bean
-    public ApiKeyVerifier apiKeyVerifier(SecurityStarterProperties props, RestClient.Builder restClientBuilder) {
+    public ApiKeyVerifier apiKeyVerifier(SecurityStarterProperties props,
+                                         ObjectProvider<RestClient.Builder> restClientBuilderProvider) {
         return switch (props.apiKey().mode()) {
             case "local" -> new LocalApiKeyVerifier();
-            case "introspect" -> new IntrospectApiKeyVerifier(props, restClientBuilder);
+            case "introspect" -> new IntrospectApiKeyVerifier(
+                    props, restClientBuilderProvider.getIfAvailable(RestClient::builder));
             case "disabled" -> new DisabledApiKeyVerifier();
             default -> throw new IllegalStateException("Unknown api-key mode: " + props.apiKey().mode());
         };
@@ -57,15 +58,6 @@ public class SecurityStarterConfig {
             ObjectProvider<MeterRegistry> meterRegistryProvider,
             @Value("${spring.application.name:unknown}") String serviceName) {
         return new ProblemAccessDeniedHandler(meterRegistryProvider.getIfAvailable(), serviceName);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(RestClient.Builder.class)
-    public RestClient.Builder restClientBuilder() {
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout((int) Duration.ofSeconds(2).toMillis());
-        factory.setReadTimeout((int) Duration.ofSeconds(5).toMillis());
-        return RestClient.builder().requestFactory(factory);
     }
 
     // Local verifier - only for exchange service
