@@ -1,11 +1,13 @@
 package io.lolance.notification.ingest;
 
+import io.lolance.contracts.Topics;
 import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.notification.domain.TradeEvent;
 import io.lolance.notification.matching.DailyStatsService;
 import io.lolance.notification.matching.LastPriceService;
 import io.lolance.notification.matching.ProcessedTradeStatsService;
 import io.lolance.notification.matching.SubscriptionMatchingService;
+import io.lolance.notification.observability.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -25,15 +27,18 @@ public class TradeExecutedListener {
     private final DailyStatsService dailyStats;
     private final LastPriceService lastPrice;
     private final SubscriptionMatchingService matchingService;
+    private final NotificationMetrics metrics;
 
     public TradeExecutedListener(ProcessedTradeStatsService processedTradeStats,
                                  DailyStatsService dailyStats,
                                  LastPriceService lastPrice,
-                                 SubscriptionMatchingService matchingService) {
+                                 SubscriptionMatchingService matchingService,
+                                 NotificationMetrics metrics) {
         this.processedTradeStats = processedTradeStats;
         this.dailyStats = dailyStats;
         this.lastPrice = lastPrice;
         this.matchingService = matchingService;
+        this.metrics = metrics;
     }
 
     @KafkaListener(topics = "${notification.kafka.topics.trades}", groupId = "notification-service")
@@ -45,6 +50,7 @@ public class TradeExecutedListener {
             log.debug("Ignoring unknown event-type: {}", eventType);
             return;
         }
+        metrics.incrementKafkaConsumed(Topics.TRADES);
 
         // Idempotency check
         if (!processedTradeStats.markIfNew(event.eventId())) {

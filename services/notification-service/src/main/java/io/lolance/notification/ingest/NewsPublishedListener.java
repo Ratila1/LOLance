@@ -1,8 +1,10 @@
 package io.lolance.notification.ingest;
 
+import io.lolance.contracts.Topics;
 import io.lolance.contracts.events.NewsPublished;
 import io.lolance.notification.domain.NewsEvent;
 import io.lolance.notification.matching.SubscriptionMatchingService;
+import io.lolance.notification.observability.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -16,9 +18,11 @@ public class NewsPublishedListener {
     private static final Logger log = LoggerFactory.getLogger(NewsPublishedListener.class);
 
     private final SubscriptionMatchingService matchingService;
+    private final NotificationMetrics metrics;
 
-    public NewsPublishedListener(SubscriptionMatchingService matchingService) {
+    public NewsPublishedListener(SubscriptionMatchingService matchingService, NotificationMetrics metrics) {
         this.matchingService = matchingService;
+        this.metrics = metrics;
     }
 
     @KafkaListener(topics = "${notification.kafka.topics.news}", groupId = "notification-service")
@@ -29,6 +33,7 @@ public class NewsPublishedListener {
             log.debug("Ignoring unknown event-type: {}", eventType);
             return;
         }
+        metrics.incrementKafkaConsumed(Topics.NEWS);
 
         var newsEvent = new NewsEvent(
                 event.eventId(),

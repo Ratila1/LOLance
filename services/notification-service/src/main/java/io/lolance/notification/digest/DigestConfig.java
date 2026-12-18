@@ -33,7 +33,8 @@ public class DigestConfig {
     public DigestContentBuilder digestContentBuilder(
             org.jooq.DSLContext dsl,
             DigestBatchCache batchCache,
-            NotificationProperties props) {
-        return new DigestContentBuilder(dsl, batchCache, props);
+            NotificationProperties props,
+            Clock clock) {
+        return new DigestContentBuilder(dsl, batchCache, props, clock);
     }
 }

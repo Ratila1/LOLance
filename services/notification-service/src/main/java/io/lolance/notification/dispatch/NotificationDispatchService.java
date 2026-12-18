@@ -119,6 +119,7 @@ public class NotificationDispatchService {
                 notification.chatId(),
                 notification.kind(),
                 text,
+                notification.digestDay(),
                 notification.createdAt(),
                 attempt
         );
