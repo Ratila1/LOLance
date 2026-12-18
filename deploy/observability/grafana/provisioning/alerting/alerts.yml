@@ -88,6 +88,176 @@ groups:
                     type: last
                     params: []
 
+  - orgId: 1
+    name: notification
+    folder: LOLance
+    folderUid: lolance
+    interval: 1m
+    rules:
+      - uid: notification-dlq-not-empty
+        title: NotificationDlqNotEmpty
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          service: notification-service
+          team: notification
+        annotations:
+          summary: Notification DLQ is non-empty
+          description: >-
+            notification_dlq_size > 0 for 1 minute. Inspect GET /admin/dlq and
+            replay via POST /admin/dlq/replay after fixing the downstream issue.
+          runbook: docs/adr/0001-retry-scheme-and-dlq.md
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: notification_dlq_size
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
+      - uid: notification-kafka-dlt-messages
+        title: NotificationKafkaDltMessages
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          service: notification-service
+          team: notification
+        annotations:
+          summary: Poison message sent to Kafka DLT by notification-service
+          description: >-
+            increase(kafka_dlt_messages_total{service="notification-service"}[2m]) > 0.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: sum(increase(kafka_dlt_messages_total{service="notification-service"}[2m]))
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
+      - uid: notification-telegram-cb-open
+        title: NotificationTelegramCircuitBreakerOpen
+        condition: C
+        for: 30s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          service: notification-service
+          team: notification
+        annotations:
+          summary: Telegram circuit breaker is OPEN
+          description: >-
+            resilience4j_circuitbreaker_state{name="telegram",state="open"} == 1 for 30s.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: max(resilience4j_circuitbreaker_state{name="telegram",state="open"})
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0.5
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
       - uid: exchange-match-p99-high
         title: ExchangeMatchP99High
         condition: C
@@ -124,6 +294,176 @@ groups:
           - refId: C
             relativeTimeRange:
               from: 600
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0.5
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
+  - orgId: 1
+    name: notification
+    folder: LOLance
+    folderUid: lolance
+    interval: 1m
+    rules:
+      - uid: notification-dlq-not-empty
+        title: NotificationDlqNotEmpty
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          service: notification-service
+          team: notification
+        annotations:
+          summary: Notification DLQ is non-empty
+          description: >-
+            notification_dlq_size > 0 for 1 minute. Inspect GET /admin/dlq and
+            replay via POST /admin/dlq/replay after fixing the downstream issue.
+          runbook: docs/adr/0001-retry-scheme-and-dlq.md
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: notification_dlq_size
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
+      - uid: notification-kafka-dlt-messages
+        title: NotificationKafkaDltMessages
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          service: notification-service
+          team: notification
+        annotations:
+          summary: Poison message sent to Kafka DLT by notification-service
+          description: >-
+            increase(kafka_dlt_messages_total{service="notification-service"}[2m]) > 0.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: sum(increase(kafka_dlt_messages_total{service="notification-service"}[2m]))
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
+      - uid: notification-telegram-cb-open
+        title: NotificationTelegramCircuitBreakerOpen
+        condition: C
+        for: 30s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          service: notification-service
+          team: notification
+        annotations:
+          summary: Telegram circuit breaker is OPEN
+          description: >-
+            resilience4j_circuitbreaker_state{name="telegram",state="open"} == 1 for 30s.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: max(resilience4j_circuitbreaker_state{name="telegram",state="open"})
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
               to: 0
             datasourceUid: __expr__
             model:
