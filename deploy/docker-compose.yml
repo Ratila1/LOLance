@@ -2,6 +2,7 @@
 services:
   # Applications
   web-ui:
+    container_name: web-ui
     build:
       context: ../services/web-ui
       dockerfile: Dockerfile
@@ -21,6 +22,7 @@ services:
         condition: service_healthy
 
   meme-service:
+    container_name: meme-service
     build:
       context: ..
       dockerfile: services/memeservice/Dockerfile
@@ -41,7 +43,7 @@ services:
       EXCHANGE_URL: "http://exchange:8081"
       MEME_SOURCE_URL: "http://meme-source:8090"
       HYPE_NEWS_URL: "http://hype-news:8092"
-      MEME_PUBLIC_BASE_URL: "http://${PUBLIC_HOST:-localhost}:${MEME_SERVICE_PORT:-8080}"
+      MEME_PUBLIC_BASE_URL: "http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-5173}"
       MINIO_ENDPOINT: "http://minio:9000"
       MINIO_BUCKET: "${MINIO_BUCKET:-memes}"
       MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
@@ -49,6 +51,11 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318/v1/traces"
       ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}"
       INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     depends_on:
       postgres:
         condition: service_healthy
@@ -62,6 +69,7 @@ services:
         condition: service_healthy
 
   exchange:
+    container_name: exchange-service
     build:
       context: ../services/exchange-service
       dockerfile: Dockerfile
@@ -76,6 +84,7 @@ services:
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}
       ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in deploy/.env}
+      EMAIL_CODE_SECRET: ${EMAIL_CODE_SECRET:?Set EMAIL_CODE_SECRET in deploy/.env}
       JWT_ISSUER: ${JWT_ISSUER:-lolance-exchange}
       JWT_TTL_SECONDS: "${JWT_TTL_SECONDS:-3600}"
       MAIL_HOST: mailpit
@@ -86,6 +95,11 @@ services:
       APP_BASE_URL: http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-5173}
       CORS_ALLOWED_ORIGINS: "http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-5173},http://127.0.0.1:${WEB_UI_PORT:-5173}"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${EXCHANGE_PORT:-8081}:8081"
     depends_on:
@@ -100,6 +114,7 @@ services:
     restart: unless-stopped
 
   meme-source:
+    container_name: meme-source
     build: ../services/meme-source
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${MEME_SOURCE_PORT:-8082}:8090"
@@ -112,6 +127,7 @@ services:
         condition: service_healthy
 
   market-data-service:
+    container_name: market-data-service
     build:
       context: ..
       dockerfile: services/market-data-service/Dockerfile
@@ -129,6 +145,11 @@ services:
       EXCHANGE_URL: "http://exchange:8081"
       OTEL_ENABLED: "true"
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://otel-collector:4318/v1/traces"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     depends_on:
       clickhouse:
         condition: service_healthy
@@ -141,6 +162,7 @@ services:
         aliases: [market-data]
 
   notification:
+    container_name: notification-service
     build:
       context: ..
       dockerfile: services/notification-service/Dockerfile
@@ -166,6 +188,11 @@ services:
       ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}"
       INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318/v1/traces"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     depends_on:
       notification-postgres:
         condition: service_healthy
@@ -176,6 +203,7 @@ services:
     restart: unless-stopped
 
   graphql-bff:
+    container_name: graphql-bff
     build:
       context: ..
       dockerfile: services/graphql-bff/Dockerfile
@@ -188,6 +216,11 @@ services:
       MEME_SERVICE_URL: "http://meme-service:8080"
       MARKET_DATA_SERVICE_URL: "http://market-data-service:8083"
       INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     depends_on:
       exchange:
         condition: service_healthy
@@ -197,6 +230,7 @@ services:
         condition: service_healthy
 
   crowd-simulator:
+    container_name: crowd-simulator-service
     build:
       context: ..
       dockerfile: services/crowd-simulator/Dockerfile
@@ -209,6 +243,11 @@ services:
       MEME_SERVICE_URL: "http://meme-service:8080"
       OTEL_ENABLED: "true"
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://otel-collector:4318/v1/traces"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     depends_on:
       kafka-init:
         condition: service_completed_successfully
@@ -216,6 +255,7 @@ services:
         condition: service_healthy
 
   hype-news:
+    container_name: hype-news-service
     build:
       context: ..
       dockerfile: services/hype-news/Dockerfile
@@ -227,17 +267,22 @@ services:
       SPRING_DATASOURCE_USERNAME: "${NEWS_DB_USER:-news}"
       SPRING_DATASOURCE_PASSWORD: "${NEWS_DB_PASSWORD:?Set NEWS_DB_PASSWORD in deploy/.env}"
       SPRING_JPA_HIBERNATE_DDL_AUTO: "validate"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     depends_on:
       news-postgres:
         condition: service_healthy
 
   market-maker:
+    container_name: market-maker-service
     build:
       context: ../services/market-maker
       dockerfile: Dockerfile
     image: meme-exchange-market-maker:latest
     deploy:
-      replicas: 1
       resources:
         limits:
           cpus: "1.0"
@@ -250,6 +295,7 @@ services:
       EXCHANGE_URL: http://exchange:8081
       MARKET_DATA_URL: http://market-data-service:8083
       MM_API_KEY: ${MM_API_KEY:?Set MM_API_KEY in deploy/.env}
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${MARKET_MAKER_PORT:-8093}:8093"
     depends_on:
@@ -258,6 +304,7 @@ services:
 
   # Storage and messaging
   postgres:
+    container_name: postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${DB_NAME:-memeservice}"
@@ -275,6 +322,7 @@ services:
       retries: 20
 
   exchange-postgres:
+    container_name: exchange-postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${EXCHANGE_DB_NAME:-exchange}"
@@ -291,6 +339,7 @@ services:
       retries: 20
 
   meme-starter-db:
+    container_name: meme-starter-db
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${STARTER_DB_NAME:-meme_starter}"
@@ -308,6 +357,7 @@ services:
       retries: 20
 
   news-postgres:
+    container_name: news-postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${NEWS_DB_NAME:-news}"
@@ -324,6 +374,7 @@ services:
       retries: 20
 
   notification-postgres:
+    container_name: notification-postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: "${NOTIFICATION_DB_NAME:-notification}"
@@ -340,6 +391,7 @@ services:
       retries: 20
 
   redis:
+    container_name: redis
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
@@ -351,7 +403,12 @@ services:
       retries: 20
 
   clickhouse:
+    container_name: clickhouse
     image: clickhouse/clickhouse-server:24.8
+    deploy:
+      resources:
+        limits:
+          memory: 768M
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${CLICKHOUSE_PORT:-8123}:8123"
     environment:
@@ -367,6 +424,7 @@ services:
       retries: 20
 
   rabbitmq:
+    container_name: rabbitmq
     image: rabbitmq:3-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-lolance}
@@ -381,6 +439,7 @@ services:
       retries: 10
 
   mailpit:
+    container_name: mailpit
     image: axllent/mailpit:latest
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${MAIL_SMTP_PORT:-1025}:1025"
@@ -392,6 +451,7 @@ services:
       retries: 10
 
   kafka:
+    container_name: kafka
     image: apache/kafka:4.0.0
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${KAFKA_PORT:-9092}:9092"
@@ -424,6 +484,7 @@ services:
       start_period: 15s
 
   kafka-init:
+    container_name: kafka-init
     image: apache/kafka:4.0.0
     depends_on:
       kafka:
@@ -459,7 +520,12 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" --list
 
   debezium-connect:
+    container_name: debezium-connect
     image: quay.io/debezium/connect:latest
+    deploy:
+      resources:
+        limits:
+          memory: 768M
     depends_on:
       postgres:
         condition: service_healthy
@@ -482,7 +548,7 @@ services:
       VALUE_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
       KEY_CONVERTER_SCHEMAS_ENABLE: "false"
       VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
-      KAFKA_HEAP_OPTS: "-Xms512m -Xmx1g"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
       DEBEZIUM_CONNECTOR_NAME: "${DEBEZIUM_CONNECTOR_NAME:-multi-table-outbox-connector}"
       DEBEZIUM_TASKS_MAX: "${DEBEZIUM_TASKS_MAX:-1}"
       POSTGRES_HOST: postgres
@@ -511,6 +577,7 @@ services:
       start_period: 20s
 
   minio:
+    container_name: minio
     image: pgsty/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -530,6 +597,7 @@ services:
       start_period: 10s
 
   minio-init:
+    container_name: minio-init
     image: pgsty/mc:latest
     depends_on:
       minio:
@@ -548,7 +616,9 @@ services:
 
   # Observability
   prometheus:
+    container_name: prometheus
     image: prom/prometheus:v3.7.3
+    profiles: ["observability"]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -563,7 +633,9 @@ services:
     restart: unless-stopped
 
   grafana:
+    container_name: grafana
     image: grafana/grafana:12.3.1
+    profiles: ["observability"]
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in deploy/.env}
@@ -589,7 +661,9 @@ services:
     restart: unless-stopped
 
   otel-collector:
+    container_name: otel-collector
     image: otel/opentelemetry-collector-contrib:0.140.0
+    profiles: ["observability"]
     command:
       - --config=/etc/otelcol/config.yaml
     volumes:
@@ -604,7 +678,9 @@ services:
     restart: unless-stopped
 
   tempo:
+    container_name: tempo
     image: grafana/tempo:2.8.1
+    profiles: ["observability"]
     command:
       - -config.file=/etc/tempo.yaml
     volumes:

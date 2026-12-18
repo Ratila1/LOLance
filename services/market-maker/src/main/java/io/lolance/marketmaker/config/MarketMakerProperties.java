@@ -34,7 +34,8 @@ public record MarketMakerProperties(
         long requestTimeoutMs,
         long maxBackoffSeconds,
         int maxRequestsPerSecond,
-        long failureBackoffMaxSeconds
+        long failureBackoffMaxSeconds,
+        double repriceRelativeThreshold
 ) {
 
     public MarketMakerProperties {
@@ -66,6 +67,10 @@ public record MarketMakerProperties(
         if (repriceThresholdMinor < 0) {
             throw new IllegalArgumentException(
                     "mm.reprice-threshold-minor must be >= 0, got " + repriceThresholdMinor);
+        }
+        if (!Double.isFinite(repriceRelativeThreshold) || repriceRelativeThreshold < 0 || repriceRelativeThreshold >= 1) {
+            throw new IllegalArgumentException(
+                    "mm.reprice-relative-threshold must be in [0, 1), got " + repriceRelativeThreshold);
         }
         if (!Double.isFinite(skewStrength) || skewStrength < 0 || skewStrength > 1) {
             throw new IllegalArgumentException("mm.skew-strength must be in [0, 1], got " + skewStrength);
@@ -119,6 +124,7 @@ public record MarketMakerProperties(
                 + ", requestTimeoutMs=" + requestTimeoutMs
                 + ", maxBackoffSeconds=" + maxBackoffSeconds
                 + ", maxRequestsPerSecond=" + maxRequestsPerSecond
-                + ", failureBackoffMaxSeconds=" + failureBackoffMaxSeconds + "]";
+                + ", failureBackoffMaxSeconds=" + failureBackoffMaxSeconds
+                + ", repriceRelativeThreshold=" + repriceRelativeThreshold + "]";
     }
 }

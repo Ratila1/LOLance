@@ -88,9 +88,13 @@ exchange:
       secret: ${JWT_SECRET}
       issuer: ${JWT_ISSUER:lolance-exchange}
       ttl-seconds: ${JWT_TTL_SECONDS:3600}
+  auth:
+    code-secret: ${EMAIL_CODE_SECRET:}
+    code-ttl-minutes: ${EMAIL_CODE_TTL_MINUTES:10}
+    code-max-attempts: ${EMAIL_CODE_MAX_ATTEMPTS:5}
+    code-resend-cooldown-seconds: ${EMAIL_CODE_RESEND_COOLDOWN_SECONDS:60}
   mail:
     from: ${MAIL_FROM:no-reply@lolance.local}
-    base-url: ${APP_BASE_URL:http://localhost:8081}
   bootstrap:
     market-maker-api-key: ${BOOTSTRAP_MM_API_KEY:}
     initial-balance-minor: ${INITIAL_BALANCE_MINOR:1000000}

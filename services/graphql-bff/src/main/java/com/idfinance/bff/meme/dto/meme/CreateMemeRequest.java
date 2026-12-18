@@ -9,6 +9,18 @@ public record CreateMemeRequest(
         String imagePath,
         String contentType,
         Long fileSizeBytes,
-        Set<String> tags
+        Set<String> tags,
+        String imageBase64
 ) {
+    public CreateMemeRequest(
+            String ticker,
+            String title,
+            String description,
+            String imagePath,
+            String contentType,
+            Long fileSizeBytes,
+            Set<String> tags
+    ) {
+        this(ticker, title, description, imagePath, contentType, fileSizeBytes, tags, null);
+    }
 }

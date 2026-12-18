@@ -42,8 +42,15 @@ export function makeSeries(meme: Meme, range: Range, n = 24): number[] {
 }
 
 export function axisTicks(values: number[]) {
-  const top = Math.ceil(Math.max(...values) / 5) * 5
-  const bottom = Math.floor(Math.min(...values) / 5) * 5
+  const finite = values.filter(Number.isFinite)
+  if (finite.length === 0) return { top: 1, bottom: 0, ticks: [1, 1, 0, 0] }
+
+  let top = Math.ceil(Math.max(...finite) / 5) * 5
+  let bottom = Math.floor(Math.min(...finite) / 5) * 5
+  if (top === bottom) {
+    top += 5
+    bottom -= 5
+  }
   const step = (top - bottom) / 3
   return { top, bottom, ticks: [0, 1, 2, 3].map((i) => Math.round(top - step * i)) }
 }

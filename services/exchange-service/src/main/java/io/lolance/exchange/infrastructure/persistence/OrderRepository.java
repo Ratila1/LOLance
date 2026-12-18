@@ -37,6 +37,7 @@ public class OrderRepository {
                 .set(ORDERS.PRICE_MINOR, order.priceMinor())
                 .set(ORDERS.FILLED_QUANTITY, order.filledQuantity())
                 .set(ORDERS.STATUS, order.status().name())
+                .set(ORDERS.STATUS_REASON, order.statusReason())
                 .set(ORDERS.SEQ, order.seq())
                 .set(ORDERS.CREATED_AT, order.createdAt().atOffset(ZoneOffset.UTC))
                 .set(ORDERS.UPDATED_AT, order.updatedAt().atOffset(ZoneOffset.UTC))
@@ -87,7 +88,7 @@ public class OrderRepository {
         String priceDir = oppositeSide == OrderSide.BUY ? "DESC" : "ASC";
         String sql = """
                 select o.id, o.player_id, o.ticker, o.side, o.type, o.quantity, o.price_minor,
-                       o.filled_quantity, o.status, o.seq, o.created_at, o.updated_at
+                       o.filled_quantity, o.status, o.status_reason, o.seq, o.created_at, o.updated_at
                 from orders o
                 where o.id in (
                     select c.id from (
@@ -185,9 +186,10 @@ public class OrderRepository {
                 .execute();
     }
 
-    public void updateStatus(UUID orderId, OrderStatus status, Instant updatedAt) {
+    public void updateStatusAndReason(UUID orderId, OrderStatus status, String reason, Instant updatedAt) {
         dsl.update(ORDERS)
                 .set(ORDERS.STATUS, status.name())
+                .set(ORDERS.STATUS_REASON, reason)
                 .set(ORDERS.UPDATED_AT, updatedAt.atOffset(ZoneOffset.UTC))
                 .where(ORDERS.ID.eq(orderId))
                 .execute();
@@ -206,7 +208,8 @@ public class OrderRepository {
                 OrderStatus.valueOf(r.get("status", String.class)),
                 ((Number) r.get("seq")).longValue(),
                 r.get("created_at", OffsetDateTime.class).toInstant(),
-                r.get("updated_at", OffsetDateTime.class).toInstant()
+                r.get("updated_at", OffsetDateTime.class).toInstant(),
+                r.get("status_reason", String.class)
         );
     }
 
@@ -223,7 +226,8 @@ public class OrderRepository {
                 OrderStatus.valueOf(r.get(ORDERS.STATUS)),
                 r.get(ORDERS.SEQ),
                 r.get(ORDERS.CREATED_AT).toInstant(),
-                r.get(ORDERS.UPDATED_AT).toInstant()
+                r.get(ORDERS.UPDATED_AT).toInstant(),
+                r.get(ORDERS.STATUS_REASON)
         );
     }
 }

@@ -1,71 +1,14 @@
 import re
-import zlib
 from bs4 import BeautifulSoup
 import httpx
 
 from app.ad_filter import is_ad_text
 from app.config import MemeSourceEnum, TELEGRAM_CHANNEL_MAP
 from app.models import RawMemeCandidate
+from app.title_sanitizer import generate_fallback_title, sanitize_title
 
 _BG_URL_RE = re.compile(r"background-image:\s*url\(['\"]?([^'\")]+)['\"]?\)")
 _URL_RE = re.compile(r"https?://\S+|t\.me/\S+", re.IGNORECASE)
-
-_CHANNEL_FALLBACK_TITLES: dict[str, list[str]] = {
-    "ithumor": [
-        "Когда прод упал в пятницу вечером",
-        "Фикс на пять минут затянулся до утра",
-        "Код работает, но никто не знает почему",
-        "Деплой без тестов: верим в лучшее",
-        "Тот самый созвон, который мог быть письмом",
-        "Пятничный релиз и спокойные выходные",
-        "Когда нашёл свой же комментарий в коде",
-        "Джуниор против легаси-монолита",
-    ],
-    "twitt_ota": [
-        "Тред, который объясняет вообще всё",
-        "Коротко о главном за сегодня",
-        "Мысль дня из ленты",
-        "Тот самый пост, под которым кипит спор",
-        "Скрин, который невозможно не сохранить",
-        "Идеальная формулировка ситуации",
-        "Когда интернет снова попал в точку",
-        "Хроники сегодняшней ленты",
-    ],
-    "memachh": [
-        "Жиза дня в одной картинке",
-        "Настроение: режим энергосбережения",
-        "Когда план пошёл по своему сценарию",
-        "Уровень спокойствия — капибара",
-        "Ситуация, знакомая абсолютно каждому",
-        "Ожидание и реальность в одном кадре",
-        "Когда просто хотел отдохнуть",
-        "Классика понедельника",
-    ],
-    "retra": [
-        "Находка дня с просторов сети",
-        "Тот самый мем из горячего",
-        "Свежий завоз из вечерней ленты",
-        "Картинка со звуком",
-        "Когда комментарий смешнее самого поста",
-        "Выбор редакции на сегодня",
-        "Мем, который уже ушёл в репосты",
-        "Редкий экземпляр в коллекцию",
-    ],
-}
-
-_DEFAULT_FALLBACK_TITLES: list[str] = [
-    "Свежий мем из ленты",
-    "Находка дня",
-    "Тот самый момент",
-    "Жиза в одном кадре",
-    "Мем дня от сообщества",
-]
-
-
-def generate_fallback_title(channel: str, seed: str) -> str:
-    pool = _CHANNEL_FALLBACK_TITLES.get(channel, _DEFAULT_FALLBACK_TITLES)
-    idx = zlib.crc32(f"{channel}:{seed}".encode("utf-8")) % len(pool)
-    return pool[idx]
 
 
 def _extract_title_and_description(text: str | None, channel: str, msg_id: str) -> tuple[str, str | None]:
@@ -78,6 +21,7 @@ def _extract_title_and_description(text: str | None, channel: str, msg_id: str) 
     title = cleaned[:120].rstrip()
     if len(cleaned) > 120:
         title = f"{title}..."
+    title = sanitize_title(title, seed=msg_id, channel=channel)
     description = cleaned if len(cleaned) > 120 else None
     return title, description
 

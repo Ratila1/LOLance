@@ -1,5 +1,8 @@
 package com.lolance.memeservice.event;
 
+import com.lolance.memeservice.event.HypeEvent;
+import com.lolance.memeservice.event.MemeReacted;
+import com.lolance.memeservice.event.ReactionType;
 import com.lolance.memeservice.model.OutboxEvent;
 import com.lolance.memeservice.repository.OutboxEventRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -71,6 +74,22 @@ public class AfterCommitMemeEventListener {
     public void onNewsPublished(NewsPublished event) {
         if (!outboxEnabled) {
             eventPublisher.publishNewsPublished(event);
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onMemeReacted(MemeReacted event) {
+        if (event.views() > 0) {
+            eventPublisher.publishHypeEvent(HypeEvent.of(
+                event.memeId(), event.ticker(), ReactionType.VIEW, event.views(), event.source()));
+        }
+        if (event.likes() > 0) {
+            eventPublisher.publishHypeEvent(HypeEvent.of(
+                event.memeId(), event.ticker(), ReactionType.LIKE, event.likes(), event.source()));
+        }
+        if (event.reposts() > 0) {
+            eventPublisher.publishHypeEvent(HypeEvent.of(
+                event.memeId(), event.ticker(), ReactionType.REPOST, event.reposts(), event.source()));
         }
     }
 

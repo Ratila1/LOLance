@@ -1,5 +1,6 @@
 package com.idfinance.bff.meme.controller;
 
+import com.idfinance.bff.core.util.AuthContextHelper;
 import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.meme.dto.meme.MemeAnalyticsDto;
 import com.idfinance.bff.meme.dto.meme.MemeReactionRequest;
@@ -34,7 +35,7 @@ public class MemeReactionController {
             @Argument UUID id,
             @Argument MemeReactionRequest input
     ) {
-        String effectiveToken = resolveInternalToken(internalToken, auth);
+        String effectiveToken = AuthContextHelper.resolveInternalToken(internalToken, auth, configuredInternalToken);
         return memeReactionService.recordReactions(effectiveToken, id, input);
     }
 
@@ -45,25 +46,7 @@ public class MemeReactionController {
             @Argument String idOrTicker,
             @Argument SpecReactionRequest input
     ) {
-        String effectiveToken = resolveInternalToken(internalToken, auth);
+        String effectiveToken = AuthContextHelper.resolveInternalToken(internalToken, auth, configuredInternalToken);
         return memeReactionService.publishReaction(effectiveToken, idOrTicker, input);
-    }
-
-    private String resolveInternalToken(String headerInternalToken, AuthContext auth) {
-        if (headerInternalToken != null && !headerInternalToken.isBlank()) {
-            return headerInternalToken;
-        }
-        if (hasUserAuth(auth) && configuredInternalToken != null && !configuredInternalToken.isBlank()) {
-            return configuredInternalToken;
-        }
-        return headerInternalToken;
-    }
-
-    private static boolean hasUserAuth(AuthContext auth) {
-        if (auth == null) {
-            return false;
-        }
-        return auth.normalizedBearer() != null
-                || (auth.apiKey() != null && !auth.apiKey().isBlank());
     }
 }

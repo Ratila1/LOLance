@@ -1,10 +1,12 @@
 package com.idfinance.bff.meme.controller;
 
+import com.idfinance.bff.core.util.AuthContextHelper;
+import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.meme.dto.meme.CreateMemeRequest;
 import com.idfinance.bff.meme.dto.meme.MemeDto;
 import com.idfinance.bff.meme.dto.page.PageDto;
 import com.idfinance.bff.meme.service.MemeService;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -16,10 +18,18 @@ import java.util.Set;
 import java.util.UUID;
 
 @Controller
-@RequiredArgsConstructor
 public class MemeController {
 
     private final MemeService memeService;
+    private final String configuredInternalToken;
+
+    public MemeController(
+            MemeService memeService,
+            @Value("${INTERNAL_TOKEN:}") String configuredInternalToken
+    ) {
+        this.memeService = memeService;
+        this.configuredInternalToken = configuredInternalToken;
+    }
 
     @QueryMapping
     public PageDto<MemeDto> memes(
@@ -58,9 +68,13 @@ public class MemeController {
     public MemeDto createMeme(
             @ContextValue(name = "adminToken", required = false) String adminToken,
             @ContextValue(name = "internalToken", required = false) String internalToken,
+            @ContextValue(name = "authContext", required = false) AuthContext auth,
             @Argument CreateMemeRequest input
     ) {
-        return memeService.createMeme(adminToken, internalToken, input);
+        String effectiveInternalToken = (adminToken != null && !adminToken.isBlank())
+                ? internalToken
+                : AuthContextHelper.resolveInternalToken(internalToken, auth, configuredInternalToken);
+        return memeService.createMeme(adminToken, effectiveInternalToken, input);
     }
 
     @MutationMapping

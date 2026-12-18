@@ -32,7 +32,7 @@ public class CrowdReactionGenerator {
             count++;
         }
         while (count > 0) {
-            int amount = Math.min(count, 100_000);
+            int amount = Math.min(count, 10_000);
             batches.add(new ReactionBatch(ticker, type, amount));
             count -= amount;
         }
