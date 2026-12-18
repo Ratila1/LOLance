@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import App from '@/App'
@@ -82,6 +82,8 @@ const CANDLES: Record<string, ReturnType<typeof candle>[]> = {
 interface MockOptions {
   failInstruments?: number
   holdInstruments?: boolean
+  instruments?: TestInstrument[]
+  memes?: TestMeme[]
   candlesByTicker?: Record<string, ReturnType<typeof candle>[]>
   failCandle?: (ticker: string, interval: string, call: number) => boolean
   orders?: TestOrder[]
@@ -137,11 +139,12 @@ function installMock(options: MockOptions = {}) {
         if (state.instrumentCalls <= (options.failInstruments ?? 0)) {
           return new Response('{}', { status: 500 })
         }
-        return json({ data: { instruments: INSTRUMENTS } })
+        return json({ data: { instruments: options.instruments ?? INSTRUMENTS } })
       }
       if (query.includes('GetMemesBatch')) {
         const requested = Array.isArray(variables.tickers) ? (variables.tickers as string[]) : []
-        const memes = requested.length ? MEMES.filter((m) => requested.includes(m.ticker)) : MEMES
+        const known = options.memes ?? MEMES
+        const memes = requested.length ? known.filter((m) => requested.includes(m.ticker)) : known
         return json({ data: { memesBatch: memes } })
       }
       if (query.includes('GetMyOrders')) {
@@ -313,6 +316,98 @@ describe('WP-3: catalog lifecycle and real charts', () => {
       expect(document.querySelectorAll('.chart__candle').length).toBeGreaterThanOrEqual(2)
     })
     expect(document.querySelectorAll('.chart__wick').length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('Market pagination', () => {
+  const pagedInstruments: TestInstrument[] = Array.from({ length: 12 }, (_, index) => {
+    const number = String(index + 1).padStart(2, '0')
+    return {
+      ticker: `T${number}`,
+      memeId: `meme-${number}`,
+      status: 'TRADING',
+      lastPriceMinor: 1000 + index,
+      totalShares: 1000,
+      listedAt: '2026-12-16T10:00:00Z',
+    }
+  })
+
+  const pagedMemes: TestMeme[] = pagedInstruments.map((instrument, index) => {
+    const number = String(index + 1).padStart(2, '0')
+    return {
+      id: instrument.memeId,
+      ticker: instrument.ticker,
+      title: `Мем ${number}`,
+      description: `Описание ${number}`,
+      imageUrl: `/images/meme-${number}.webp`,
+      contentType: 'image/webp',
+      fileSizeBytes: null,
+      source: 'STARTER',
+      sourceChannel: 'test',
+      viralityScore: 50,
+      trendPhase: 'STABLE',
+      status: 'ACTIVE',
+      tags: [],
+      createdAt: '2026-12-16T10:00:00Z',
+      updatedAt: '2026-12-16T10:00:00Z',
+    }
+  })
+
+  it('shows one page of quotes, switches pages and loads sparklines only for the visible page', async () => {
+    const state = installMock({ instruments: pagedInstruments, memes: pagedMemes, candlesByTicker: {} })
+    renderAt('/exchange')
+
+    expect(
+      await screen.findByText('Показано 1–10 из 12 мемов · Биржевые котировки'),
+    ).toBeInTheDocument()
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('Мем 01')).toBeInTheDocument()
+    expect(within(table).getByText('Мем 10')).toBeInTheDocument()
+    expect(within(table).queryByText('Мем 11')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Предыдущая страница' })).toBeDisabled()
+
+    await waitFor(() => expect(state.candleCalls.has('T01:1h')).toBe(true))
+    expect(state.candleCalls.has('T11:1h')).toBe(false)
+    expect(state.candleCalls.has('T12:1h')).toBe(false)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Страница 2' }))
+    expect(
+      await screen.findByText('Показано 11–12 из 12 мемов · Биржевые котировки'),
+    ).toBeInTheDocument()
+    expect(within(table).getByText('Мем 11')).toBeInTheDocument()
+    expect(within(table).getByText('Мем 12')).toBeInTheDocument()
+    expect(within(table).queryByText('Мем 01')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Следующая страница' })).toBeDisabled()
+    await waitFor(() => expect(state.candleCalls.has('T11:1h')).toBe(true))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Предыдущая страница' }))
+    expect(
+      await screen.findByText('Показано 1–10 из 12 мемов · Биржевые котировки'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Страница 1' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('resets to the first page when search or page size changes', async () => {
+    installMock({ instruments: pagedInstruments, memes: pagedMemes, candlesByTicker: {} })
+    renderAt('/exchange?page=2')
+
+    expect(
+      await screen.findByText('Показано 11–12 из 12 мемов · Биржевые котировки'),
+    ).toBeInTheDocument()
+
+    await userEvent.type(screen.getByPlaceholderText('Поиск мема'), 'T')
+    expect(
+      await screen.findByText('Показано 1–10 из 12 мемов · Биржевые котировки'),
+    ).toBeInTheDocument()
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('Мем 01')).toBeInTheDocument()
+    expect(within(table).queryByText('Мем 11')).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByLabelText('Мемов на странице'), '20')
+    expect(
+      await screen.findByText('Показано 1–12 из 12 мемов · Биржевые котировки'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Страницы котировок' })).not.toBeInTheDocument()
   })
 })
 

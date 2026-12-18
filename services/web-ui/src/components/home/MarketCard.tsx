@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useExchange } from '@/store/ExchangeContext'
 import { changeDirection, formatChange, formatPrice } from '@/utils/format'
 import { ButtonLink } from '../ui/Button'
@@ -5,10 +6,18 @@ import { MemeTile } from '../ui/MemeTile'
 import { Sparkline } from '../ui/Sparkline'
 
 export function MarketCard() {
-  const { status, error, isLive, isDemo, isStale, instruments, retryMarket } = useExchange()
+  const { status, error, isLive, isDemo, isStale, instruments, retryMarket, requestSeries } = useExchange()
   const loading = status === 'loading'
   const failed = status === 'error' && instruments.length === 0
   const topRows = instruments.slice(0, 4)
+  const topTickers = topRows.map((m) => m.ticker).join(',')
+
+  useEffect(() => {
+    if (status !== 'live' || topRows.length === 0) return
+    void requestSeries(topRows)
+    // topRows получает новую ссылку на каждом тике котировок; следим за составом тикеров.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, topTickers, requestSeries])
 
   return (
     <section className="card" aria-labelledby="market-title">

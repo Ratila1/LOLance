@@ -101,6 +101,8 @@ interface Ctx {
   accountError: string | null
   accountLoading: boolean
   seriesLoading: boolean
+  /** Догружает часовые свечи для переданных тикеров; уже загруженные пропускает. */
+  requestSeries: (sources: ListingSeriesSource[]) => Promise<void>
   instruments: MarketInstrument[]
   getInstrument: (idOrTicker: string) => MarketInstrument | undefined
   cash: number
@@ -279,47 +281,58 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
   const abortRef = useRef<AbortController | null>(null)
   const inFlightRef = useRef<Promise<void> | null>(null)
   const requestIdRef = useRef(0)
-  const seriesRequestIdRef = useRef(0)
   const lastLoadedAtRef = useRef(0)
+  const seriesRequestedRef = useRef(new Set<string>())
+  const seriesInFlightRef = useRef(new Set<string>())
+  const seriesPendingRef = useRef(0)
+  const seriesGenerationRef = useRef(0)
 
-  const loadSeries = useCallback(async (sources: ListingSeriesSource[], signal: AbortSignal) => {
-    const seriesRequestId = ++seriesRequestIdRef.current
+  const requestSeries = useCallback(async (sources: ListingSeriesSource[]) => {
     const unique = new Map<string, ListingSeriesSource>()
     for (const source of sources) {
       const ticker = source.ticker.toUpperCase()
       if (!ticker || unique.has(ticker)) continue
       unique.set(ticker, { ...source, ticker })
     }
-    const items = [...unique.values()]
-    if (items.length === 0) {
-      setSeriesLoading(false)
-      return
-    }
+    const items = [...unique.values()].filter(
+      (item) => !seriesRequestedRef.current.has(item.ticker) && !seriesInFlightRef.current.has(item.ticker),
+    )
+    if (items.length === 0) return
+
+    const generation = seriesGenerationRef.current
+    for (const item of items) seriesInFlightRef.current.add(item.ticker)
+    seriesPendingRef.current += 1
     setSeriesLoading(true)
+
     const results = new Map<string, number[]>()
     try {
       await mapLimit(items, 4, async (item) => {
-        if (signal.aborted) return
+        const ticker = item.ticker.toUpperCase()
         try {
-          const ticker = item.ticker.toUpperCase()
-          const candles = await fetchCandlesCached(ticker, '1h', 24, signal)
+          const candles = await fetchCandlesCached(ticker, '1h', 24)
           if (!Array.isArray(candles)) return
           const values = withListingBaseline(candles.slice(-24), item)
             .map((candle) => candle.close / 100)
             .filter((value) => Number.isFinite(value))
           if (values.length >= 2) results.set(ticker, values)
+          seriesRequestedRef.current.add(ticker)
         } catch {
           // Ошибка одного тикера не валит остальные: строка покажет «нет данных».
+          // Тикер не помечаем загруженным, чтобы следующий запрос мог повторить попытку.
+        } finally {
+          seriesInFlightRef.current.delete(ticker)
         }
       })
-      if (signal.aborted || seriesRequestId !== seriesRequestIdRef.current) return
-      setSeriesByTicker((prev) => {
-        const next = { ...prev }
-        for (const [ticker, values] of results) next[ticker] = values
-        return next
-      })
+      if (results.size > 0 && generation === seriesGenerationRef.current) {
+        setSeriesByTicker((prev) => {
+          const next = { ...prev }
+          for (const [ticker, values] of results) next[ticker] = values
+          return next
+        })
+      }
     } finally {
-      if (!signal.aborted && seriesRequestId === seriesRequestIdRef.current) setSeriesLoading(false)
+      seriesPendingRef.current = Math.max(0, seriesPendingRef.current - 1)
+      if (seriesPendingRef.current === 0) setSeriesLoading(false)
     }
   }, [])
 
@@ -405,7 +418,6 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
           lastLoadedAtRef.current = Date.now()
           setStatus('live')
           setError(null)
-          void loadSeries(mapped, signal)
           return
         } catch (err) {
           if (signal.aborted) break
@@ -426,7 +438,9 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
         return
       }
       setLiveInstruments([])
-      seriesRequestIdRef.current += 1
+      seriesGenerationRef.current += 1
+      seriesRequestedRef.current.clear()
+      seriesInFlightRef.current.clear()
       setSeriesByTicker({})
       setSeriesLoading(false)
       setStatus('error')
@@ -442,7 +456,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
     })
     inFlightRef.current = tracked
     return tracked
-  }, [loadSeries])
+  }, [])
 
   const refreshAccount = useCallback(async (): Promise<boolean> => {
     if (status !== 'live' || !isAuthenticated) {
@@ -772,6 +786,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       accountError,
       accountLoading,
       seriesLoading,
+      requestSeries,
       instruments,
       getInstrument,
       cash,
@@ -791,6 +806,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       accountError,
       accountLoading,
       seriesLoading,
+      requestSeries,
       instruments,
       getInstrument,
       cash,

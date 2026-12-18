@@ -49,6 +49,22 @@
 .signal .change { display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem; }
 .market-table .col-spark { width: 78px; }
 
+/* Пагинация котировок */
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+.pagination__pages { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pagination__btn {
+  min-width: 30px; min-height: 30px; padding: 0 8px;
+  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; line-height: 1;
+  color: var(--color-plum); background: var(--color-paper);
+  border: 1.5px solid var(--color-line-strong); cursor: pointer;
+}
+.pagination__btn:hover:not(:disabled) { background: var(--color-lavender-soft); }
+.pagination__btn[aria-current='page'] { background: var(--color-lime); border-color: var(--color-plum); }
+.pagination__btn:disabled { opacity: 0.4; cursor: default; }
+.pagination__btn--nav { font-family: var(--font-body); font-size: 0.72rem; font-weight: 700; }
+.pagination__gap { padding-inline: 2px; font-family: var(--font-mono); font-size: 0.68rem; color: var(--color-muted); }
+.quotes-card { scroll-margin-top: 24px; }
+
 /* Боковые карточки */
 .info-title { margin-top: 12px; font-family: var(--font-display); font-weight: 800; font-size: clamp(1.05rem, 1.6vw, 1.3rem); letter-spacing: -0.03em; line-height: 1.15; }
 .aside-big { margin-top: 10px; font-family: var(--font-display); font-weight: 800; font-size: clamp(1.4rem, 2.2vw, 1.8rem); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }

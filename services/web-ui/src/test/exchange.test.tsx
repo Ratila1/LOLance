@@ -55,7 +55,7 @@ describe('exchange pages', () => {
     renderAt('/exchange')
     await userEvent.type(screen.getByPlaceholderText('Поиск мема'), 'кот')
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
-    expect(screen.getByText('1 мем · Демо-котировки')).toBeInTheDocument()
+    expect(screen.getByText('Показано 1–1 из 1 мем · Демо-котировки')).toBeInTheDocument()
   })
   it('trade form executes demo order and updates balance', async () => {
     renderAt('/exchange/trade')
