@@ -3,7 +3,6 @@ package com.lolance.memeservice.service.impl;
 import com.lolance.memeservice.dto.CreateMemeRequest;
 import com.lolance.memeservice.dto.IngestedMemeDto;
 import com.lolance.memeservice.dto.MemeReactionRequest;
-import com.lolance.memeservice.event.MemeEventPublisher;
 import com.lolance.memeservice.event.MemeReacted;
 import com.lolance.memeservice.exception.DuplicateMemeException;
 import com.lolance.memeservice.integration.exchange.MemeListingPolicy;
@@ -58,9 +57,6 @@ class MemeServiceImplTest {
 
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
-
-    @Mock
-    private MemeEventPublisher memeEventPublisher;
 
     @Mock
     private ReactionBufferService reactionBufferService;

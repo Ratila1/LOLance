@@ -1,7 +1,7 @@
 package com.lolance.memeservice.integration.exchange;
 
 import com.lolance.memeservice.dto.MemeResponse;
-import com.lolance.memeservice.event.MemeListed;
+import com.lolance.memeservice.event.MemeExchangePublishRequested;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.Meme;
 import com.lolance.memeservice.model.enums.ForecastDirection;
@@ -55,7 +55,7 @@ class ExchangeListingSyncServiceTest {
         int count = service.syncMissingListings();
 
         assertThat(count).isEqualTo(1);
-        verify(publisher, times(1)).publishEvent(any(MemeListed.class));
+        verify(publisher, times(1)).publishEvent(any(MemeExchangePublishRequested.class));
         server.verify();
     }
 
@@ -113,7 +113,7 @@ class ExchangeListingSyncServiceTest {
         int count = service.syncMissingListings();
 
         assertThat(count).isEqualTo(1);
-        verify(publisher, times(1)).publishEvent(any(MemeListed.class));
+        verify(publisher, times(1)).publishEvent(any(MemeExchangePublishRequested.class));
         server.verify();
     }
 

@@ -35,8 +35,38 @@ public record MarketMakerProperties(
         long maxBackoffSeconds,
         int maxRequestsPerSecond,
         long failureBackoffMaxSeconds,
-        double repriceRelativeThreshold
+        double repriceRelativeThreshold,
+        double maxAnchorStepRatio
 ) {
+
+    public MarketMakerProperties(
+            String exchangeUrl,
+            String marketDataUrl,
+            String apiKey,
+            long refreshMs,
+            long initialDelayMs,
+            long spreadMinor,
+            int levels,
+            long levelSize,
+            double fairK,
+            double fairH0,
+            long repriceThresholdMinor,
+            double skewStrength,
+            long maxPositionPerTicker,
+            String hypeWindow,
+            long hypeMaxAgeSeconds,
+            long cycleBudgetMs,
+            long connectTimeoutMs,
+            long requestTimeoutMs,
+            long maxBackoffSeconds,
+            int maxRequestsPerSecond,
+            long failureBackoffMaxSeconds,
+            double repriceRelativeThreshold) {
+        this(exchangeUrl, marketDataUrl, apiKey, refreshMs, initialDelayMs, spreadMinor, levels, levelSize,
+                fairK, fairH0, repriceThresholdMinor, skewStrength, maxPositionPerTicker, hypeWindow,
+                hypeMaxAgeSeconds, cycleBudgetMs, connectTimeoutMs, requestTimeoutMs, maxBackoffSeconds,
+                maxRequestsPerSecond, failureBackoffMaxSeconds, repriceRelativeThreshold, 0.0);
+    }
 
     public MarketMakerProperties {
         Objects.requireNonNull(exchangeUrl, "mm.exchange-url must be set");
@@ -71,6 +101,10 @@ public record MarketMakerProperties(
         if (!Double.isFinite(repriceRelativeThreshold) || repriceRelativeThreshold < 0 || repriceRelativeThreshold >= 1) {
             throw new IllegalArgumentException(
                     "mm.reprice-relative-threshold must be in [0, 1), got " + repriceRelativeThreshold);
+        }
+        if (!Double.isFinite(maxAnchorStepRatio) || maxAnchorStepRatio < 0 || maxAnchorStepRatio >= 1) {
+            throw new IllegalArgumentException(
+                    "mm.max-anchor-step-ratio must be in [0, 1), got " + maxAnchorStepRatio);
         }
         if (!Double.isFinite(skewStrength) || skewStrength < 0 || skewStrength > 1) {
             throw new IllegalArgumentException("mm.skew-strength must be in [0, 1], got " + skewStrength);

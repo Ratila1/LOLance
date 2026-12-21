@@ -69,13 +69,13 @@ public class ViralityServiceImpl implements ViralityService {
         for (Meme meme : activeMemes) {
             double previousScore = meme.getViralityScore();
             TrendPhase nextPhase = nextPhase(meme.getTrendPhase(), previousScore, random);
-            long addedViews = computeAddedViews(nextPhase, previousScore, random);
-            long addedLikes = Math.max(0L, Math.round(addedViews * random.nextDouble(0.05, 0.14)));
-            long addedReposts = Math.max(0L, Math.round(addedLikes * random.nextDouble(0.08, 0.25)));
+            long addedViews = 0L;
+            long addedLikes = 0L;
+            long addedReposts = 0L;
 
-            double totalViews = meme.getViewsCount() + addedViews;
-            double totalLikes = meme.getLikesCount() + addedLikes;
-            double totalReposts = meme.getRepostsCount() + addedReposts;
+            double totalViews = meme.getViewsCount();
+            double totalLikes = meme.getLikesCount();
+            double totalReposts = meme.getRepostsCount();
             double engagement = totalViews * 0.02 + totalLikes + totalReposts * 2.5;
             if (engagement > maxEngagement) {
                 maxEngagement = engagement;
@@ -167,16 +167,6 @@ public class ViralityServiceImpl implements ViralityService {
             case PEAK -> roll < 0.45 ? TrendPhase.COOLING : TrendPhase.PEAK;
             case COOLING -> score < 15.0 || roll < 0.25 ? TrendPhase.STABLE : TrendPhase.COOLING;
         };
-    }
-
-    private long computeAddedViews(TrendPhase phase, double score, ThreadLocalRandom random) {
-        double multiplier = switch (phase) {
-            case RISING -> random.nextDouble(1.2, 3.5);
-            case PEAK -> random.nextDouble(1.8, 4.5);
-            case STABLE -> random.nextDouble(0.3, 1.0);
-            case COOLING -> random.nextDouble(0.1, 0.5);
-        };
-        return Math.max(1L, Math.round(score * multiplier));
     }
 
     private double computePhaseMomentum(TrendPhase phase, ThreadLocalRandom random) {

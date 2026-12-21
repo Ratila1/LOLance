@@ -114,11 +114,12 @@ function MarketError({ message, onRetry }: { message: string | null; onRetry: ()
 
 export default function MarketPage() {
   const {
-    status, error, isLive, isDemo, isStale, seriesLoading, seriesByTimeframe, instruments, retryMarket, requestSeries,
+    status, error, isLive, isDemo, isStale, seriesLoading, seriesByTimeframe, instruments, holdings, retryMarket, requestSeries,
   } = useExchange()
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'all' | 'up' | 'down'>('all')
+  const [availability, setAvailability] = useState<'all' | 'buy' | 'sell'>('all')
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [timeframe, setTimeframe] = useState<MarketTimeframe>('24h')
   const quotesRef = useRef<HTMLElement | null>(null)
@@ -139,12 +140,18 @@ export default function MarketPage() {
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return enrichedInstruments.filter(
-      (m) =>
-        (!q || m.name.toLowerCase().includes(q) || m.ticker.toLowerCase().includes(q)) &&
-        (mode === 'all' || (mode === 'up' ? m.tfChange > 0 : m.tfChange < 0)),
-    )
-  }, [enrichedInstruments, query, mode])
+    return enrichedInstruments.filter((m) => {
+      if (q && !m.name.toLowerCase().includes(q) && !m.ticker.toLowerCase().includes(q)) return false
+      if (mode !== 'all' && !(mode === 'up' ? m.tfChange > 0 : m.tfChange < 0)) return false
+      if (availability === 'buy') return m.status === 'TRADING'
+      if (availability === 'sell') {
+        const holding = holdings[m.ticker.toUpperCase()]
+        const availableQty = holding ? Math.max(0, holding.qty - holding.reservedQty) : 0
+        return m.status === 'TRADING' && availableQty > 0
+      }
+      return true
+    })
+  }, [enrichedInstruments, query, mode, availability, holdings])
 
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize))
   const requestedPage = parsePage(searchParams.get('page'))
@@ -263,6 +270,17 @@ export default function MarketPage() {
                 <label className="filter"><span className="sr-only">Фильтр по динамике</span>
                   <select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); resetPage() }}>
                     <option value="all">Все мемы</option><option value="up">Растут</option><option value="down">Снижаются</option>
+                  </select>
+                </label>
+                <label className="filter"><span className="sr-only">Фильтр по доступности</span>
+                  <select
+                    value={availability}
+                    aria-label="Доступность для торговли"
+                    onChange={(e) => { setAvailability(e.target.value as typeof availability); resetPage() }}
+                  >
+                    <option value="all">Все сделки</option>
+                    <option value="buy">Доступно к покупке</option>
+                    <option value="sell">Доступно к продаже</option>
                   </select>
                 </label>
                 <label className="filter"><span className="sr-only">Мемов на странице</span>

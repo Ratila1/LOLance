@@ -32,15 +32,23 @@ public final class QuotingStrategy {
     private final long repriceThresholdMinor;
     private final double skewStrength;
     private final double repriceRelativeThreshold;
+    private final double maxAnchorStepRatio;
 
     public QuotingStrategy(long spreadMinor, int levels, long levelSize, double k, double h0,
                            long repriceThresholdMinor, double skewStrength) {
-        this(spreadMinor, levels, levelSize, k, h0, repriceThresholdMinor, skewStrength, 0.0);
+        this(spreadMinor, levels, levelSize, k, h0, repriceThresholdMinor, skewStrength, 0.0, 0.0);
     }
 
     public QuotingStrategy(long spreadMinor, int levels, long levelSize, double k, double h0,
                            long repriceThresholdMinor, double skewStrength,
                            double repriceRelativeThreshold) {
+        this(spreadMinor, levels, levelSize, k, h0, repriceThresholdMinor, skewStrength,
+                repriceRelativeThreshold, 0.0);
+    }
+
+    public QuotingStrategy(long spreadMinor, int levels, long levelSize, double k, double h0,
+                           long repriceThresholdMinor, double skewStrength,
+                           double repriceRelativeThreshold, double maxAnchorStepRatio) {
         if (spreadMinor < 1) {
             throw new IllegalArgumentException("spreadMinor must be >= 1");
         }
@@ -66,6 +74,10 @@ public final class QuotingStrategy {
                 || repriceRelativeThreshold < 0 || repriceRelativeThreshold >= 1) {
             throw new IllegalArgumentException("repriceRelativeThreshold must be in [0, 1)");
         }
+        if (!Double.isFinite(maxAnchorStepRatio)
+                || maxAnchorStepRatio < 0 || maxAnchorStepRatio >= 1) {
+            throw new IllegalArgumentException("maxAnchorStepRatio must be in [0, 1)");
+        }
         this.spreadMinor = spreadMinor;
         this.levels = levels;
         this.levelSize = levelSize;
@@ -74,12 +86,14 @@ public final class QuotingStrategy {
         this.repriceThresholdMinor = repriceThresholdMinor;
         this.skewStrength = skewStrength;
         this.repriceRelativeThreshold = repriceRelativeThreshold;
+        this.maxAnchorStepRatio = maxAnchorStepRatio;
     }
 
     public static QuotingStrategy from(MarketMakerProperties properties) {
         return new QuotingStrategy(properties.spreadMinor(), properties.levels(), properties.levelSize(),
                 properties.fairK(), properties.fairH0(), properties.repriceThresholdMinor(),
-                properties.skewStrength(), properties.repriceRelativeThreshold());
+                properties.skewStrength(), properties.repriceRelativeThreshold(),
+                properties.maxAnchorStepRatio());
     }
 
     /** Fair price for a base price and a hype index; {@code hype <= 0} means "no signal". */
@@ -101,7 +115,24 @@ public final class QuotingStrategy {
      */
     public QuotePlan plan(String ticker, long listingPriceMinor, Long marketPriceMinor, double hype,
                           long position, long maxPosition) {
-        long base = marketPriceMinor != null && marketPriceMinor > 0 ? marketPriceMinor : listingPriceMinor;
+        return plan(ticker, listingPriceMinor, marketPriceMinor, null, hype, position, maxPosition);
+    }
+
+    /**
+     * @param previousAnchorMinor last quoted fair price (used to clamp anomalous single-trade jumps),
+     *                            or {@code null} on initial bootstrap (falls back to {@code listingPriceMinor})
+     */
+    public QuotePlan plan(String ticker, long listingPriceMinor, Long marketPriceMinor,
+                          Long previousAnchorMinor, double hype, long position, long maxPosition) {
+        long base;
+        if (marketPriceMinor != null && marketPriceMinor > 0) {
+            long reference = (previousAnchorMinor != null && previousAnchorMinor > 0)
+                    ? previousAnchorMinor
+                    : listingPriceMinor;
+            base = clampAnchor(marketPriceMinor, reference);
+        } else {
+            base = listingPriceMinor;
+        }
         long fair = withInventorySkew(fairPriceMinor(base, hype), position, maxPosition);
         if (fair <= 0) {
             return new QuotePlan(ticker, 0L, List.of(), List.of());
@@ -126,6 +157,19 @@ public final class QuotingStrategy {
             }
         }
         return new QuotePlan(ticker, fair, List.copyOf(bids), List.copyOf(asks));
+    }
+
+    /**
+     * Limits how far the market-price anchor can jump relative to the previous anchor in one cycle,
+     * dampening wash-trade / anomalous single-trade spikes.
+     */
+    long clampAnchor(long candidateMinor, long referenceMinor) {
+        if (referenceMinor <= 0 || maxAnchorStepRatio <= 0) {
+            return candidateMinor;
+        }
+        long minAllowed = Math.max(1L, Math.round(referenceMinor * (1.0 - maxAnchorStepRatio)));
+        long maxAllowed = Math.max(minAllowed, Math.round(referenceMinor * (1.0 + maxAnchorStepRatio)));
+        return Math.clamp(candidateMinor, minAllowed, maxAllowed);
     }
 
     private long withInventorySkew(long fair, long position, long maxPosition) {

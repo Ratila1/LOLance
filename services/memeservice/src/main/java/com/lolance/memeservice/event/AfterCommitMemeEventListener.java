@@ -1,94 +1,72 @@
 package com.lolance.memeservice.event;
 
-import com.lolance.memeservice.event.HypeEvent;
-import com.lolance.memeservice.event.MemeReacted;
-import com.lolance.memeservice.event.ReactionType;
 import com.lolance.memeservice.model.OutboxEvent;
 import com.lolance.memeservice.repository.OutboxEventRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
 @Slf4j
 @Component
 public class AfterCommitMemeEventListener {
 
-    private final MemeEventPublisher eventPublisher;
     private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
-    private final boolean outboxEnabled;
 
     public AfterCommitMemeEventListener(
-        MemeEventPublisher eventPublisher,
         OutboxEventRepository outboxEventRepository,
-        ObjectMapper objectMapper,
-        @Value("${meme.kafka.outbox-enabled:false}") boolean outboxEnabled
+        ObjectMapper objectMapper
     ) {
-        this.eventPublisher = eventPublisher;
         this.outboxEventRepository = outboxEventRepository;
         this.objectMapper = objectMapper;
-        this.outboxEnabled = outboxEnabled;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onBeforeCommitMemeListed(MemeListed event) {
-        if (outboxEnabled) {
-            saveOutbox(KafkaTopics.MEMES, event.ticker(), event);
-        }
+        saveOutbox(KafkaTopics.MEMES, event.ticker(), event);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
+    public void onBeforeCommitMemeExchangePublish(MemeExchangePublishRequested request) {
+        MemeListed event = request.event();
+        saveOutbox(KafkaTopics.MEME_PUBLISH, event.ticker(), event);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onBeforeCommitMemeDelisted(MemeDelisted event) {
-        if (outboxEnabled) {
-            saveOutbox(KafkaTopics.MEMES, event.ticker(), event);
-        }
+        saveOutbox(KafkaTopics.MEMES, event.ticker(), event);
+        saveOutbox(KafkaTopics.MEME_PUBLISH, event.ticker(), event);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onBeforeCommitNewsPublished(NewsPublished event) {
-        if (outboxEnabled) {
-            String key = event.ticker() != null ? event.ticker() : event.newsId().toString();
-            saveOutbox(KafkaTopics.NEWS, key, event);
-        }
+        String key = event.ticker() != null ? event.ticker() : event.newsId().toString();
+        saveOutbox(KafkaTopics.NEWS, key, event);
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-    public void onMemeListed(MemeListed event) {
-        if (!outboxEnabled) {
-            eventPublisher.publishMemeListed(event);
-        }
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
+    public void onHypeEvent(HypeEvent event) {
+        saveOutbox(KafkaTopics.HYPE, event.ticker(), event);
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-    public void onMemeDelisted(MemeDelisted event) {
-        if (!outboxEnabled) {
-            eventPublisher.publishMemeDelisted(event);
-        }
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-    public void onNewsPublished(NewsPublished event) {
-        if (!outboxEnabled) {
-            eventPublisher.publishNewsPublished(event);
-        }
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onMemeReacted(MemeReacted event) {
         if (event.views() > 0) {
-            eventPublisher.publishHypeEvent(HypeEvent.of(
+            saveOutbox(KafkaTopics.HYPE, event.ticker(), HypeEvent.of(
                 event.memeId(), event.ticker(), ReactionType.VIEW, event.views(), event.source()));
         }
         if (event.likes() > 0) {
-            eventPublisher.publishHypeEvent(HypeEvent.of(
+            saveOutbox(KafkaTopics.HYPE, event.ticker(), HypeEvent.of(
                 event.memeId(), event.ticker(), ReactionType.LIKE, event.likes(), event.source()));
         }
         if (event.reposts() > 0) {
-            eventPublisher.publishHypeEvent(HypeEvent.of(
+            saveOutbox(KafkaTopics.HYPE, event.ticker(), HypeEvent.of(
                 event.memeId(), event.ticker(), ReactionType.REPOST, event.reposts(), event.source()));
         }
     }
@@ -96,8 +74,11 @@ public class AfterCommitMemeEventListener {
     private void saveOutbox(String topic, String key, MemexEvent event) {
         try {
             String payload = objectMapper.writeValueAsString(event);
+            UUID outboxId = KafkaTopics.MEME_PUBLISH.equals(topic)
+                ? UUID.nameUUIDFromBytes((event.eventId() + ":" + topic).getBytes(StandardCharsets.UTF_8))
+                : event.eventId();
             outboxEventRepository.save(OutboxEvent.builder()
-                .id(event.eventId())
+                .id(outboxId)
                 .topic(topic)
                 .eventKey(key)
                 .eventType(event.eventType())

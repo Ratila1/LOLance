@@ -72,4 +72,12 @@ public class PlayerRepository {
                 .where(PLAYERS.ID.eq(playerId))
                 .execute();
     }
+
+    public void updateAvatarUrl(UUID playerId, String avatarUrl) {
+        dsl.update(PLAYERS)
+                .set(PLAYERS.AVATAR_URL, avatarUrl)
+                .set(PLAYERS.UPDATED_AT, Instant.now().atOffset(java.time.ZoneOffset.UTC))
+                .where(PLAYERS.ID.eq(playerId))
+                .execute();
+    }
 }

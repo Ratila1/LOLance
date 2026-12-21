@@ -38,7 +38,7 @@ public class MemeEventsConsumer {
         this.transactionTemplate = transactionTemplate;
     }
 
-    @KafkaListener(topics = "${exchange.kafka.memes-topic:memes}", groupId = "${spring.kafka.consumer.group-id:exchange-service}")
+    @KafkaListener(topics = "${exchange.kafka.memes-topic:MEME_PUBLISH}", groupId = "${spring.kafka.consumer.group-id:exchange-service}")
     public void onMessage(ConsumerRecord<String, String> record, Acknowledgment ack) {
         try {
             process(record);

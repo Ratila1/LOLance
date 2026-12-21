@@ -17,14 +17,6 @@ exchange:
     admin-token: ${ADMIN_TOKEN:local-dev-admin-token-do-not-use-in-prod-02}
     jwt:
       secret: ${JWT_SECRET:local-dev-jwt-secret-do-not-use-in-production-03}
-  outbox:
-    publisher:
-      enabled: true
-      batch-size: 50
-      lease-seconds: 30
-      max-attempts: 5
-      send-timeout-seconds: 10
-      poll-interval-ms: 1000
 
 logging:
   level:

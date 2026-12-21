@@ -60,7 +60,6 @@ meme:
     max-hamming-distance: ${MEME_DEDUP_MAX_HAMMING_DISTANCE:8}
   kafka:
     enabled: ${MEME_KAFKA_ENABLED:false}
-    outbox-enabled: ${MEME_KAFKA_OUTBOX_ENABLED:false}
   hype-news:
     enabled: ${HYPE_NEWS_ENABLED:true}
     base-url: ${HYPE_NEWS_URL:http://localhost:8092}
@@ -72,7 +71,7 @@ meme:
   reactions:
     require-token: ${MEME_REACTIONS_REQUIRE_TOKEN:true}
   virality:
-    enabled: ${MEME_VIRALITY_ENABLED:true}
+    enabled: ${MEME_VIRALITY_ENABLED:false}
     initial-delay-ms: ${MEME_VIRALITY_INITIAL_DELAY_MS:5000}
     tick-delay-ms: ${MEME_VIRALITY_TICK_DELAY_MS:30000}
 

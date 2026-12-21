@@ -93,6 +93,7 @@ public class StarterMemeImportService {
 
         var response = memeMapper.toResponse(saved);
         MemeListingPolicy policy = listingPolicy != null ? listingPolicy : MemeListingPolicy.allowAll();
+        policy.publishCreated(response, applicationEventPublisher, initialPriceMinor);
         policy.publishListedIfEligible(saved, response, applicationEventPublisher, initialPriceMinor);
         return true;
     }

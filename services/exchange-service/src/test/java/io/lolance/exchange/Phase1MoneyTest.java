@@ -112,7 +112,8 @@ class Phase1MoneyTest {
 
         Map<String, Object> before = getPortfolio(buyerKey);
         long balanceBefore = ((Number) before.get("balanceMinor")).longValue();
-        assertThat(balanceBefore).isEqualTo(999_600L); // 1_000_000 - 4*100
+        // 1_000_000 - (4*100) - ceil(400 * 10 / 10_000) = 999_599
+        assertThat(balanceBefore).isEqualTo(999_599L);
 
         // On the old code this throws: settlePosition debited the SYSTEM account below 0,
         // violating chk_accounts_balance_non_negative, rolling back the whole delist.
@@ -138,9 +139,9 @@ class Phase1MoneyTest {
         assertThat(((Number) buyerPos.get("quantity")).longValue()).isEqualTo(0L);
         assertThat(((Number) buyerPos.get("reservedQuantity")).longValue()).isEqualTo(0L);
 
-        // MM: 996 remaining settled at 100 -> 1_000_400 + 99_600.
+        // MM: 1_000_000 + (400 - 1 maker fee) + 996*100 settled at 100 = 1_099_999.
         Map<String, Object> mmAfter = getPortfolio(mmKey);
-        assertThat(((Number) mmAfter.get("balanceMinor")).longValue()).isEqualTo(1_100_000L);
+        assertThat(((Number) mmAfter.get("balanceMinor")).longValue()).isEqualTo(1_099_999L);
         Map<String, Object> mmPos = positionFor(mmAfter, "P1DELIST");
         assertThat(((Number) mmPos.get("quantity")).longValue()).isEqualTo(0L);
         assertThat(((Number) mmPos.get("reservedQuantity")).longValue()).isEqualTo(0L);
@@ -194,7 +195,7 @@ class Phase1MoneyTest {
         assertThat(orders.list()).hasSize(1);
 
         Map<String, Object> portfolio = getPortfolio(buyerKey);
-        assertThat(((Number) portfolio.get("balanceMinor")).longValue()).isEqualTo(999_600L);
+        assertThat(((Number) portfolio.get("balanceMinor")).longValue()).isEqualTo(999_599L);
         assertThat(((Number) portfolio.get("reservedMinor")).longValue()).isEqualTo(0L);
         Map<String, Object> pos = positionFor(portfolio, "CONC1");
         assertThat(((Number) pos.get("quantity")).longValue()).isEqualTo(4L);

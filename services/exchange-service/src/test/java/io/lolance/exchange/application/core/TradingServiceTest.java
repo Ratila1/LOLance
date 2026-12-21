@@ -39,6 +39,7 @@ class TradingServiceTest {
     TransactionTemplate tx = mock(TransactionTemplate.class);
     PlayerRepository playerRepository = mock(PlayerRepository.class);
     TradeBroadcastPublisher broadcast = mock(TradeBroadcastPublisher.class);
+    MemeEventService memeEventService = mock(MemeEventService.class);
     TraceContextPropagator traceContextPropagator;
     TradingService service;
 
@@ -48,7 +49,8 @@ class TradingServiceTest {
         traceContextPropagator = new TraceContextPropagator(mock(io.micrometer.tracing.Tracer.class));
         service = new TradingService(orderRepository, tradeRepository, accountRepository, positionRepository,
                 instrumentRepository, idempotencyKeyRepository, outboxRepository, tx, new ObjectMapper(),
-                broadcast, playerRepository, new SimpleMeterRegistry(), traceContextPropagator);
+                broadcast, playerRepository, new SimpleMeterRegistry(), traceContextPropagator,
+                memeEventService, 0, 0, 1);
     }
 
     @Test
@@ -243,6 +245,74 @@ class TradingServiceTest {
         assertThatThrownBy(() -> service.placeOrder(buyer, "k-overflow", req))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).status().value()).isEqualTo(422));
+    }
+
+    // ---- Economic fixes: trading fees, dust last-price guard, delisting VWAP clamp ----
+
+    @Test
+    void computeFeeMinor_roundsUpAndHandlesZeroAndLargeValues() {
+        assertThat(TradingService.computeFeeMinor(0L, 10)).isZero();
+        assertThat(TradingService.computeFeeMinor(1000L, 0)).isZero();
+        // Dust order cannot evade fee: ceil(1 * 10 / 10_000) == 1
+        assertThat(TradingService.computeFeeMinor(1L, 10)).isEqualTo(1L);
+        assertThat(TradingService.computeFeeMinor(400L, 10)).isEqualTo(1L);
+        assertThat(TradingService.computeFeeMinor(10_000L, 10)).isEqualTo(10L);
+        assertThat(TradingService.computeFeeMinor(10_001L, 10)).isEqualTo(11L);
+        // Huge notional must not overflow intermediate long multiplication
+        assertThat(TradingService.computeFeeMinor(1_000_000_000_000_000L, 10)).isEqualTo(1_000_000_000_000L);
+    }
+
+    @Test
+    void placeOrder_withFees_conservesCashAndCreditsSystemFeeAccount() {
+        TradingService feeService = new TradingService(orderRepository, tradeRepository, accountRepository,
+                positionRepository, instrumentRepository, idempotencyKeyRepository, outboxRepository, tx,
+                new ObjectMapper(), broadcast, playerRepository, new SimpleMeterRegistry(),
+                traceContextPropagator, memeEventService, 10, 10, 5);
+
+        UUID buyer = UUID.randomUUID();
+        UUID seller = UUID.randomUUID();
+        UUID system = UUID.randomUUID();
+        var now = java.time.Instant.now();
+        var instrument = new Instrument("PEPE", UUID.randomUUID(),
+                io.lolance.exchange.domain.enums.InstrumentStatus.TRADING, 100, 1000, now);
+        var restingSell = new Order(UUID.randomUUID(), seller, "PEPE", OrderSide.SELL, OrderType.LIMIT, 10, 100L, 0,
+                io.lolance.exchange.domain.enums.OrderStatus.OPEN, 1L, now, now, null);
+
+        when(memeEventService.ensureSystemPlayer(any())).thenReturn(system);
+        when(idempotencyKeyRepository.find(buyer, "k-fee")).thenReturn(Optional.empty());
+        when(instrumentRepository.findByTickerForUpdate("PEPE")).thenReturn(Optional.of(instrument));
+        when(instrumentRepository.findByTicker("PEPE")).thenReturn(Optional.of(instrument));
+        when(orderRepository.nextSeq("PEPE")).thenReturn(2L);
+        when(orderRepository.findOppositePrefixForUpdate(eq("PEPE"), eq(OrderSide.SELL), any(), anyLong()))
+                .thenReturn(java.util.List.of(restingSell));
+        when(orderRepository.aggregateLevels(anyString(), any(), anyInt())).thenReturn(java.util.List.of());
+        // Reserve for qty=4 @ limit=200 with 10 bps: 4*200 + 4*ceil(200*10/10000) = 800 + 4 = 804
+        when(accountRepository.findByPlayerIdForUpdate(buyer))
+                .thenReturn(Optional.of(new Account(buyer, 1_000_000L, 0L)),
+                        Optional.of(new Account(buyer, 1_000_000L, 804L)));
+        when(accountRepository.findByPlayerIdForUpdate(seller)).thenReturn(Optional.of(new Account(seller, 0L, 0L)));
+        when(accountRepository.findByPlayerIdForUpdate(system)).thenReturn(Optional.of(new Account(system, 0L, 0L)));
+        when(positionRepository.findForUpdate(seller, "PEPE")).thenReturn(Optional.of(new Position(seller, "PEPE", 10, 10, 1000)));
+        when(positionRepository.findForUpdate(buyer, "PEPE")).thenReturn(Optional.of(new Position(buyer, "PEPE", 0, 0, 0)));
+        when(tradeRepository.nextSequence("PEPE")).thenReturn(1L);
+
+        var result = feeService.placeOrder(buyer, "k-fee",
+                new ExchangeDtos.PlaceOrderRequest("PEPE", OrderSide.BUY, OrderType.LIMIT, 4, 200L));
+
+        assertThat(result.order().status().name()).isEqualTo("FILLED");
+        // Execution notional = 4 * 100 = 400; buyerFee = ceil(400*10/10000) = 1; sellerFee = 1; system += 2.
+        verify(accountRepository).updateBalance(buyer, 1_000_000L - 401L, 0L);
+        verify(accountRepository).updateBalance(seller, 399L, 0L);
+        verify(accountRepository).updateBalance(system, 2L, 0L);
+        // qty=4 < minLastPriceTradeQty=5 -> headline last price must NOT be moved by small trade.
+        verify(instrumentRepository, never()).updateLastPrice(anyString(), anyLong());
+    }
+
+    @Test
+    void clampSettlementPrice_boundsPumpedAndDumpedPrices() {
+        assertThat(MemeEventService.clampSettlementPrice(1_000_000L, 100L, 5)).isEqualTo(500L);
+        assertThat(MemeEventService.clampSettlementPrice(1L, 100L, 5)).isEqualTo(20L);
+        assertThat(MemeEventService.clampSettlementPrice(250L, 100L, 5)).isEqualTo(250L);
     }
 
     private void stubMatchingBuy(UUID buyer) {

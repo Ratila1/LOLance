@@ -50,8 +50,8 @@ class ViralityServiceImplTest {
 
         viralityService.updateViralityTick();
 
-        assertThat(meme.getViewsCount()).isGreaterThan(100L);
-        assertThat(meme.getLikesCount()).isGreaterThan(10L);
+        assertThat(meme.getViewsCount()).isEqualTo(100L);
+        assertThat(meme.getLikesCount()).isEqualTo(10L);
         assertThat(meme.getViralityScore()).isBetween(1.0, 100.0);
         assertThat(meme.getForecastScore()).isBetween(1.0, 100.0);
         assertThat(meme.getForecastDirection()).isNotNull();

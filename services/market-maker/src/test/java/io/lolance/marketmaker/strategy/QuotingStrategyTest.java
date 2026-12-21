@@ -217,4 +217,24 @@ class QuotingStrategyTest {
         assertThat(plan.totalLevels()).isEqualTo(8);
         assertThat(plan.bids()).extracting(QuoteLevel::quantity).containsOnly(7L);
     }
+
+    @Test
+    void maxAnchorStepRatioClampsWashTradeSpikes() {
+        QuotingStrategy strategy = new QuotingStrategy(1, 1, 100, 0.0, 10.0, 1, 0.0, 0.0, 0.15);
+
+        // Wash trade jumps lastPrice from 100 to 1000: clamped to +15% (115).
+        QuotePlan pumped = strategy.plan("STONKS", 100, 1000L, 100L, 0.0, 0, 0);
+        assertThat(pumped.fairPriceMinor()).isEqualTo(115L);
+
+        // Wash trade dumps lastPrice from 100 to 1: clamped to -15% (85).
+        QuotePlan dumped = strategy.plan("STONKS", 100, 1L, 100L, 0.0, 0, 0);
+        assertThat(dumped.fairPriceMinor()).isEqualTo(85L);
+
+        // Initial bootstrap without previous anchor clamps against listing price.
+        QuotePlan initial = strategy.plan("STONKS", 100, 1000L, null, 0.0, 0, 0);
+        assertThat(initial.fairPriceMinor()).isEqualTo(115L);
+
+        assertThatThrownBy(() -> new QuotingStrategy(1, 1, 1, 0.5, 10.0, 1, 0.0, 0.0, 1.0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

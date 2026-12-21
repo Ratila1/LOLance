@@ -15,8 +15,8 @@ public class ViralityScheduler {
 
     private final ViralityService viralityService;
 
-    @Value("${meme.virality.enabled:true}")
-    private boolean enabled = true;
+    @Value("${meme.virality.enabled:false}")
+    private boolean enabled = false;
 
     @Scheduled(
         initialDelayString = "${meme.virality.initial-delay-ms:5000}",

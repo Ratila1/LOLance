@@ -1,6 +1,7 @@
 package com.lolance.memeservice.integration.starter;
 
 import com.lolance.memeservice.dto.MemeResponse;
+import com.lolance.memeservice.event.MemeExchangePublishRequested;
 import com.lolance.memeservice.event.MemeListed;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.Meme;
@@ -93,6 +94,7 @@ class StarterMemeImportServiceTest {
         verify(memeRepository).save(any(Meme.class));
         verify(snapshotRepository).save(any());
         verify(eventPublisher).publishEvent(any(MemeListed.class));
+        verify(eventPublisher).publishEvent(any(MemeExchangePublishRequested.class));
     }
 
     @Test

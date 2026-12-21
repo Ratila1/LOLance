@@ -168,7 +168,17 @@ public final class ExchangeDtos {
             String displayName,
             @Schema(allowableValues = {"HUMAN", "BOT", "MARKET_MAKER", "SYSTEM"})
             String kind,
-            @Schema(nullable = true, format = "email") String email
+            @Schema(nullable = true, format = "email") String email,
+            @Schema(nullable = true) String avatarUrl
+    ) {
+        public PlayerMeResponse(UUID playerId, String displayName, String kind, String email) {
+            this(playerId, displayName, kind, email, null);
+        }
+    }
+
+    @Schema(name = "UpdateAvatarRequest")
+    public record UpdateAvatarRequest(
+            @Schema(nullable = true) String avatarUrl
     ) {
     }
 

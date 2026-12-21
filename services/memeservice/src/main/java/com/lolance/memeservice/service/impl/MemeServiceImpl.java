@@ -18,7 +18,6 @@ import com.lolance.memeservice.dto.SpecReactionRequest;
 import com.lolance.memeservice.dto.ViralitySnapshotResponse;
 import com.lolance.memeservice.event.HypeEvent;
 import com.lolance.memeservice.event.MemeDelisted;
-import com.lolance.memeservice.event.MemeEventPublisher;
 import com.lolance.memeservice.event.MemeListed;
 import com.lolance.memeservice.event.MemeReacted;
 import com.lolance.memeservice.event.ReactionType;
@@ -71,7 +70,6 @@ public class MemeServiceImpl implements MemeService {
     private final MemeStorageService storageService;
     private final MemeMapper memeMapper;
     private final ApplicationEventPublisher applicationEventPublisher;
-    private final MemeEventPublisher memeEventPublisher;
     private final ReactionBufferService reactionBufferService;
     private final MemeListingPolicy listingPolicy;
     private final MemeReadCache readCache;
@@ -233,6 +231,7 @@ public class MemeServiceImpl implements MemeService {
         Meme saved = memeRepository.save(meme);
         saveInitialSnapshot(saved);
         MemeResponse response = memeMapper.toResponse(saved);
+        listingPolicy.publishCreated(response, applicationEventPublisher, initialPriceMinor);
         publishListedIfEligible(saved, response);
         readCache.invalidateMeme(saved.getId());
         return response;
@@ -279,6 +278,7 @@ public class MemeServiceImpl implements MemeService {
         saveInitialSnapshot(saved);
         log.info("Ingested new meme ticker={} source={} externalId={}", saved.getTicker(), dto.source(), dto.externalId());
         MemeResponse response = memeMapper.toResponse(saved);
+        listingPolicy.publishCreated(response, applicationEventPublisher, initialPriceMinor);
         publishListedIfEligible(saved, response);
         readCache.invalidateMeme(saved.getId());
         return response;
@@ -354,7 +354,7 @@ public class MemeServiceImpl implements MemeService {
         String source = (request.source() != null && !request.source().isBlank())
             ? request.source().trim()
             : "api";
-        memeEventPublisher.publishHypeEvent(HypeEvent.of(
+        applicationEventPublisher.publishEvent(HypeEvent.of(
             ref.id(),
             ref.ticker(),
             request.type(),

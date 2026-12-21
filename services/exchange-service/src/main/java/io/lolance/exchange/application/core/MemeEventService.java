@@ -73,6 +73,11 @@ public class MemeEventService {
     private final String bootstrapApiKey;
     private final TraceContextPropagator traceContextPropagator;
 
+    private final int delistMaxPriceMultiplier;
+    private final long delistMinVwapVolume;
+    private final int delistVwapLookbackHours;
+    private final int maxTradingFeeBps;
+
     public MemeEventService(InstrumentRepository instrumentRepository,
                             PlayerRepository playerRepository,
                             AccountRepository accountRepository,
@@ -85,7 +90,21 @@ public class MemeEventService {
                             ObjectMapper objectMapper,
                             DSLContext dsl,
                             TraceContextPropagator traceContextPropagator,
-                            @Value("${exchange.bootstrap.market-maker-api-key:}") String bootstrapApiKey) {
+                            @Value("${exchange.bootstrap.market-maker-api-key:}") String bootstrapApiKey,
+                            @Value("${exchange.delisting.max-price-multiplier:5}") int delistMaxPriceMultiplier,
+                            @Value("${exchange.delisting.min-vwap-volume:10}") long delistMinVwapVolume,
+                            @Value("${exchange.delisting.vwap-lookback-hours:24}") int delistVwapLookbackHours,
+                            @Value("${exchange.fees.maker-bps:10}") int makerFeeBps,
+                            @Value("${exchange.fees.taker-bps:10}") int takerFeeBps) {
+        if (delistMaxPriceMultiplier < 1) {
+            throw new IllegalArgumentException("exchange.delisting.max-price-multiplier must be >= 1");
+        }
+        if (delistMinVwapVolume < 1) {
+            throw new IllegalArgumentException("exchange.delisting.min-vwap-volume must be >= 1");
+        }
+        if (delistVwapLookbackHours < 1) {
+            throw new IllegalArgumentException("exchange.delisting.vwap-lookback-hours must be >= 1");
+        }
         this.instrumentRepository = instrumentRepository;
         this.playerRepository = playerRepository;
         this.accountRepository = accountRepository;
@@ -99,6 +118,10 @@ public class MemeEventService {
         this.dsl = dsl;
         this.bootstrapApiKey = bootstrapApiKey;
         this.traceContextPropagator = traceContextPropagator;
+        this.delistMaxPriceMultiplier = delistMaxPriceMultiplier;
+        this.delistMinVwapVolume = delistMinVwapVolume;
+        this.delistVwapLookbackHours = delistVwapLookbackHours;
+        this.maxTradingFeeBps = Math.max(makerFeeBps, takerFeeBps);
     }
 
     @Transactional
@@ -178,9 +201,10 @@ public class MemeEventService {
             cancelOrderForDelist(order, now);
         }
 
-        // Settlement: sell all positions to SYSTEM treasury at last price.
+        // Settlement: sell all positions to SYSTEM treasury at VWAP/clamped price (not raw lastPriceMinor)
+        // to prevent sybil wash-trade pumps from printing arbitrary HYP on delisting.
         UUID systemPlayerId = ensureSystemPlayer(now);
-        long price = instrument.lastPriceMinor();
+        long price = resolveDelistSettlementPrice(instrument, now);
         List<Position> positions = positionRepository.findByTickerForUpdate(ticker);
         for (Position pos : positions) {
             long qty = pos.availableQuantity(); // only free qty; reserved should be 0 after cancel
@@ -206,7 +230,9 @@ public class MemeEventService {
             if (order.side() == OrderSide.BUY && order.type() != io.lolance.exchange.domain.enums.OrderType.MARKET && order.priceMinor() != null) {
                 Account account = accountRepository.findByPlayerIdForUpdate(order.playerId())
                         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Account not found"));
-                long release = Math.multiplyExact(remaining, order.priceMinor());
+                long notional = Math.multiplyExact(remaining, order.priceMinor());
+                long feeReserve = Math.multiplyExact(remaining, TradingService.computeFeeMinor(order.priceMinor(), maxTradingFeeBps));
+                long release = Math.addExact(notional, feeReserve);
                 long newReserved = account.reservedMinor() - release;
                 if (newReserved < 0) {
                     throw new ApiException(HttpStatus.CONFLICT, "INVALID_RESERVE_RELEASE",
@@ -278,8 +304,38 @@ public class MemeEventService {
                 .orElseGet(() -> createMarketMakerPlayer());
     }
 
-    private UUID ensureSystemPlayer(Instant now) {
+    public UUID ensureSystemPlayer(Instant now) {
         return ensureSingletonPlayer(PlayerKind.SYSTEM, "System Treasury", now);
+    }
+
+    long resolveDelistSettlementPrice(Instrument instrument, Instant now) {
+        Instant since = now.minus(Duration.ofHours(delistVwapLookbackHours));
+        TradeRepository.VwapResult vwap = tradeRepository.computeMatchVwap(instrument.ticker(), since);
+        long anchor = instrument.initialPriceMinor() > 0 ? instrument.initialPriceMinor() : Math.max(1L, instrument.lastPriceMinor());
+        long candidate = (vwap.totalVolume() >= delistMinVwapVolume && vwap.vwapPriceMinor() > 0)
+                ? vwap.vwapPriceMinor()
+                : anchor;
+        long clamped = clampSettlementPrice(candidate, anchor, delistMaxPriceMultiplier);
+        if (clamped != instrument.lastPriceMinor()) {
+            log.warn("Delist settlement price adjusted: ticker={} lastPriceMinor={} vwap={} volume={} initial={} settlement={}",
+                    instrument.ticker(), instrument.lastPriceMinor(), vwap.vwapPriceMinor(), vwap.totalVolume(),
+                    instrument.initialPriceMinor(), clamped);
+        }
+        return clamped;
+    }
+
+    static long clampSettlementPrice(long candidateMinor, long initialPriceMinor, int maxPriceMultiplier) {
+        if (initialPriceMinor <= 0) {
+            return Math.max(1L, candidateMinor);
+        }
+        long minAllowed = Math.max(1L, initialPriceMinor / maxPriceMultiplier);
+        long maxAllowed;
+        try {
+            maxAllowed = Math.multiplyExact(initialPriceMinor, maxPriceMultiplier);
+        } catch (ArithmeticException e) {
+            maxAllowed = Long.MAX_VALUE;
+        }
+        return Math.clamp(Math.max(1L, candidateMinor), minAllowed, maxAllowed);
     }
 
     private UUID createMarketMakerPlayer() {

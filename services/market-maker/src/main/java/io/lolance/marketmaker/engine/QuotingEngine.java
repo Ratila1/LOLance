@@ -193,9 +193,10 @@ public class QuotingEngine {
         }
         try {
             Long marketPrice = fetchLastPrice(ticker, instrument, state, hype, deadline);
+            Long previousAnchor = state == null ? null : state.quotedFairMinor();
             long position = positions.getOrDefault(ticker, 0L);
-            QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(), marketPrice, hype, position,
-                    maxPositionPerTicker);
+            QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(), marketPrice, previousAnchor,
+                    hype, position, maxPositionPerTicker);
             if (plan.isEmpty()) {
                 log.warn("ticker={} reason=no_quotable_levels fair={} position={}", ticker, plan.fairPriceMinor(), position);
                 return;

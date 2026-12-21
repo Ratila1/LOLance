@@ -1,6 +1,7 @@
 package com.lolance.memeservice.integration.exchange;
 
 import com.lolance.memeservice.dto.MemeResponse;
+import com.lolance.memeservice.event.MemeExchangePublishRequested;
 import com.lolance.memeservice.event.MemeListed;
 import com.lolance.memeservice.model.Meme;
 import com.lolance.memeservice.model.enums.ForecastDirection;
@@ -49,6 +50,9 @@ class MemeListingPolicyTest {
         verify(publisher, never()).publishEvent(any());
 
         policy.publishListedIfEligible(above, response("HIGH"), publisher, 1000L);
+        verify(publisher).publishEvent(any(MemeExchangePublishRequested.class));
+
+        policy.publishCreated(response("LOW"), publisher, 1000L);
         verify(publisher).publishEvent(any(MemeListed.class));
     }
 
