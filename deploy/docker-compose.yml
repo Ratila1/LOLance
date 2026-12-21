@@ -160,6 +160,8 @@ services:
       NOTIFICATION_TELEGRAM_POLLING_ENABLED: "${NOTIFICATION_TELEGRAM_POLLING_ENABLED:-false}"
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
       TELEGRAM_BOT_USERNAME: "${TELEGRAM_BOT_USERNAME:-}"
+      TELEGRAM_API_BASE_URL: "${TELEGRAM_API_BASE_URL:-https://api.telegram.org}"
+      MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
       EXCHANGE_URL: "http://exchange:8081"
       MARKET_DATA_URL: "http://market-data-service:8083"
       NOTIFICATION_DIGEST_ZONE: "${NOTIFICATION_DIGEST_ZONE:-Europe/Minsk}"
@@ -554,6 +556,7 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=7d
       - --web.enable-lifecycle
+      - --web.enable-remote-write-receiver
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
