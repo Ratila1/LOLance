@@ -82,9 +82,9 @@ public class MemeRegistry implements ConsumerAwareRebalanceListener {
                     : random.nextDouble() < 0.40 ? HypeTier.WARM
                     : HypeTier.COLD;
             int views = switch (tier) {
-                case HOT -> random.nextInt(50, 201);
-                case WARM -> random.nextInt(10, 51);
-                case COLD -> random.nextInt(1, 11);
+                case HOT -> random.nextInt(1000, 2001);
+                case WARM -> random.nextInt(200, 501);
+                case COLD -> random.nextInt(10, 101);
             };
             return new Meme(key, views, tier, null);
         });
