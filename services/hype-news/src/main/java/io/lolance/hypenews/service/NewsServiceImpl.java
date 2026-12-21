@@ -38,11 +38,11 @@ public class NewsServiceImpl implements NewsService {
             throw new InvalidNewsQueryException("limit must be positive");
         }
 
-        String after = request.after();
-        long afterPosition = parseAfterPosition(after);
+
+        long afterPosition = parseAfterPosition(request.after());
         List<News> items = newsRepository.findByPositionGreaterThanOrderByPositionAsc(
                 afterPosition, Limit.of(request.limit()));
-        String nextCursor = items.isEmpty() ? after : "n-" + items.getLast().getPosition();
+        String nextCursor = items.isEmpty() ? request.after() : "n-" + items.getLast().getPosition();
         return new PageNewsResponse(items, nextCursor);
     }
 
