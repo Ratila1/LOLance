@@ -30,7 +30,7 @@ crowd:
   fade-seconds: 30
   tick-memes-percent: 0.25
   base-rate: 1.0
-  viral-probability-per-min: 0.1
+  viral-probability-per-min: 0.95
 
 management:
   otlp.metrics.export.enabled: false
