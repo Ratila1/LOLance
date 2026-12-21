@@ -116,6 +116,20 @@ public class HypeCalculator {
         return new Hype(ticker, window, index, count, weighted / length, velocity, trend, history.totals(), now);
     }
 
+    /** Computes the decayed hype index at a historical minute offset (0 = current minute). */
+    public double indexAt(History history, String window, int ageMinutes) {
+        int length = minutes(window);
+        double index = 0;
+        for (int offset = 0; offset < length; offset++) {
+            int idx = ageMinutes + offset;
+            if (idx < 0 || idx >= history.weights().length) {
+                continue;
+            }
+            index += history.weights()[idx] * Math.pow(0.5, offset / halfLife);
+        }
+        return index;
+    }
+
     /** Groups minute weights into chart points, oldest first. */
     public Series series(String ticker, History history, String window, String step) {
         int length = minutes(window);

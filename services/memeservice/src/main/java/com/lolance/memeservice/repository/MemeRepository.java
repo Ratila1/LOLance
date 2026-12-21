@@ -46,6 +46,9 @@ public interface MemeRepository extends JpaRepository<Meme, UUID>, JpaSpecificat
 
     boolean existsByPhash(String phash);
 
+    @Query("SELECT m.phash FROM Meme m WHERE m.phash IS NOT NULL AND m.phash <> ''")
+    List<String> findAllPhashes();
+
     @EntityGraph(attributePaths = "tags")
     List<Meme> findAllWithTagsByStatus(MemeStatus status);
 

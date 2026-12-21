@@ -15,8 +15,10 @@ import tools.jackson.databind.JsonNode;
 public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String, HypeCalculator.History> histories,
                       Map<UUID, Portfolio> accounts, List<Entry> leaderboard, Set<String> delisted) {
     public record Quote(String ticker, long lastPriceMinor, double change1mPct, double change15mPct,
-                 double change24hPct, long volume15m, Instant asOf) {}
-    public record Price(Quote quote, double change5m, double change1h, long sequence) {
+                 double change24hPct, long volume15m, Instant asOf,
+                 long fairPriceMinor, double fairChange1mPct, double fairChange15mPct,
+                 double fairChange24hPct, boolean hasTrades, long initialPriceMinor) {}
+    public record Price(Quote quote, double change5m, double change1h, long sequence, long listedAtMs) {
         public double change(String window) {
             return switch (window) {
                 case "1m" -> quote.change1mPct();
@@ -43,11 +45,13 @@ public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String
      * leaderboard is calculated.
      */
     static MarketSnapshot build(Instant now, List<JsonNode> instruments, List<JsonNode> trades,
-                                Map<String, HypeCalculator.History> histories, List<JsonNode> balances) {
+                                Map<String, HypeCalculator.History> histories, List<JsonNode> balances,
+                                HypeCalculator calculator, FairPriceCalculator fairPrice) {
         Map<String, Price> prices = new TreeMap<>();
         Set<String> removed = new HashSet<>();
         applyListings(instruments, prices, removed);
         applyTrades(trades, prices);
+        applyFairPrices(now, prices, histories, calculator, fairPrice);
         var accounts = readPortfolios(balances);
         var entries = rankPortfolios(accounts, prices);
         removed.forEach(prices::remove);
@@ -62,9 +66,11 @@ public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String
             if (item.get("active").asInt() == 0) {
                 removed.add(ticker);
             } else {
-                var quote = new Quote(ticker, item.get("initialPriceMinor").asLong(), 0, 0, 0, 0,
-                        Instant.ofEpochMilli(item.get("timeMs").asLong()));
-                prices.put(ticker, new Price(quote, 0, 0, -1));
+                long initial = item.get("initialPriceMinor").asLong();
+                long listedAtMs = item.get("timeMs").asLong();
+                var quote = new Quote(ticker, initial, 0, 0, 0, 0,
+                        Instant.ofEpochMilli(listedAtMs), initial, 0, 0, 0, false, initial);
+                prices.put(ticker, new Price(quote, 0, 0, -1, listedAtMs));
             }
         }
     }
@@ -77,14 +83,46 @@ public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String
         for (var row : trades) {
             String ticker = row.get("ticker").asString();
             long price = row.get("price").asLong();
-            long initial = prices.containsKey(ticker)
-                    ? prices.get(ticker).quote().lastPriceMinor() : row.get("firstPrice").asLong();
+            Price existing = prices.get(ticker);
+            long initial = existing != null ? existing.quote().initialPriceMinor() : row.get("firstPrice").asLong();
+            long listedAtMs = existing != null ? existing.listedAtMs() : row.get("lastMs").asLong();
             var quote = new Quote(ticker, price, change(price, row.get("p1").asLong(), initial),
                     change(price, row.get("p15").asLong(), initial),
                     change(price, row.get("p1440").asLong(), initial), row.get("volume").asLong(),
-                    Instant.ofEpochMilli(row.get("lastMs").asLong()));
+                    Instant.ofEpochMilli(row.get("lastMs").asLong()),
+                    price, 0, 0, 0, true, initial);
             prices.put(ticker, new Price(quote, change(price, row.get("p5").asLong(), initial),
-                    change(price, row.get("p60").asLong(), initial), row.get("seq").asLong()));
+                    change(price, row.get("p60").asLong(), initial), row.get("seq").asLong(), listedAtMs));
+        }
+    }
+
+    /** Computes indicative fair-price quotes from current hype without modifying traded prices. */
+    private static void applyFairPrices(Instant now, Map<String, Price> prices,
+                                        Map<String, HypeCalculator.History> histories,
+                                        HypeCalculator calculator, FairPriceCalculator fairPrice) {
+        long minute = now.toEpochMilli() / 60_000;
+        String window = fairPrice.hypeWindow();
+        for (var entry : new ArrayList<>(prices.entrySet())) {
+            String ticker = entry.getKey();
+            Price current = entry.getValue();
+            Quote q = current.quote();
+            var history = histories.getOrDefault(ticker, HypeCalculator.History.empty(minute));
+            long base = q.lastPriceMinor();
+            long fairNow = fairPrice.fairPriceMinor(base, calculator.indexAt(history, window, 0));
+            long fair1m = fairPrice.fairPriceMinor(base, calculator.indexAt(history, window, 1));
+            long fair15m = fairPrice.fairPriceMinor(base, calculator.indexAt(history, window, 15));
+            long fairBase = fairPrice.fairPriceMinor(base, 0.0);
+            Quote updated = new Quote(
+                    q.ticker(), q.lastPriceMinor(), q.change1mPct(), q.change15mPct(),
+                    q.change24hPct(), q.volume15m(), q.asOf(),
+                    fairNow,
+                    FairPriceCalculator.changePct(fairNow, fair1m),
+                    FairPriceCalculator.changePct(fairNow, fair15m),
+                    FairPriceCalculator.changePct(fairNow, fairBase),
+                    q.hasTrades(),
+                    q.initialPriceMinor());
+            prices.put(ticker, new Price(updated, current.change5m(), current.change1h(),
+                    current.sequence(), current.listedAtMs()));
         }
     }
 

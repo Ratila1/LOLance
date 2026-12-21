@@ -28,6 +28,15 @@ export interface MarketQuoteDto {
   ticker: string
   lastPriceMinor: number
   change24hPct: number
+  change1mPct?: number
+  change15mPct?: number
+  volume15m?: number
+  fairPriceMinor?: number
+  fairChange1mPct?: number
+  fairChange15mPct?: number
+  fairChange24hPct?: number
+  hasTrades?: boolean
+  initialPriceMinor?: number
 }
 
 export async function fetchMarketQuotes(signal?: AbortSignal): Promise<MarketQuoteDto[]> {
@@ -48,6 +57,22 @@ export interface PriceTickDto {
   change1mPct: number
   change24hPct?: number
   ts: string
+  fairPriceMinor?: number
+  fairChange1mPct?: number
+  fairChange24hPct?: number
+  hasTrades?: boolean
+}
+
+export interface HypeTickDto {
+  ticker: string
+  index15m: number
+  velocity: number
+  trend: string
+  ts: string
+  fairPriceMinor?: number
+  fairChange1mPct?: number
+  fairChange24hPct?: number
+  hasTrades?: boolean
 }
 
 export async function fetchTopMovers(
@@ -67,6 +92,7 @@ export async function fetchTopMovers(
 type CandleInterval = '1m' | '5m' | '1h'
 
 const CANDLE_CACHE_TTL_MS = 60_000
+const FAIR_SERIES_CACHE_TTL_MS = 10_000
 const MAX_CANDLE_CONCURRENCY = 4
 const MAX_CANDLE_CACHE_ENTRIES = 200
 
@@ -136,8 +162,8 @@ function releaseCandleSlot(): void {
   pendingCandleSlots.shift()?.()
 }
 
-function candleCacheKey(ticker: string, interval: CandleInterval, limit: number): string {
-  return `${ticker.toUpperCase()}:${interval}:${limit}`
+function candleCacheKey(prefix: 'candles' | 'fair', ticker: string, interval: CandleInterval, limit: number): string {
+  return `${prefix}:${ticker.toUpperCase()}:${interval}:${limit}`
 }
 
 /** Сбрасывает кэш свечей (используется в тестах и при принудительном обновлении). */
@@ -165,21 +191,42 @@ export async function fetchCandles(
   }
 }
 
-/**
- * Свечи с TTL-кэшем и дедупликацией одновременных запросов.
- * Отмена сигнала отвязывает потребителя от общего запроса, не ломая других ожидающих.
- */
-export async function fetchCandlesCached(
+export async function fetchQuoteSeries(
   ticker: string,
-  interval: CandleInterval = '5m',
-  limit = 96,
+  interval: CandleInterval = '1m',
+  limit = 60,
+  signal?: AbortSignal,
+): Promise<CandleDto[]> {
+  await acquireCandleSlot(signal)
+  try {
+    throwIfAborted(signal)
+    const params = new URLSearchParams({ interval, limit: String(limit) })
+    const res = await fetch(`/api/quotes/${encodeURIComponent(ticker)}/series?${params.toString()}`, { signal })
+    if (res.status === 404) return []
+    if (!res.ok) {
+      throw new Error(`Quote series request failed (${res.status})`)
+    }
+    const data: unknown = await res.json()
+    return Array.isArray(data) ? (data as CandleDto[]) : []
+  } finally {
+    releaseCandleSlot()
+  }
+}
+
+async function fetchSeriesCached(
+  prefix: 'candles' | 'fair',
+  ticker: string,
+  interval: CandleInterval,
+  limit: number,
+  loader: () => Promise<CandleDto[]>,
   signal?: AbortSignal,
   options: { force?: boolean; ttlMs?: number } = {},
+  defaultTtlMs = CANDLE_CACHE_TTL_MS,
 ): Promise<CandleDto[]> {
   throwIfAborted(signal)
-  const key = candleCacheKey(ticker, interval, limit)
+  const key = candleCacheKey(prefix, ticker, interval, limit)
   const now = Date.now()
-  const ttlMs = options.ttlMs ?? CANDLE_CACHE_TTL_MS
+  const ttlMs = options.ttlMs ?? defaultTtlMs
 
   if (!options.force) {
     const cached = candleCache.get(key)
@@ -190,7 +237,7 @@ export async function fetchCandlesCached(
 
   let request = candleInFlight.get(key)
   if (!request) {
-    request = fetchCandles(ticker, interval, limit)
+    request = loader()
       .then((data) => {
         if (candleCache.size >= MAX_CANDLE_CACHE_ENTRIES && !candleCache.has(key)) {
           const oldest = candleCache.keys().next().value
@@ -208,7 +255,52 @@ export async function fetchCandlesCached(
   return waitForAbort(request, signal)
 }
 
-export function subscribeQuotesStream(onPriceTick: (tick: PriceTickDto) => void): () => void {
+/**
+ * Свечи с TTL-кэшем и дедупликацией одновременных запросов.
+ * Отмена сигнала отвязывает потребителя от общего запроса, не ломая других ожидающих.
+ */
+export async function fetchCandlesCached(
+  ticker: string,
+  interval: CandleInterval = '5m',
+  limit = 96,
+  signal?: AbortSignal,
+  options: { force?: boolean; ttlMs?: number } = {},
+): Promise<CandleDto[]> {
+  return fetchSeriesCached(
+    'candles',
+    ticker,
+    interval,
+    limit,
+    () => fetchCandles(ticker, interval, limit),
+    signal,
+    options,
+    CANDLE_CACHE_TTL_MS,
+  )
+}
+
+export async function fetchQuoteSeriesCached(
+  ticker: string,
+  interval: CandleInterval = '1m',
+  limit = 60,
+  signal?: AbortSignal,
+  options: { force?: boolean; ttlMs?: number } = {},
+): Promise<CandleDto[]> {
+  return fetchSeriesCached(
+    'fair',
+    ticker,
+    interval,
+    limit,
+    () => fetchQuoteSeries(ticker, interval, limit),
+    signal,
+    options,
+    FAIR_SERIES_CACHE_TTL_MS,
+  )
+}
+
+export function subscribeQuotesStream(
+  onPriceTick: (tick: PriceTickDto) => void,
+  onHypeTick?: (tick: HypeTickDto) => void,
+): () => void {
   if (typeof EventSource === 'undefined') {
     return () => {}
   }
@@ -224,10 +316,23 @@ export function subscribeQuotesStream(onPriceTick: (tick: PriceTickDto) => void)
       // ignore malformed SSE payloads
     }
   }
+  const handleHype = (event: MessageEvent<string>) => {
+    if (!onHypeTick) return
+    try {
+      const parsed = JSON.parse(event.data) as HypeTickDto
+      if (parsed && typeof parsed.ticker === 'string') {
+        onHypeTick(parsed)
+      }
+    } catch {
+      // ignore malformed SSE payloads
+    }
+  }
 
   es.addEventListener('price', handlePrice as EventListener)
+  es.addEventListener('hype', handleHype as EventListener)
   return () => {
     es.removeEventListener('price', handlePrice as EventListener)
+    es.removeEventListener('hype', handleHype as EventListener)
     es.close()
   }
 }

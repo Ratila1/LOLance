@@ -20,6 +20,7 @@ public class MarketProjection {
     private final MarketQueries queries;
     private final MarketIngestion ingestion;
     private final HypeCalculator calculator;
+    private final FairPriceCalculator fairPrice;
     private final MarketStream stream;
     private final Clock clock;
     private final MeterRegistry metrics;
@@ -31,10 +32,11 @@ public class MarketProjection {
     private Instant lastRefresh = Instant.EPOCH;
 
     MarketProjection(MarketQueries queries, MarketIngestion ingestion, HypeCalculator calculator,
-                     MarketStream stream, Clock clock, MeterRegistry metrics) {
+                     FairPriceCalculator fairPrice, MarketStream stream, Clock clock, MeterRegistry metrics) {
         this.queries = queries;
         this.ingestion = ingestion;
         this.calculator = calculator;
+        this.fairPrice = fairPrice;
         this.stream = stream;
         this.clock = clock;
         this.metrics = metrics;
@@ -81,7 +83,8 @@ public class MarketProjection {
                     refreshHype ? queries.reactions(minute).map(rows -> calculator.histories(rows, minute))
                             : Mono.just(current.histories()),
                     refreshAccounts ? queries.portfolios() : Mono.just(accounts)).block(Duration.ofSeconds(18));
-            var next = MarketSnapshot.build(now, results.getT1(), results.getT2(), results.getT3(), results.getT4());
+            var next = MarketSnapshot.build(now, results.getT1(), results.getT2(), results.getT3(),
+                    results.getT4(), calculator, fairPrice);
             accounts = results.getT4();
             instruments = results.getT1();
             if (full) {

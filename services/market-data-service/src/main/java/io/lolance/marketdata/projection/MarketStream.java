@@ -30,9 +30,11 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class MarketStream {
     public record Update(String origin, String ticker, String type, String payload) {}
-    record PriceTick(String ticker, long priceMinor, double change1mPct, double change24hPct, Instant ts) {}
+    record PriceTick(String ticker, long priceMinor, double change1mPct, double change24hPct, Instant ts,
+                     long fairPriceMinor, double fairChange1mPct, double fairChange24hPct, boolean hasTrades) {}
     record HypeTick(String ticker, double index15m, double velocity, String trend,
-                    HypeCalculator.Totals totals, Instant ts) {}
+                    HypeCalculator.Totals totals, Instant ts,
+                    long fairPriceMinor, double fairChange1mPct, double fairChange24hPct, boolean hasTrades) {}
 
     private final String origin = UUID.randomUUID().toString();
     private final Sinks.Many<Update> updates = Sinks.many().multicast().directBestEffort();
@@ -129,7 +131,8 @@ public class MarketStream {
             if (price != null && (prior == null || price.sequence() != prior.sequence())) {
                 var quote = price.quote();
                 writes.add(broadcast(ticker, "price", new PriceTick(ticker, quote.lastPriceMinor(),
-                        quote.change1mPct(), quote.change24hPct(), quote.asOf())));
+                        quote.change1mPct(), quote.change24hPct(), quote.asOf(),
+                        quote.fairPriceMinor(), quote.fairChange1mPct(), quote.fairChange24hPct(), quote.hasTrades())));
             }
             var history = next.history(ticker);
             var old = previous == null ? null : previous.histories().get(ticker);
@@ -138,9 +141,14 @@ public class MarketStream {
             }
             var hype = calculator.calculate(ticker, "15m", history, next.asOf());
             if (old == null || old.minute() != history.minute() || !old.totals().equals(history.totals())
-                    || !Arrays.equals(old.weights(), history.weights())) {
+                    || !Arrays.equals(old.weights(), history.weights())
+                    || (price != null && (prior == null || price.quote().fairPriceMinor() != prior.quote().fairPriceMinor()))) {
+                long fairMinor = price == null ? 0L : price.quote().fairPriceMinor();
+                double fair1m = price == null ? 0.0 : price.quote().fairChange1mPct();
+                double fair24h = price == null ? 0.0 : price.quote().fairChange24hPct();
+                boolean hasTrades = price != null && price.quote().hasTrades();
                 writes.add(broadcast(ticker, "hype", new HypeTick(ticker, hype.index(), hype.velocity(),
-                        hype.trend(), hype.totals(), next.asOf())));
+                        hype.trend(), hype.totals(), next.asOf(), fairMinor, fair1m, fair24h, hasTrades)));
                 var totals = hype.totals();
                 writes.add(redis.opsForHash().putAll("hype:" + ticker + ":totals",
                         Map.of("views", Long.toString(totals.views()), "likes", Long.toString(totals.likes()),

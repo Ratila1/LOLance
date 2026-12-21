@@ -189,12 +189,24 @@ export default function MarketPage() {
   }, [rows.length, requestedPage, currentPage, searchParams, setSearchParams])
 
   const pageTickers = pageRows.map((m) => m.ticker).join(',')
+  const pageRowsRef = useRef(pageRows)
+  pageRowsRef.current = pageRows
   useEffect(() => {
     if (status !== 'live' || pageRows.length === 0) return
     void requestSeries(pageRows, timeframe)
     // pageRows меняет ссылку на каждом тике котировок, поэтому зависимость — по составу тикеров и периоду.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, pageTickers, timeframe, requestSeries])
+
+  useEffect(() => {
+    if (status !== 'live') return
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+      if (pageRowsRef.current.length === 0) return
+      void requestSeries(pageRowsRef.current, timeframe, { force: true })
+    }, 15_000)
+    return () => window.clearInterval(timer)
+  }, [status, timeframe, requestSeries])
 
   const leader = useMemo(() => {
     if (enrichedInstruments.length === 0) return null
@@ -339,7 +351,7 @@ export default function MarketPage() {
             </InfoCard>
           )}
           <InfoCard label="Подсказка" title="Как читать рынок" delay={140}>
-            <p className="aside-text">Изменение показывает, как сдвинулась цена за последние 24 часа. Спарклайн строится по реальным свечам; если истории нет, показывается «нет данных».</p>
+            <p className="aside-text">Цена и изменение отражают последние сделки, а до первой сделки — индикативную цену маркет-мейкера по текущему хайпу. Спарклайн обновляется в реальном времени.</p>
           </InfoCard>
         </div>
       </div>

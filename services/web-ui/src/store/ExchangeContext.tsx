@@ -11,7 +11,13 @@ import {
   type PortfolioDto,
   type TradeDto,
 } from '@/api/exchange'
-import { fetchCandlesCached, fetchMarketQuotes, subscribeQuotesStream } from '@/api/marketData'
+import {
+  fetchCandlesCached,
+  fetchMarketQuotes,
+  fetchQuoteSeriesCached,
+  subscribeQuotesStream,
+  type MarketQuoteDto,
+} from '@/api/marketData'
 import { MEMES, MEME_ABOUT, MEME_IMAGES, getMeme, type MemeId } from '@/data/memes'
 import { normalizeImageUrl } from '@/utils/images'
 import { useAuth } from '@/store/AuthContext'
@@ -45,6 +51,9 @@ export interface MarketInstrument {
   listedAt?: string
   status: 'TRADING' | 'DELISTED'
   totalShares?: number
+  hasTrades?: boolean
+  fairPrice?: number
+  lastTradedPrice?: number
 }
 
 export interface ExchangeOrderItem {
@@ -110,8 +119,12 @@ interface Ctx {
   accountError: string | null
   accountLoading: boolean
   seriesLoading: boolean
-  /** Догружает свечи для переданных тикеров и периода; уже загруженные пропускает. */
-  requestSeries: (sources: ListingSeriesSource[], timeframe?: MarketTimeframe) => Promise<void>
+  /** Догружает свечи для переданных тикеров и периода; свежие кэшированные пропускает, если не передан force. */
+  requestSeries: (
+    sources: ListingSeriesSource[],
+    timeframe?: MarketTimeframe,
+    options?: { force?: boolean },
+  ) => Promise<void>
   seriesByTimeframe: Record<MarketTimeframe, Record<string, number[]>>
   instruments: MarketInstrument[]
   getInstrument: (idOrTicker: string) => MarketInstrument | undefined
@@ -151,10 +164,72 @@ function isDemoMode(): boolean {
 }
 
 const CATALOG_CACHE_KEY = 'lolance_exchange_catalog_v1'
-const CATALOG_CACHE_VERSION = 1
+const CATALOG_CACHE_VERSION = 2
 const RETRY_DELAYS_MS = [250, 500]
 const REVALIDATE_AFTER_MS = 30_000
 const MARKET_LOAD_TIMEOUT_MS = 15_000
+const MARKET_TIMEFRAMES: readonly MarketTimeframe[] = ['realtime', '1h', '24h', '7d']
+const SERIES_TTL_MS: Record<MarketTimeframe, number> = {
+  realtime: 15_000,
+  '1h': 15_000,
+  '24h': 30_000,
+  '7d': 30_000,
+}
+
+const round1 = (value: number) => Number(value.toFixed(1))
+
+function resolveQuoteSnapshot(quote: MarketQuoteDto | undefined, fallbackPriceMinor: number) {
+  const baseMinor = quote?.lastPriceMinor && quote.lastPriceMinor > 0 ? quote.lastPriceMinor : fallbackPriceMinor
+  const fairMinor = quote?.fairPriceMinor && quote.fairPriceMinor > 0 ? quote.fairPriceMinor : undefined
+  if (quote?.hasTrades && baseMinor > 0) {
+    return {
+      price: baseMinor / 100,
+      change24h: round1(quote.change24hPct ?? 0),
+      hasTrades: true,
+      fairPrice: fairMinor ? fairMinor / 100 : undefined,
+      lastTradedPrice: baseMinor / 100,
+    }
+  }
+  if (fairMinor !== undefined) {
+    return {
+      price: fairMinor / 100,
+      change24h: round1(quote?.fairChange24hPct ?? quote?.change24hPct ?? 0),
+      hasTrades: false,
+      fairPrice: fairMinor / 100,
+      lastTradedPrice: baseMinor > 0 ? baseMinor / 100 : fairMinor / 100,
+    }
+  }
+  return {
+    price: baseMinor / 100,
+    change24h: round1(quote?.change24hPct ?? 0),
+    hasTrades: Boolean(quote?.hasTrades),
+    fairPrice: undefined,
+    lastTradedPrice: baseMinor / 100,
+  }
+}
+
+function appendLivePrice(
+  prev: Record<MarketTimeframe, Record<string, number[]>>,
+  ticker: string,
+  nextPrice: number,
+): Record<MarketTimeframe, Record<string, number[]>> {
+  let changed = false
+  const next = { ...prev }
+  for (const tf of MARKET_TIMEFRAMES) {
+    const current = prev[tf][ticker]
+    if (!current || current.length === 0) {
+      next[tf] = { ...prev[tf], [ticker]: [nextPrice, nextPrice] }
+      changed = true
+    } else if (current.length === 1) {
+      next[tf] = { ...prev[tf], [ticker]: [current[0], nextPrice] }
+      changed = true
+    } else if (current[current.length - 1] !== nextPrice) {
+      next[tf] = { ...prev[tf], [ticker]: [current[0], ...current.slice(-22), nextPrice] }
+      changed = true
+    }
+  }
+  return changed ? next : prev
+}
 
 function settledErrorMessage(result: PromiseSettledResult<unknown>): string | null {
   if (result.status !== 'rejected') return null
@@ -297,65 +372,95 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
   const inFlightRef = useRef<Promise<void> | null>(null)
   const requestIdRef = useRef(0)
   const lastLoadedAtRef = useRef(0)
-  const seriesRequestedRef = useRef(new Set<string>())
+  const seriesRequestedAtRef = useRef(new Map<string, number>())
   const seriesInFlightRef = useRef(new Set<string>())
+  const hasTradesByTickerRef = useRef(new Map<string, boolean>())
   const seriesPendingRef = useRef(0)
   const seriesGenerationRef = useRef(0)
 
-  const requestSeries = useCallback(async (sources: ListingSeriesSource[], timeframe: MarketTimeframe = '24h') => {
-    const unique = new Map<string, ListingSeriesSource>()
-    for (const source of sources) {
-      const ticker = source.ticker.toUpperCase()
-      if (!ticker || unique.has(ticker)) continue
-      unique.set(ticker, { ...source, ticker })
-    }
-    const items = [...unique.values()].filter((item) => {
-      const key = `${timeframe}:${item.ticker}`
-      return !seriesRequestedRef.current.has(key) && !seriesInFlightRef.current.has(key)
-    })
-    if (items.length === 0) return
-
-    const cfg = TIMEFRAME_CANDLE_PARAMS[timeframe]
-    const generation = seriesGenerationRef.current
-    for (const item of items) seriesInFlightRef.current.add(`${timeframe}:${item.ticker}`)
-    seriesPendingRef.current += 1
-    setSeriesLoading(true)
-
-    const results = new Map<string, number[]>()
-    try {
-      await mapLimit(items, 4, async (item) => {
-        const ticker = item.ticker.toUpperCase()
-        const key = `${timeframe}:${ticker}`
-        try {
-          const candles = await fetchCandlesCached(ticker, cfg.interval, cfg.limit)
-          if (!Array.isArray(candles)) return
-          const values = withListingBaseline(candles.slice(-cfg.limit), item, {
-            mode: cfg.mode,
-            windowMs: cfg.windowMs,
-          })
-            .map((candle) => candle.close / 100)
-            .filter((value) => Number.isFinite(value))
-          if (values.length >= 2) results.set(ticker, values)
-          seriesRequestedRef.current.add(key)
-        } catch {
-          // Ошибка одного тикера не валит остальные: строка покажет «нет данных».
-          // Тикер не помечаем загруженным, чтобы следующий запрос мог повторить попытку.
-        } finally {
-          seriesInFlightRef.current.delete(key)
-        }
-      })
-      if (results.size > 0 && generation === seriesGenerationRef.current) {
-        setSeriesByTimeframe((prev) => {
-          const nextBucket = { ...prev[timeframe] }
-          for (const [ticker, values] of results) nextBucket[ticker] = values
-          return { ...prev, [timeframe]: nextBucket }
-        })
+  const requestSeries = useCallback(
+    async (
+      sources: ListingSeriesSource[],
+      timeframe: MarketTimeframe = '24h',
+      options: { force?: boolean } = {},
+    ) => {
+      const unique = new Map<string, ListingSeriesSource>()
+      for (const source of sources) {
+        const ticker = source.ticker.toUpperCase()
+        if (!ticker || unique.has(ticker)) continue
+        unique.set(ticker, { ...source, ticker })
       }
-    } finally {
-      seriesPendingRef.current = Math.max(0, seriesPendingRef.current - 1)
-      if (seriesPendingRef.current === 0) setSeriesLoading(false)
-    }
-  }, [])
+      const now = Date.now()
+      const ttlMs = SERIES_TTL_MS[timeframe]
+      const items = [...unique.values()].filter((item) => {
+        const key = `${timeframe}:${item.ticker}`
+        if (seriesInFlightRef.current.has(key)) return false
+        if (options.force) return true
+        const requestedAt = seriesRequestedAtRef.current.get(key)
+        return requestedAt === undefined || now - requestedAt >= ttlMs
+      })
+      if (items.length === 0) return
+
+      const cfg = TIMEFRAME_CANDLE_PARAMS[timeframe]
+      const generation = seriesGenerationRef.current
+      for (const item of items) seriesInFlightRef.current.add(`${timeframe}:${item.ticker}`)
+      seriesPendingRef.current += 1
+      setSeriesLoading(true)
+
+      const results = new Map<string, number[]>()
+      try {
+        await mapLimit(items, 4, async (item) => {
+          const ticker = item.ticker.toUpperCase()
+          const key = `${timeframe}:${ticker}`
+          try {
+            const candles = await fetchCandlesCached(ticker, cfg.interval, cfg.limit, undefined, {
+              force: options.force,
+            })
+            if (!Array.isArray(candles)) return
+            let sourceCandles = candles
+            let indicative = false
+            if (sourceCandles.length === 0) {
+              const fairCandles = await fetchQuoteSeriesCached(ticker, cfg.interval, cfg.limit, undefined, {
+                force: options.force,
+              }).catch(() => [])
+              if (Array.isArray(fairCandles) && fairCandles.length > 0) {
+                sourceCandles = fairCandles
+                indicative = true
+              }
+            }
+            const sliced = sourceCandles.slice(-cfg.limit)
+            const prepared = indicative && sliced.length >= 2
+              ? sliced
+              : withListingBaseline(sliced, item, {
+                  mode: cfg.mode,
+                  windowMs: cfg.windowMs,
+                })
+            const values = prepared
+              .map((candle) => candle.close / 100)
+              .filter((value) => Number.isFinite(value))
+            if (values.length >= 2) results.set(ticker, values)
+            seriesRequestedAtRef.current.set(key, Date.now())
+          } catch {
+            // Ошибка одного тикера не валит остальные: строка покажет «нет данных».
+            // Тикер не помечаем загруженным, чтобы следующий запрос мог повторить попытку.
+          } finally {
+            seriesInFlightRef.current.delete(key)
+          }
+        })
+        if (results.size > 0 && generation === seriesGenerationRef.current) {
+          setSeriesByTimeframe((prev) => {
+            const nextBucket = { ...prev[timeframe] }
+            for (const [ticker, values] of results) nextBucket[ticker] = values
+            return { ...prev, [timeframe]: nextBucket }
+          })
+        }
+      } finally {
+        seriesPendingRef.current = Math.max(0, seriesPendingRef.current - 1)
+        if (seriesPendingRef.current === 0) setSeriesLoading(false)
+      }
+    },
+    [],
+  )
 
   const loadMarket = useCallback((): Promise<void> => {
     if (demoModeRef.current) {
@@ -413,28 +518,46 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
             const tickerUpper = inst.ticker.toUpperCase()
             const meme = memeByTicker.get(tickerUpper)
             const quote = quoteByTicker.get(tickerUpper)
-            const rawPriceMinor =
-              quote?.lastPriceMinor && quote.lastPriceMinor > 0 ? quote.lastPriceMinor : inst.lastPriceMinor
-            const price = rawPriceMinor / 100
-            const change24h = Number((quote?.change24hPct ?? 0).toFixed(1))
+            const snapshot = resolveQuoteSnapshot(quote, inst.lastPriceMinor)
+            hasTradesByTickerRef.current.set(tickerUpper, snapshot.hasTrades)
             return {
               id: inst.ticker.toLowerCase(),
               ticker: tickerUpper,
               memeId: inst.memeId,
               name: meme?.title ?? inst.ticker,
-              price,
-              change24h,
+              price: snapshot.price,
+              change24h: snapshot.change24h,
               series: [],
               imageUrl: normalizeImageUrl(meme?.imageUrl),
               description: meme?.description ?? undefined,
               listedAt: inst.listedAt,
               status: inst.status,
               totalShares: inst.totalShares,
+              hasTrades: snapshot.hasTrades,
+              fairPrice: snapshot.fairPrice,
+              lastTradedPrice: snapshot.lastTradedPrice,
             }
           })
 
-          setLiveInstruments(mapped)
-          writeCatalogCache(mapped)
+          setLiveInstruments((prev) => {
+            const prevByTicker = new Map(prev.map((item) => [item.ticker.toUpperCase(), item]))
+            const next = mapped.map((item) => {
+              if (quoteByTicker.has(item.ticker)) return item
+              const previous = prevByTicker.get(item.ticker)
+              if (!previous) return item
+              // Transient /api/quotes failure or lag must not roll a live fair price back to listing price.
+              return {
+                ...item,
+                price: previous.price,
+                change24h: previous.change24h,
+                hasTrades: previous.hasTrades ?? item.hasTrades,
+                fairPrice: previous.fairPrice,
+                lastTradedPrice: previous.lastTradedPrice ?? item.lastTradedPrice,
+              }
+            })
+            writeCatalogCache(next)
+            return next
+          })
           hasLiveDataRef.current = true
           lastLoadedAtRef.current = Date.now()
           setStatus('live')
@@ -460,8 +583,9 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       }
       setLiveInstruments([])
       seriesGenerationRef.current += 1
-      seriesRequestedRef.current.clear()
+      seriesRequestedAtRef.current.clear()
       seriesInFlightRef.current.clear()
+      hasTradesByTickerRef.current.clear()
       setSeriesByTimeframe({ realtime: {}, '1h': {}, '24h': {}, '7d': {} })
       setSeriesLoading(false)
       setStatus('error')
@@ -546,34 +670,54 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (status !== 'live') return
-    return subscribeQuotesStream((tick) => {
-      const targetTicker = tick.ticker.toUpperCase()
-      const nextPrice = tick.priceMinor / 100
-      setLiveInstruments((prev) =>
-        prev.map((inst) => {
-          if (inst.ticker !== targetTicker) return inst
-          return {
-            ...inst,
-            price: nextPrice,
-            change24h: tick.change24hPct === undefined ? inst.change24h : Number(tick.change24hPct.toFixed(1)),
-          }
-        }),
-      )
-      setSeriesByTimeframe((prev) => {
-        const next = { ...prev }
-        for (const tf of ['realtime', '1h', '24h', '7d'] as const) {
-          const current = prev[tf][targetTicker]
-          if (!current || current.length === 0) {
-            next[tf] = { ...prev[tf], [targetTicker]: [nextPrice, nextPrice] }
-          } else if (current.length === 1) {
-            next[tf] = { ...prev[tf], [targetTicker]: [current[0], nextPrice] }
-          } else {
-            next[tf] = { ...prev[tf], [targetTicker]: [current[0], ...current.slice(-22), nextPrice] }
-          }
+    return subscribeQuotesStream(
+      (tick) => {
+        const targetTicker = tick.ticker.toUpperCase()
+        const nextPrice = tick.priceMinor / 100
+        const nextFair = tick.fairPriceMinor && tick.fairPriceMinor > 0 ? tick.fairPriceMinor / 100 : undefined
+        hasTradesByTickerRef.current.set(targetTicker, true)
+        setLiveInstruments((prev) =>
+          prev.map((inst) => {
+            if (inst.ticker !== targetTicker) return inst
+            return {
+              ...inst,
+              price: nextPrice,
+              hasTrades: true,
+              lastTradedPrice: nextPrice,
+              fairPrice: nextFair ?? inst.fairPrice,
+              change24h: tick.change24hPct === undefined ? inst.change24h : round1(tick.change24hPct),
+            }
+          }),
+        )
+        setSeriesByTimeframe((prev) => appendLivePrice(prev, targetTicker, nextPrice))
+      },
+      (tick) => {
+        if (!tick.fairPriceMinor || tick.fairPriceMinor <= 0) return
+        const targetTicker = tick.ticker.toUpperCase()
+        const nextFair = tick.fairPriceMinor / 100
+        const hasTrades = Boolean(tick.hasTrades || hasTradesByTickerRef.current.get(targetTicker))
+        setLiveInstruments((prev) => {
+          let changed = false
+          const next = prev.map((inst) => {
+            if (inst.ticker !== targetTicker) return inst
+            const instHasTrades = Boolean(inst.hasTrades || hasTrades)
+            const nextPrice = instHasTrades ? inst.price : nextFair
+            const nextChange = instHasTrades || tick.fairChange24hPct === undefined
+              ? inst.change24h
+              : round1(tick.fairChange24hPct)
+            if (inst.price === nextPrice && inst.change24h === nextChange && inst.fairPrice === nextFair) {
+              return inst
+            }
+            changed = true
+            return { ...inst, price: nextPrice, change24h: nextChange, fairPrice: nextFair }
+          })
+          return changed ? next : prev
+        })
+        if (!hasTrades) {
+          setSeriesByTimeframe((prev) => appendLivePrice(prev, targetTicker, nextFair))
         }
-        return next
-      })
-    })
+      },
+    )
   }, [status])
 
   // Фоновое real-time обновление котировок и каталога на главной странице биржи,
@@ -590,45 +734,51 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
         const quotes = await fetchMarketQuotes()
         if (!active || !Array.isArray(quotes) || quotes.length === 0) return
         const quoteByTicker = new Map(quotes.map((q) => [q.ticker.toUpperCase(), q]))
+        const resolvedByTicker = new Map<string, number>()
         setLiveInstruments((prev) => {
           let changed = false
           const next = prev.map((inst) => {
-            const q = quoteByTicker.get(inst.ticker.toUpperCase())
-            if (!q || !(q.lastPriceMinor > 0)) return inst
-            const nextPrice = q.lastPriceMinor / 100
-            const nextChange = Number((q.change24hPct ?? inst.change24h).toFixed(1))
-            if (inst.price === nextPrice && inst.change24h === nextChange) return inst
+            const tickerUpper = inst.ticker.toUpperCase()
+            const q = quoteByTicker.get(tickerUpper)
+            if (!q) return inst
+            const fallbackMinor = Math.round((inst.lastTradedPrice ?? inst.price) * 100)
+            const snapshot = resolveQuoteSnapshot(q, fallbackMinor)
+            if (!(snapshot.price > 0)) return inst
+            hasTradesByTickerRef.current.set(tickerUpper, snapshot.hasTrades)
+            resolvedByTicker.set(tickerUpper, snapshot.price)
+            if (
+              inst.price === snapshot.price &&
+              inst.change24h === snapshot.change24h &&
+              Boolean(inst.hasTrades) === snapshot.hasTrades &&
+              inst.fairPrice === snapshot.fairPrice
+            ) {
+              return inst
+            }
             changed = true
-            return { ...inst, price: nextPrice, change24h: nextChange }
+            return {
+              ...inst,
+              price: snapshot.price,
+              change24h: snapshot.change24h,
+              hasTrades: snapshot.hasTrades,
+              fairPrice: snapshot.fairPrice,
+              lastTradedPrice: snapshot.lastTradedPrice,
+            }
           })
           if (changed) writeCatalogCache(next)
           return changed ? next : prev
         })
-        setSeriesByTimeframe((prev) => {
-          let changed = false
-          const next = { ...prev }
-          for (const tf of ['realtime', '1h', '24h', '7d'] as const) {
-            let tfChanged = false
-            const nextBucket = { ...prev[tf] }
-            for (const [ticker, q] of quoteByTicker) {
-              if (!(q.lastPriceMinor > 0)) continue
-              const nextPrice = q.lastPriceMinor / 100
-              const current = nextBucket[ticker]
-              if (!current || current.length < 2) {
-                nextBucket[ticker] = [nextPrice, nextPrice]
-                tfChanged = true
-                continue
-              }
-              if (current[current.length - 1] === nextPrice) continue
-              nextBucket[ticker] = [current[0], ...current.slice(-22), nextPrice]
-              tfChanged = true
-            }
-            if (tfChanged) {
-              next[tf] = nextBucket
-              changed = true
-            }
+        if (resolvedByTicker.size === 0) {
+          for (const [ticker, q] of quoteByTicker) {
+            const snapshot = resolveQuoteSnapshot(q, q.lastPriceMinor)
+            if (snapshot.price > 0) resolvedByTicker.set(ticker, snapshot.price)
           }
-          return changed ? next : prev
+        }
+        setSeriesByTimeframe((prev) => {
+          let next = prev
+          for (const [ticker, nextPrice] of resolvedByTicker) {
+            next = appendLivePrice(next, ticker, nextPrice)
+          }
+          return next
         })
       } catch {
         // тихий фоновый поллинг не переводит биржу в ошибку
