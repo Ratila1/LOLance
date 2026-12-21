@@ -23,7 +23,8 @@ public final class AuthDtos {
     }
 
     public record ConfirmEmailRequest(
-            @NotBlank String token
+            @NotBlank @Email String email,
+            @NotBlank String code
     ) {
     }
 

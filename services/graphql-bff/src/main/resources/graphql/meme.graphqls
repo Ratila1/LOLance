@@ -101,6 +101,7 @@ input CreateMemeInput {
     contentType: String!
     fileSizeBytes: Long
     tags: [String!]
+    imageBase64: String
 }
 
 input MemeReactionInput {

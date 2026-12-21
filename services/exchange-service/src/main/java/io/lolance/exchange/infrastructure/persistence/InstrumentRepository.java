@@ -84,6 +84,20 @@ public class InstrumentRepository {
                 .fetch(this::map);
     }
 
+    public List<Instrument> findPage(int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        return dsl.selectFrom(INSTRUMENTS)
+                .orderBy(INSTRUMENTS.TICKER.asc())
+                .limit(safeSize)
+                .offset((long) safePage * safeSize)
+                .fetch(this::map);
+    }
+
+    public long count() {
+        return dsl.selectCount().from(INSTRUMENTS).fetchOne().value1();
+    }
+
     public List<Instrument> findByStatus(InstrumentStatus status) {
         return dsl.selectFrom(INSTRUMENTS)
                 .where(INSTRUMENTS.STATUS.eq(status.name()))

@@ -33,6 +33,16 @@ public class ExchangeController {
         return tradingService.listInstruments();
     }
 
+    @GetMapping("/instruments/page")
+    public ExchangeDtos.InstrumentPageResponse instrumentsPage(
+            @Parameter(schema = @Schema(type = "integer", format = "int32", minimum = "0", defaultValue = "0"))
+            @RequestParam(defaultValue = "0") int page,
+            @Parameter(schema = @Schema(type = "integer", format = "int32", minimum = "1", maximum = "100", defaultValue = "10"))
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        return tradingService.listInstrumentsPage(page, size);
+    }
+
     @GetMapping("/instruments/{ticker}")
     public ExchangeDtos.InstrumentResponse instrument(
             @Parameter(schema = @Schema(pattern = "^[A-Z0-9][A-Z0-9-]{1,15}$")) @PathVariable String ticker) {

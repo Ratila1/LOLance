@@ -20,10 +20,12 @@ import com.lolance.memeservice.event.HypeEvent;
 import com.lolance.memeservice.event.MemeDelisted;
 import com.lolance.memeservice.event.MemeEventPublisher;
 import com.lolance.memeservice.event.MemeListed;
+import com.lolance.memeservice.event.MemeReacted;
 import com.lolance.memeservice.event.ReactionType;
 import com.lolance.memeservice.exception.DuplicateMemeException;
 import com.lolance.memeservice.exception.MemeDelistedException;
 import com.lolance.memeservice.exception.MemeNotFoundException;
+import com.lolance.memeservice.integration.exchange.MemeListingPolicy;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.NewsItem;
 import com.lolance.memeservice.model.enums.DelistReason;
@@ -71,17 +73,25 @@ public class MemeServiceImpl implements MemeService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final MemeEventPublisher memeEventPublisher;
     private final ReactionBufferService reactionBufferService;
+    private final MemeListingPolicy listingPolicy;
+    private final MemeReadCache readCache;
 
     @Value("${meme.listing.initial-price-minor:1000}")
     private long initialPriceMinor = MemeListed.DEFAULT_INITIAL_PRICE_MINOR;
 
+    @Value("${meme.dedup.max-hamming-distance:8}")
+    private int maxPhashHammingDistance = 8;
+
     @Override
     @Transactional(readOnly = true)
     public Page<MemeResponse> getMemes(Set<String> tags, Pageable pageable) {
-        Page<Meme> page = (tags == null || tags.isEmpty())
-            ? memeRepository.findByStatus(MemeStatus.ACTIVE, pageable)
-            : memeRepository.findDistinctByStatusAndTags_NameIn(MemeStatus.ACTIVE, normalizeTags(tags), pageable);
-        return page.map(memeMapper::toResponse);
+        Set<String> normalized = (tags == null || tags.isEmpty()) ? Set.of() : normalizeTags(tags);
+        return readCache.getOrLoadFeed(normalized, pageable, () -> {
+            Page<Meme> page = normalized.isEmpty()
+                ? memeRepository.findByStatus(MemeStatus.ACTIVE, pageable)
+                : memeRepository.findDistinctByStatusAndTags_NameIn(MemeStatus.ACTIVE, normalized, pageable);
+            return page.map(memeMapper::toResponse);
+        });
     }
 
     @Override
@@ -120,23 +130,25 @@ public class MemeServiceImpl implements MemeService {
     @Override
     @Transactional(readOnly = true)
     public MemeResponse getMeme(UUID id) {
-        Meme meme = findActiveOrThrow(id);
+        Meme meme = findByIdOrThrow(id);
         return memeMapper.toResponse(meme);
     }
 
     @Override
     @Transactional(readOnly = true)
     public MemeDetailResponse getMemeDetail(UUID id, int historyLimit) {
-        Meme meme = findActiveOrThrow(id);
-        List<MemeViralitySnapshot> snapshots = snapshotRepository
-            .findByMemeIdOrderByRecordedAtDesc(id, PageRequest.of(0, historyLimit));
-        return memeMapper.toDetailResponse(meme, snapshots);
+        return readCache.getOrLoadDetail(id, historyLimit, () -> {
+            Meme meme = findByIdOrThrow(id);
+            List<MemeViralitySnapshot> snapshots = snapshotRepository
+                .findByMemeIdOrderByRecordedAtDesc(id, PageRequest.of(0, historyLimit));
+            return memeMapper.toDetailResponse(meme, snapshots);
+        });
     }
 
     @Override
     @Transactional(readOnly = true)
     public MemeAnalyticsResponse getMemeAnalytics(UUID id, int historyLimit) {
-        Meme meme = findActiveOrThrow(id);
+        Meme meme = findByIdOrThrow(id);
         List<MemeViralitySnapshot> snapshots = snapshotRepository
             .findByMemeIdOrderByRecordedAtDesc(id, PageRequest.of(0, historyLimit));
         return memeMapper.toAnalyticsResponse(meme, snapshots);
@@ -145,8 +157,16 @@ public class MemeServiceImpl implements MemeService {
     @Override
     @Transactional
     public MemeAnalyticsResponse recordReactions(UUID id, MemeReactionRequest request) {
-        Meme meme = findActiveOrThrow(id);
+        Meme meme = findByIdOrThrow(id);
+        boolean wasEligible = listingPolicy.isEligible(meme);
         applyReactions(meme, request.views(), request.likes(), request.reposts());
+        applicationEventPublisher.publishEvent(new MemeReacted(
+            meme.getId(), meme.getTicker(), request.views(), request.likes(), request.reposts(), "api"));
+
+        if (!wasEligible && listingPolicy.isEligible(meme)) {
+            listingPolicy.publishListed(memeMapper.toResponse(meme), applicationEventPublisher, initialPriceMinor);
+        }
+        readCache.invalidateMeme(id);
 
         List<MemeViralitySnapshot> snapshots = snapshotRepository
             .findByMemeIdOrderByRecordedAtDesc(id, PageRequest.of(0, 20));
@@ -183,15 +203,26 @@ public class MemeServiceImpl implements MemeService {
         if (memeRepository.findByTicker(ticker).isPresent()) {
             throw new DuplicateMemeException("Meme with ticker already exists: " + ticker);
         }
+        String normalizedPhash = PhashUtils.normalize(request.phash());
+        ensureUniquePhash(normalizedPhash);
+
+        String imagePath = request.imagePath();
+        Long fileSizeBytes = request.fileSizeBytes();
+        if (request.imageBase64() != null && !request.imageBase64().isBlank()) {
+            MemeStorageService.StoredImage stored = storageService.saveBase64(request.imageBase64(), request.contentType());
+            imagePath = stored.relativePath();
+            fileSizeBytes = stored.sizeBytes();
+        }
 
         Set<Tag> tags = tagService.resolveTags(request.tags());
         Meme meme = Meme.builder()
             .ticker(ticker)
             .title(request.title().trim())
             .description(request.description())
-            .imagePath(request.imagePath())
+            .imagePath(imagePath)
             .contentType(request.contentType())
-            .fileSizeBytes(request.fileSizeBytes())
+            .fileSizeBytes(fileSizeBytes)
+            .phash(normalizedPhash.isEmpty() ? null : normalizedPhash)
             .source(MemeSource.MANUAL)
             .viralityScore(10.0)
             .trendPhase(TrendPhase.STABLE)
@@ -202,7 +233,8 @@ public class MemeServiceImpl implements MemeService {
         Meme saved = memeRepository.save(meme);
         saveInitialSnapshot(saved);
         MemeResponse response = memeMapper.toResponse(saved);
-        publishListedEvent(response);
+        publishListedIfEligible(saved, response);
+        readCache.invalidateMeme(saved.getId());
         return response;
     }
 
@@ -213,9 +245,8 @@ public class MemeServiceImpl implements MemeService {
         if (memeRepository.existsBySourceAndSourceChannelAndExternalId(dto.source(), channel, dto.externalId())) {
             throw new DuplicateMemeException("Meme already ingested for externalId: " + dto.externalId());
         }
-        if (dto.phash() != null && !dto.phash().isBlank() && memeRepository.existsByPhash(dto.phash())) {
-            throw new DuplicateMemeException("Duplicate meme detected by phash: " + dto.phash());
-        }
+        String normalizedPhash = PhashUtils.normalize(dto.phash());
+        ensureUniquePhash(dto.phash());
 
         MemeStorageService.StoredImage stored = storageService.saveBase64(dto.imageBase64(), dto.contentType());
 
@@ -234,7 +265,7 @@ public class MemeServiceImpl implements MemeService {
             .imagePath(stored.relativePath())
             .contentType(dto.contentType())
             .fileSizeBytes(stored.sizeBytes())
-            .phash(dto.phash())
+            .phash(normalizedPhash.isEmpty() ? null : normalizedPhash)
             .source(dto.source())
             .sourceChannel(channel)
             .externalId(dto.externalId())
@@ -248,14 +279,36 @@ public class MemeServiceImpl implements MemeService {
         saveInitialSnapshot(saved);
         log.info("Ingested new meme ticker={} source={} externalId={}", saved.getTicker(), dto.source(), dto.externalId());
         MemeResponse response = memeMapper.toResponse(saved);
-        publishListedEvent(response);
+        publishListedIfEligible(saved, response);
+        readCache.invalidateMeme(saved.getId());
         return response;
+    }
+
+    private void ensureUniquePhash(String rawPhash) {
+        String normalized = PhashUtils.normalize(rawPhash);
+        if (normalized.isEmpty()) {
+            return;
+        }
+        if (memeRepository.existsByPhash(rawPhash) || (!normalized.equals(rawPhash) && memeRepository.existsByPhash(normalized))) {
+            throw new DuplicateMemeException("Duplicate meme detected by phash: " + rawPhash);
+        }
+        if (maxPhashHammingDistance <= 0) {
+            return;
+        }
+        for (String existing : memeRepository.findAllPhashes()) {
+            int distance = PhashUtils.hammingDistance(normalized, existing);
+            if (distance <= maxPhashHammingDistance) {
+                throw new DuplicateMemeException(
+                    "Duplicate meme detected by phash (distance=" + distance + ", max=" + maxPhashHammingDistance + "): " + rawPhash
+                );
+            }
+        }
     }
 
     @Override
     @Transactional
     public void archiveMeme(UUID id) {
-        Meme meme = findActiveOrThrow(id);
+        Meme meme = findByIdOrThrow(id);
         delistInternal(meme, DelistReason.MANUAL);
     }
 
@@ -313,12 +366,23 @@ public class MemeServiceImpl implements MemeService {
     private void applyReactions(Meme meme, long views, long likes, long reposts) {
         meme.recordReactions(views, likes, reposts);
 
-        double boost = likes * 0.08 + reposts * 0.15 + views * 0.005;
+        double boost = ViralityFormula.rawBoost(views, likes, reposts);
         if (boost > 0) {
-            double nextScore = Math.round((meme.getViralityScore() + boost) * 100.0) / 100.0;
-            TrendPhase nextPhase = nextScore > 75.0 ? TrendPhase.PEAK : TrendPhase.RISING;
-            double forecastScore = Math.min(100.0, Math.round((nextScore + Math.min(12.0, boost * 2.0)) * 100.0) / 100.0);
+            double prevScore = meme.getViralityScore();
+            double effectiveBoost = ViralityFormula.effectiveBoost(prevScore, boost);
+            double nextScore = ViralityFormula.nextScore(prevScore, effectiveBoost);
+            double velocity = ViralityFormula.round2(nextScore - prevScore);
+            TrendPhase nextPhase = ViralityFormula.nextPhase(nextScore);
+            double forecastScore = ViralityFormula.forecastScore(nextScore, effectiveBoost);
             meme.recordAnalyticsTick(0L, 0L, 0L, nextScore, nextPhase, forecastScore, ForecastDirection.UP);
+            snapshotRepository.save(MemeViralitySnapshot.builder()
+                .meme(meme)
+                .viralityScore(nextScore)
+                .velocity(velocity)
+                .syntheticViews(meme.getViewsCount())
+                .syntheticReactions(meme.getLikesCount() + meme.getRepostsCount())
+                .phase(nextPhase)
+                .build());
         }
     }
 
@@ -345,19 +409,12 @@ public class MemeServiceImpl implements MemeService {
             return;
         }
         meme.delist(reason);
+        readCache.invalidateMeme(meme.getId());
         applicationEventPublisher.publishEvent(MemeDelisted.of(meme.getId(), meme.getTicker(), reason, null));
     }
 
-    private void publishListedEvent(MemeResponse response) {
-        List<String> tags = response.tags() != null ? List.copyOf(response.tags()) : List.of();
-        applicationEventPublisher.publishEvent(MemeListed.of(
-            response.id(),
-            response.ticker(),
-            response.title(),
-            response.imageUrl(),
-            tags,
-            initialPriceMinor
-        ));
+    private void publishListedIfEligible(Meme meme, MemeResponse response) {
+        listingPolicy.publishListedIfEligible(meme, response, applicationEventPublisher, initialPriceMinor);
     }
 
     private Meme findByIdOrTicker(String idOrTicker) {
@@ -376,7 +433,7 @@ public class MemeServiceImpl implements MemeService {
         }
     }
 
-    private Meme findActiveOrThrow(UUID id) {
+    private Meme findByIdOrThrow(UUID id) {
         return memeRepository.findWithTagsById(id)
             .orElseThrow(() -> new MemeNotFoundException(id));
     }

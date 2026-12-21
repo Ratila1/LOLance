@@ -84,11 +84,28 @@ export function login(payload: { email: string; password: string }) {
   })
 }
 
-export function confirmEmail(token: string) {
+export function confirmEmail(email: string, code: string) {
   return request<AuthResponse>('/api/auth/confirm', {
     method: 'POST',
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({ email, code }),
   })
+}
+
+export async function resendVerification(email: string): Promise<void> {
+  const res = await fetch(`/api/auth/resend-verification?email=${encodeURIComponent(email)}`, {
+    method: 'POST',
+  })
+
+  if (!res.ok) {
+    let problem: ProblemResponse | undefined
+    try {
+      problem = await parseJson<ProblemResponse>(res)
+    } catch {
+      // ignore parse error
+    }
+    const message = problem?.detail || problem?.title || `Request failed (${res.status})`
+    throw new ApiError(res.status, message, problem?.code, problem?.detail)
+  }
 }
 
 export function getMe(accessToken: string) {

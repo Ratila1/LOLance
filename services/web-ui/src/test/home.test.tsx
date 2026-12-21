@@ -1,9 +1,18 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import App from '@/App'
 
 const renderAt = (path = '/') => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+
+beforeEach(() => {
+  localStorage.setItem('lolance_demo', '1')
+})
+
+afterEach(() => {
+  localStorage.removeItem('lolance_demo')
+})
 
 describe('HomePage', () => {
   it('renders hero, ticker, market and feed', () => {

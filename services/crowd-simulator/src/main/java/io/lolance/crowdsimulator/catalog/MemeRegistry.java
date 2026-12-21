@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.kafka.listener.ConsumerAwareRebalanceListener;
@@ -13,9 +14,30 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class MemeRegistry implements ConsumerAwareRebalanceListener {
+    public enum HypeTier {
+        HOT(1000, 2000), WARM(200, 500), COLD(10, 100);
+
+        private final int minViews;
+        private final int maxViews;
+
+        HypeTier(int minViews, int maxViews) {
+            this.minViews = minViews;
+            this.maxViews = maxViews;
+        }
+
+        public int sampleViews(RandomGenerator random) {
+            return random.nextInt(minViews, maxViews + 1);
+        }
+    }
+
     public record Surge(double multiplier, Instant until) {}
 
-    public record Meme(String ticker, int viewsPerSecond, Surge surge) {
+    public record Meme(String ticker, int viewsPerSecond, Surge surge, HypeWave wave) {
+        /** A meme can start another wave as soon as the current one ends. */
+        public boolean hasActiveWave(Instant now) {
+            return wave != null && wave.phase(now) != null;
+        }
+
         /** Keeps the boost at full strength until expiry, then fades it linearly back to one. */
         public double factor(Instant now, int fadeSeconds) {
             if (surge == null) {
@@ -70,9 +92,10 @@ public class MemeRegistry implements ConsumerAwareRebalanceListener {
         }
     }
 
-    /** Assigns a baseline view rate once per listing so replayed events keep the existing rate. */
+    /** Assigns a cold baseline once per listing. Warm and hot rates belong to waves. */
     void list(String ticker) {
-        active.computeIfAbsent(ticker, key -> new Meme(key, ThreadLocalRandom.current().nextInt(5, 51), null));
+        active.computeIfAbsent(ticker, key ->
+                new Meme(key, HypeTier.COLD.sampleViews(ThreadLocalRandom.current()), null, null));
     }
 
     /** Removes the ticker so future ticks and pending deliveries skip it. */
@@ -83,7 +106,15 @@ public class MemeRegistry implements ConsumerAwareRebalanceListener {
     /** Replaces the boost only for a currently active ticker after replay. */
     public boolean boost(String ticker, Surge surge) {
         return ready && active.computeIfPresent(ticker,
-                (key, meme) -> new Meme(key, meme.viewsPerSecond(), surge)) != null;
+                (key, meme) -> new Meme(key, meme.viewsPerSecond(), surge, meme.wave())) != null;
+    }
+
+    /** Starts a wave only if the ticker is still listed and has no active wave. */
+    public void startWave(String ticker, HypeWave wave, Instant now) {
+        if (ready) {
+            active.computeIfPresent(ticker, (key, meme) -> meme.hasActiveWave(now) ? meme
+                    : new Meme(key, meme.viewsPerSecond(), meme.surge(), wave));
+        }
     }
 
     public boolean contains(String ticker) {

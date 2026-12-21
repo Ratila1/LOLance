@@ -41,7 +41,7 @@ public class AuthController {
     public AuthDtos.AuthResponse confirm(@Valid @RequestBody AuthDtos.ConfirmEmailRequest request,
                                          HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        return authService.confirmEmail(request.token());
+        return authService.confirmEmail(request.email(), request.code());
     }
 
     @PostMapping("/resend-verification")

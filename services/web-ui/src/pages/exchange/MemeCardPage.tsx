@@ -1,49 +1,142 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { fetchOrderBook, fetchTrades, type OrderBookDto, type TradeDto } from '@/api/exchange'
 import { CardLabel, ExchangeShell, InfoCard } from '@/components/exchange/parts'
+import { MemeImage } from '@/components/ui/MemeImage'
 import { PriceChart } from '@/components/exchange/PriceChart'
+import { MemePicker } from '@/components/exchange/MemePicker'
 import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
 import { ButtonLink } from '@/components/ui/Button'
-import { MemeTile } from '@/components/ui/MemeTile'
 import { Reveal } from '@/components/ui/Reveal'
 import { MEME_ABOUT, MEME_IMAGES, getMeme } from '@/data/memes'
 import { demoTrades } from '@/data/series'
-import { useExchange } from '@/store/ExchangeContext'
+import { useExchange, type MarketInstrument } from '@/store/ExchangeContext'
 import { formatPrice } from '@/utils/format'
 
+function MemeNotFound({ onSelect }: { onSelect: (instrument: MarketInstrument) => void }) {
+  return (
+    <ExchangeShell label="02 / Биржа" title="Мем не найден" lead="Инструмента с таким тикером или id нет. Выберите другой мем из списка.">
+      <div className="card">
+        <CardLabel>02 / Карточка мема</CardLabel>
+        <h2 className="section-title card-heading">Мем не найден</h2>
+        <p className="empty-state__text" style={{ marginTop: 10 }}>
+          Ссылка может быть устаревшей, или инструмент снят с биржи. Выберите другой мем ниже.
+        </p>
+        <div style={{ marginTop: 16 }}>
+          <MemePicker onSelect={onSelect} />
+        </div>
+        <div className="aside-action" style={{ marginTop: 16 }}>
+          <ButtonLink to="/exchange" variant="secondary" icon="arrow">На рынок</ButtonLink>
+        </div>
+      </div>
+    </ExchangeShell>
+  )
+}
+
 export default function MemeCardPage() {
-  const { id = 'capy' } = useParams()
-  const { getInstrument, isLive, loading } = useExchange()
-  const meme = getInstrument(id)
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const { status, isLive, error, instruments, getInstrument, refreshMarket } = useExchange()
+  const loading = status === 'loading'
+  const meme = id ? getInstrument(id) : undefined
   const [liveTrades, setLiveTrades] = useState<TradeDto[]>([])
   const [orderBook, setOrderBook] = useState<OrderBookDto | null>(null)
 
   useEffect(() => {
     if (!isLive || !meme) return
+    let active = true
     const controller = new AbortController()
-    Promise.all([
-      fetchTrades({ ticker: meme.ticker, mine: false, size: 10, signal: controller.signal }).catch(() => []),
-      fetchOrderBook(meme.ticker, 5, controller.signal).catch(() => null),
-    ]).then(([tradesRes, bookRes]) => {
-      if (controller.signal.aborted) return
-      setLiveTrades(tradesRes)
-      setOrderBook(bookRes)
-    })
-    return () => controller.abort()
-  }, [isLive, meme])
+    setLiveTrades([])
+    setOrderBook(null)
 
-  if (!loading && !meme) return <Navigate to="/exchange" replace />
-  if (!meme) {
+    const loadBookAndTrades = (signal?: AbortSignal) => {
+      Promise.all([
+        fetchTrades({ ticker: meme.ticker, mine: false, size: 10, signal }).catch(() => []),
+        fetchOrderBook(meme.ticker, 5, signal).catch(() => null),
+      ]).then(([tradesRes, bookRes]) => {
+        if (!active || signal?.aborted) return
+        setLiveTrades(tradesRes)
+        setOrderBook(bookRes)
+      })
+    }
+
+    loadBookAndTrades(controller.signal)
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+      loadBookAndTrades()
+    }, 2_500)
+
+    return () => {
+      active = false
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [isLive, meme?.ticker])
+
+  if (!id) {
     return (
-      <ExchangeShell label="02 / Биржа" title="Загрузка…" lead="Загружаем карточку инструмента.">
-        <div className="card"><p>Загрузка…</p></div>
+      <ExchangeShell label="02 / Биржа" title="Карточка мема" lead="Выберите мем, чтобы открыть его котировки и сделки.">
+        <div className="card">
+          <CardLabel>02 / Карточка мема</CardLabel>
+          <h2 className="section-title card-heading">Какой мем интересует?</h2>
+          <p className="aside-text" style={{ marginTop: 8 }}>
+            Выберите мем из списка — откроется карточка с графиком, стаканом и последними сделками.
+          </p>
+          <div style={{ marginTop: 16 }}>
+            <MemePicker onSelect={(instrument) => navigate(`/exchange/meme/${instrument.id}`)} />
+          </div>
+        </div>
       </ExchangeShell>
     )
   }
 
+  if (loading) {
+    return (
+      <ExchangeShell label="02 / Биржа" title="Карточка мема" lead="Загружаем данные инструмента.">
+        <div className="card" aria-busy="true">
+          <p className="aside-text" role="status">Загружаем карточку…</p>
+          <div className="skeleton-row">
+            <span className="skeleton" />
+            <span className="skeleton" />
+          </div>
+        </div>
+      </ExchangeShell>
+    )
+  }
+
+  if (!meme) {
+    if (status === 'error' && instruments.length === 0) {
+      return (
+        <ExchangeShell label="02 / Биржа" title="Карточка мема" lead="Данные биржи временно недоступны.">
+          <div className="card" role="alert">
+            <h2 className="section-title card-heading">Биржу не удалось загрузить</h2>
+            <p className="empty-state__text" style={{ marginTop: 10 }}>{error ?? 'Проверьте соединение.'}</p>
+            <div className="aside-action">
+              <button type="button" className="btn btn--primary" onClick={() => void refreshMarket()}>
+                Повторить
+              </button>
+            </div>
+          </div>
+        </ExchangeShell>
+      )
+    }
+    return <MemeNotFound onSelect={(instrument) => navigate(`/exchange/meme/${instrument.id}`)} />
+  }
+
+  const bestBid = orderBook?.bids?.[0]?.priceMinor
+  const bestAsk = orderBook?.asks?.[0]?.priceMinor
+  const orderBookMid =
+    bestBid && bestBid > 0 && bestAsk && bestAsk >= bestBid
+      ? Math.round((bestBid + bestAsk) / 2) / 100
+      : null
+  const displayMeme: MarketInstrument =
+    isLive && !meme.hasTrades && orderBookMid !== null && orderBook?.ticker.toUpperCase() === meme.ticker.toUpperCase()
+      ? { ...meme, price: orderBookMid }
+      : meme
+
   const demoMeme = getMeme(meme.id)
   const fallbackImage = demoMeme ? MEME_IMAGES[demoMeme.id] : undefined
+  const imageSrc = meme.imageUrl ?? fallbackImage?.src
   const aboutText = meme.description || (demoMeme ? MEME_ABOUT[demoMeme.id] : `Инструмент ${meme.ticker} на бирже мемов.`)
 
   const tradesRows = isLive
@@ -72,7 +165,7 @@ export default function MemeCardPage() {
             <section className="card">
               <CardLabel>01 / Котировки</CardLabel>
               <h2 className="section-title card-heading">График {meme.ticker}</h2>
-              <PriceChart key={meme.id} meme={meme} />
+              <PriceChart key={meme.id} meme={displayMeme} />
             </section>
           </Reveal>
           <Reveal delay={80}>
@@ -104,56 +197,62 @@ export default function MemeCardPage() {
 
         <div className="stack">
           <InfoCard label="Профиль актива" title="О меме" delay={60}>
-            {meme.imageUrl ? (
-              <div className="media-frame"><img src={meme.imageUrl} alt={meme.name} width={1152} height={768} loading="lazy" /></div>
-            ) : fallbackImage ? (
-              <div className="media-frame"><img src={fallbackImage.src} alt={fallbackImage.alt} width={1152} height={768} loading="lazy" /></div>
-            ) : (
-              <div className="media-frame media-frame--tile"><MemeTile id={meme.id} /></div>
-            )}
+            <div className="media-frame">
+              <MemeImage
+                src={imageSrc}
+                alt={meme.name}
+                className="meme-media__img"
+                imgClassName="meme-media__img"
+                fallback={<div className="meme-media__fallback"><span>{meme.ticker}</span></div>}
+              />
+            </div>
             <p className="aside-name">{meme.name} / {meme.ticker}</p>
             <p className="aside-text">{aboutText}</p>
-            {orderBook && (
-              <div style={{ marginTop: 12 }}>
-                <p className="aside-meta" style={{ marginBottom: 6 }}>
-                  Стакан: {orderBook.bids.length} покупка · {orderBook.asks.length} продажа
-                </p>
-                {(orderBook.asks.length > 0 || orderBook.bids.length > 0) && (
-                  <table className="data-table" style={{ fontSize: '0.82rem' }}>
-                    <thead>
-                      <tr>
-                        <th scope="col">Сторона</th>
-                        <th scope="col" className="col-right">Цена</th>
-                        <th scope="col" className="col-right">Кол-во</th>
+            <div className="order-book">
+              <p className="order-book__meta">
+                Стакан: {orderBook ? `${orderBook.bids.length} покупка · ${orderBook.asks.length} продажа` : 'загрузка…'}
+              </p>
+              {orderBook && (orderBook.asks.length > 0 || orderBook.bids.length > 0) && (
+                <table className="data-table order-book__table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Сторона</th>
+                      <th scope="col" className="col-right">Цена</th>
+                      <th scope="col" className="col-right">Кол-во</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orderBook.asks.slice(0, 3).reverse().map((lvl) => (
+                      <tr key={`ask-${lvl.priceMinor}`}>
+                        <td className="change change--down">Продажа</td>
+                        <td className="price col-right">{formatPrice(lvl.priceMinor / 100)}</td>
+                        <td className="col-num col-right">{lvl.quantity}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {orderBook.asks.slice(0, 3).reverse().map((lvl) => (
-                        <tr key={`ask-${lvl.priceMinor}`}>
-                          <td className="change change--down">Продажа</td>
-                          <td className="price col-right">{formatPrice(lvl.priceMinor / 100)}</td>
-                          <td className="col-num col-right">{lvl.quantity}</td>
-                        </tr>
-                      ))}
-                      {orderBook.bids.slice(0, 3).map((lvl) => (
-                        <tr key={`bid-${lvl.priceMinor}`}>
-                          <td className="change change--up">Покупка</td>
-                          <td className="price col-right">{formatPrice(lvl.priceMinor / 100)}</td>
-                          <td className="col-num col-right">{lvl.quantity}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            )}
-            <div className="aside-action" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                    ))}
+                    {orderBook.bids.slice(0, 3).map((lvl) => (
+                      <tr key={`bid-${lvl.priceMinor}`}>
+                        <td className="change change--up">Покупка</td>
+                        <td className="price col-right">{formatPrice(lvl.priceMinor / 100)}</td>
+                        <td className="col-num col-right">{lvl.quantity}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div className="aside-actions">
               <ButtonLink to={`/exchange/trade?asset=${meme.id}`} variant="primary" icon="arrow">К торговле</ButtonLink>
               <TickerAlertButton ticker={meme.ticker} />
             </div>
           </InfoCard>
           <InfoCard label="Подсказка" title="О данных" delay={140}>
-            <p className="aside-text">На графике показана цена актива за выбранный период.</p>
+            <p className="aside-text">
+              {isLive
+                ? meme.hasTrades
+                  ? 'На графике цена реальных сделок за выбранный период.'
+                  : 'Сделок пока нет: цена и график показывают индикативные котировки маркет-мейкера по хайпу и стакану.'
+                : 'Демо-карточка: график и сделки сгенерированы для примера.'}
+            </p>
           </InfoCard>
         </div>
       </div>

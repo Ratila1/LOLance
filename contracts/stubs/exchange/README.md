@@ -20,7 +20,7 @@
 
 ### TradeExecuted (`trades`, key = ticker)
 Fields: `eventId,eventType,schemaVersion,occurredAt,tradeId,ticker,sequence,priceMinor,quantity,buyerId,sellerId,buyOrderId,sellOrderId,kind`.
-`kind`: `NORMAL | DELISTING_SETTLEMENT`.
+`kind`: `MATCH | DELISTING_SETTLEMENT`.
 
 ### Order events (`orders`, key = ticker)
 `eventType`: `OrderPlaced | OrderPartiallyFilled | OrderFilled | OrderCancelled | OrderRejected`.

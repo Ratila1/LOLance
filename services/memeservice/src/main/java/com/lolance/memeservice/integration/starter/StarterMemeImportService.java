@@ -1,6 +1,7 @@
 package com.lolance.memeservice.integration.starter;
 
 import com.lolance.memeservice.event.MemeListed;
+import com.lolance.memeservice.integration.exchange.MemeListingPolicy;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.Meme;
 import com.lolance.memeservice.model.MemeViralitySnapshot;
@@ -38,6 +39,9 @@ public class StarterMemeImportService {
 
     @Value("${meme.listing.initial-price-minor:1000}")
     private long initialPriceMinor = MemeListed.DEFAULT_INITIAL_PRICE_MINOR;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MemeListingPolicy listingPolicy;
 
     @Transactional
     public boolean importIfAbsent(StarterMemeRow row) {
@@ -88,15 +92,8 @@ public class StarterMemeImportService {
             .build());
 
         var response = memeMapper.toResponse(saved);
-        List<String> tagList = response.tags() != null ? List.copyOf(response.tags()) : List.of();
-        applicationEventPublisher.publishEvent(MemeListed.of(
-            response.id(),
-            response.ticker(),
-            response.title(),
-            response.imageUrl(),
-            tagList,
-            initialPriceMinor
-        ));
+        MemeListingPolicy policy = listingPolicy != null ? listingPolicy : MemeListingPolicy.allowAll();
+        policy.publishListedIfEligible(saved, response, applicationEventPublisher, initialPriceMinor);
         return true;
     }
 }

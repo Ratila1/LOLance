@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchMemes, reactToMeme, type MemeApiItem } from '@/api/memes'
+import { fetchMemes, reactToMeme, type MemeAnalyticsApiResponse, type MemeApiItem } from '@/api/memes'
 import { PageHero } from '@/components/layout/PageHero'
 import { Ticker } from '@/components/layout/Ticker'
 import { MemeDetailModal } from '@/components/social/MemeDetailModal'
@@ -10,6 +10,11 @@ import { Reveal } from '@/components/ui/Reveal'
 import { MEMES } from '@/data/memes'
 import { useAuth } from '@/store/AuthContext'
 import { changeDirection, formatChange, formatInt } from '@/utils/format'
+import {
+  loadUserReactionIds,
+  saveUserReactionIds,
+  type UserReactionKind,
+} from '@/utils/memeReactions'
 
 type FeedTab = 'hot' | 'fresh' | 'following'
 
@@ -84,12 +89,17 @@ function estimateReactions(meme: MemeApiItem): number {
   return meme.likesCount ?? Math.max(12, Math.round(meme.viralityScore * 2.6))
 }
 
+function estimateReposts(meme: MemeApiItem): number {
+  const likes = estimateReactions(meme)
+  return meme.repostsCount ?? Math.round(likes * 0.22)
+}
+
 function estimateComments(meme: MemeApiItem): number {
   return meme.commentsCount ?? Math.max(2, Math.round(meme.viralityScore * 0.2))
 }
 
 export default function SocialPage() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
   const [tab, setTab] = useState<FeedTab>('hot')
   const [query, setQuery] = useState('')
   const [memes, setMemes] = useState<MemeApiItem[]>([])
@@ -103,6 +113,16 @@ export default function SocialPage() {
   const [selectedMeme, setSelectedMeme] = useState<MemeApiItem | null>(null)
   const [publishOpen, setPublishOpen] = useState(false)
   const loadMoreTriggerRef = useRef<HTMLDivElement | null>(null)
+  const [likedIds, setLikedIds] = useState<Set<string>>(() =>
+    loadUserReactionIds(user?.playerId, 'likes'),
+  )
+  const [repostedIds, setRepostedIds] = useState<Set<string>>(() =>
+    loadUserReactionIds(user?.playerId, 'reposts'),
+  )
+  const inFlightReactionsRef = useRef<{ likes: Set<string>; reposts: Set<string> }>({
+    likes: new Set(),
+    reposts: new Set(),
+  })
   const [followedSources, setFollowedSources] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem(FOLLOWING_STORAGE_KEY)
@@ -188,34 +208,92 @@ export default function SocialPage() {
     })
   }
 
-  const handleLike = async (meme: MemeApiItem) => {
+  useEffect(() => {
+    setLikedIds(loadUserReactionIds(user?.playerId, 'likes'))
+    setRepostedIds(loadUserReactionIds(user?.playerId, 'reposts'))
+  }, [user?.playerId])
+
+  const markUserReaction = useCallback(
+    (memeId: string, kind: UserReactionKind) => {
+      const setter = kind === 'likes' ? setLikedIds : setRepostedIds
+      setter((prev) => {
+        if (prev.has(memeId)) return prev
+        const next = new Set(prev)
+        next.add(memeId)
+        saveUserReactionIds(user?.playerId, kind, next)
+        return next
+      })
+    },
+    [user?.playerId],
+  )
+
+  const applyAnalyticsUpdate = useCallback(
+    (memeId: string, updated: MemeAnalyticsApiResponse, includeVirality = true) => {
+      const mergeAnalytics = (m: MemeApiItem): MemeApiItem => ({
+        ...m,
+        likesCount: updated.likesCount,
+        viewsCount: updated.viewsCount,
+        repostsCount: updated.repostsCount,
+        commentsCount: updated.commentsCount,
+        ...(includeVirality
+          ? {
+              viralityScore: updated.viralityScore,
+              trendPhase: updated.trendPhase,
+              forecastScore: updated.forecastScore,
+              forecastDirection: updated.forecastDirection,
+            }
+          : {}),
+      })
+      setMemes((prev) => prev.map((m) => (m.id === memeId ? mergeAnalytics(m) : m)))
+      setSelectedMeme((prev) => (prev && prev.id === memeId ? mergeAnalytics(prev) : prev))
+    },
+    [],
+  )
+
+  const handleReaction = async (meme: MemeApiItem, type: 'like' | 'repost') => {
     if (!isAuthenticated) {
       setAuthRequiredPrompt(true)
-      setStatusMessage('Чтобы ставить лайки и оставлять комментарии, войдите в аккаунт.')
+      setStatusMessage(
+        type === 'like'
+          ? 'Чтобы ставить лайки и оставлять комментарии, войдите в аккаунт.'
+          : 'Чтобы делать репосты, войдите в аккаунт.',
+      )
       return
     }
     setAuthRequiredPrompt(false)
     if (isDemoMode) return
+
+    const kind: UserReactionKind = type === 'like' ? 'likes' : 'reposts'
+    const alreadyDone = type === 'like' ? likedIds.has(meme.id) : repostedIds.has(meme.id)
+    if (alreadyDone || inFlightReactionsRef.current[kind].has(meme.id)) {
+      return
+    }
+
+    inFlightReactionsRef.current[kind].add(meme.id)
     try {
-      const updated = await reactToMeme(meme.id, { likes: 1 })
-      setMemes((prev) =>
-        prev.map((m) =>
-          m.id === meme.id
-            ? {
-                ...m,
-                likesCount: updated.likesCount,
-                viewsCount: updated.viewsCount,
-                repostsCount: updated.repostsCount,
-                viralityScore: updated.viralityScore,
-                trendPhase: updated.trendPhase,
-                forecastScore: updated.forecastScore,
-                forecastDirection: updated.forecastDirection,
-              }
-            : m,
-        ),
+      const updated = await reactToMeme(
+        meme.id,
+        type === 'like' ? { likes: 1 } : { reposts: 1 },
       )
+      // Do not overwrite virality/forecast on a single like/repost; those refresh over a time interval.
+      applyAnalyticsUpdate(meme.id, updated, false)
+      markUserReaction(meme.id, kind)
+      if (type === 'repost') {
+        try {
+          await navigator.clipboard?.writeText(window.location.href)
+        } catch {
+          // ignore clipboard errors
+        }
+        setStatusMessage(`Вы поделились мемом «${meme.title}»!`)
+      }
     } catch {
-      setStatusMessage('Не удалось поставить лайк. Попробуйте ещё раз.')
+      setStatusMessage(
+        type === 'like'
+          ? 'Не удалось поставить лайк. Попробуйте ещё раз.'
+          : 'Не удалось сделать репост. Попробуйте ещё раз.',
+      )
+    } finally {
+      inFlightReactionsRef.current[kind].delete(meme.id)
     }
   }
 
@@ -235,9 +313,18 @@ export default function SocialPage() {
     })
   }, [memes, query, tab, followedSources])
 
-  const featuredMeme = filteredMemes[0]
-  const topRowMemes = filteredMemes.slice(1, 3)
-  const restFeedMemes = filteredMemes.slice(3)
+  const featuredMeme = useMemo(() => {
+    if (filteredMemes.length === 0) return undefined
+    return filteredMemes.reduce((best, cur) =>
+      cur.viralityScore > best.viralityScore ? cur : best,
+    )
+  }, [filteredMemes])
+  const remainingMemes = useMemo(
+    () => (featuredMeme ? filteredMemes.filter((m) => m.id !== featuredMeme.id) : filteredMemes),
+    [filteredMemes, featuredMeme],
+  )
+  const topRowMemes = remainingMemes.slice(0, 2)
+  const restFeedMemes = remainingMemes.slice(2)
 
   const renderFeedCard = (meme: MemeApiItem) => {
     const handle = formatSourceHandle(meme)
@@ -273,10 +360,24 @@ export default function SocialPage() {
               type="button"
               className="meme-share-btn"
               style={{ textDecoration: 'none' }}
-              onClick={() => handleLike(meme)}
-              title="Поставить лайк"
+              onClick={() => handleReaction(meme, 'like')}
+              disabled={likedIds.has(meme.id)}
+              aria-pressed={likedIds.has(meme.id)}
+              title={likedIds.has(meme.id) ? 'Вы уже поставили лайк' : 'Поставить лайк'}
             >
-              ♡ {formatInt(estimateReactions(meme))}
+              {likedIds.has(meme.id) ? '♥' : '♡'} {formatInt(estimateReactions(meme))}
+            </button>
+            <button
+              type="button"
+              className="meme-share-btn"
+              style={{ textDecoration: 'none' }}
+              onClick={() => handleReaction(meme, 'repost')}
+              disabled={repostedIds.has(meme.id)}
+              aria-pressed={repostedIds.has(meme.id)}
+              aria-label={`Поделиться (${formatInt(estimateReposts(meme))})`}
+              title={repostedIds.has(meme.id) ? 'Вы уже поделились этим мемом' : 'Поделиться'}
+            >
+              ↗ {formatInt(estimateReposts(meme))}
             </button>
             <span>◇ {formatInt(estimateComments(meme))}</span>
           </div>
@@ -375,7 +476,15 @@ export default function SocialPage() {
           <button
             type="button"
             className="btn btn--primary"
-            onClick={() => setPublishOpen(true)}
+            onClick={() => {
+              if (!isAuthenticated) {
+                setAuthRequiredPrompt(true)
+                setStatusMessage('Чтобы опубликовать мем, войдите в аккаунт.')
+                return
+              }
+              setAuthRequiredPrompt(false)
+              setPublishOpen(true)
+            }}
           >
             + Опубликовать
           </button>
@@ -421,10 +530,24 @@ export default function SocialPage() {
                         type="button"
                         className="meme-share-btn"
                         style={{ textDecoration: 'none' }}
-                        onClick={() => handleLike(featuredMeme)}
-                        title="Поставить лайк"
+                        onClick={() => handleReaction(featuredMeme, 'like')}
+                        disabled={likedIds.has(featuredMeme.id)}
+                        aria-pressed={likedIds.has(featuredMeme.id)}
+                        title={likedIds.has(featuredMeme.id) ? 'Вы уже поставили лайк' : 'Поставить лайк'}
                       >
-                        ♡ {formatInt(estimateReactions(featuredMeme))}
+                        {likedIds.has(featuredMeme.id) ? '♥' : '♡'} {formatInt(estimateReactions(featuredMeme))}
+                      </button>
+                      <button
+                        type="button"
+                        className="meme-share-btn"
+                        style={{ textDecoration: 'none' }}
+                        onClick={() => handleReaction(featuredMeme, 'repost')}
+                        disabled={repostedIds.has(featuredMeme.id)}
+                        aria-pressed={repostedIds.has(featuredMeme.id)}
+                        aria-label={`Поделиться (${formatInt(estimateReposts(featuredMeme))})`}
+                        title={repostedIds.has(featuredMeme.id) ? 'Вы уже поделились этим мемом' : 'Поделиться'}
+                      >
+                        ↗ {formatInt(estimateReposts(featuredMeme))}
                       </button>
                       <span>◇ {formatInt(estimateComments(featuredMeme))}</span>
                     </div>
@@ -527,25 +650,12 @@ export default function SocialPage() {
         <MemeDetailModal
           meme={selectedMeme}
           isDemo={isDemoMode}
+          isLiked={likedIds.has(selectedMeme.id)}
+          isReposted={repostedIds.has(selectedMeme.id)}
           onClose={() => setSelectedMeme(null)}
-          onMemeUpdated={(updated) => {
-            setMemes((prev) =>
-              prev.map((m) =>
-                m.id === updated.memeId
-                  ? {
-                      ...m,
-                      likesCount: updated.likesCount,
-                      viewsCount: updated.viewsCount,
-                      repostsCount: updated.repostsCount,
-                      commentsCount: updated.commentsCount,
-                      viralityScore: updated.viralityScore,
-                      trendPhase: updated.trendPhase,
-                      forecastScore: updated.forecastScore,
-                      forecastDirection: updated.forecastDirection,
-                    }
-                  : m,
-              ),
-            )
+          onReactionRecorded={markUserReaction}
+          onMemeUpdated={(updated, includeVirality = true) => {
+            applyAnalyticsUpdate(updated.memeId, updated, includeVirality)
           }}
         />
       )}
@@ -556,7 +666,12 @@ export default function SocialPage() {
           onCreated={(created) => {
             setPublishOpen(false)
             setIsDemoMode(false)
-            setMemes((prev) => [created, ...prev])
+            setMemes((prev) => {
+              const next = [created, ...prev]
+              return tab === 'fresh'
+                ? next
+                : next.sort((a, b) => b.viralityScore - a.viralityScore)
+            })
             setStatusMessage(`Мем «${created.title}» опубликован!`)
           }}
         />

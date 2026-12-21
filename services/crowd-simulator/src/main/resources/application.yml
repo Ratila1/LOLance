@@ -22,14 +22,15 @@ spring:
     template.observation-enabled: true
 
 crowd:
-  tick-ms: ${CROWD_TICK_MS:500}
+  tick-ms: ${CROWD_TICK_MS:2000}
   meme-url: ${MEME_SERVICE_URL:http://localhost:8080}
-  workers: 32
-  queue-size: 2048
+  workers: 12
+  queue-size: 1024
   max-age-ms: 2000
   fade-seconds: 30
+  tick-memes-percent: 0.25
   base-rate: 1.0
-  viral-probability-per-min: 0.1
+  viral-probability-per-min: 0.95
 
 management:
   otlp.metrics.export.enabled: false

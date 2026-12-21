@@ -30,7 +30,8 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 | `MM_LEVEL_SIZE` | `100` | quantity of each level |
 | `MM_FAIR_K` | `0.5` | fair-price formula `k` |
 | `MM_FAIR_H0` | `10.0` | fair-price formula `h0` |
-| `MM_REPRICE_THRESHOLD_MINOR` | `1` | minimum fair-price move that triggers cancel/replace |
+| `MM_REPRICE_THRESHOLD_MINOR` | `1` | minimum absolute fair-price move that triggers cancel/replace |
+| `MM_REPRICE_RELATIVE_THRESHOLD` | `0.01` | extra relative deadband: reprice only if fair price moved >= 1% from the last quoted price (`0` disables it) |
 | `MM_SKEW_STRENGTH` | `0.2` | maximum relative fair-price shift caused by inventory, `0..1` (0 disables the skew) |
 | `MM_MAX_POSITION_PER_TICKER` | `20000` | position limit per ticker, shares; the side that would grow the position past it is not quoted (`0` = unlimited) |
 | `MM_HYPE_WINDOW` | `5m` | hype window passed to market-data |

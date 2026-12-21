@@ -22,18 +22,13 @@ public class AuthController {
     }
 
     @MutationMapping
-    public AuthResponse confirmEmailByLink(@Argument String token) {
-        return authService.confirmEmailByLink(token);
+    public AuthResponse confirmEmail(@Argument String email, @Argument String code) {
+        return authService.confirmEmail(email, code);
     }
 
     @MutationMapping
     public RegisterResponse register(@Argument RegisterRequest input) {
         return authService.register(input);
-    }
-
-    @MutationMapping
-    public AuthResponse confirmEmail(@Argument String token) {
-        return authService.confirmEmail(token);
     }
 
     @MutationMapping

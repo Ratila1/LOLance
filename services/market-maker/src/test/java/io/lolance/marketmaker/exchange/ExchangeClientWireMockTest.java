@@ -103,7 +103,8 @@ class ExchangeClientWireMockTest {
                 1500,
                 maxBackoffSeconds,
                 1000,
-                60);
+                60,
+                0.0);
     }
 
     private static ExchangeClient client(MarketMakerProperties properties) {

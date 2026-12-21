@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         properties = {
                 "exchange.security.admin-token=test-admin-token-test-token-1234567890",
                 "exchange.security.internal-token=test-internal-token-test-token-123456789",
+                "exchange.auth.code-secret=test-code-secret-test-code-secret-32",
                 "exchange.security.jwt.secret=test-secret-test-secret-test-secret-32",
                 "exchange.security.jwt.issuer=test-issuer",
                 "exchange.security.jwt.ttl-seconds=3600",

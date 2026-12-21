@@ -49,8 +49,15 @@ logging:
     com.lolance.memeservice: ${LOG_LEVEL_MEMESERVICE:INFO}
 
 meme:
+  read-cache:
+    enabled: ${MEME_READ_CACHE_ENABLED:true}
+    ttl-ms: ${MEME_READ_CACHE_TTL_MS:5000}
   listing:
     initial-price-minor: ${MEME_INITIAL_PRICE_MINOR:1000}
+    min-likes: ${MEME_LISTING_MIN_LIKES:1000}
+    min-virality-score: ${MEME_LISTING_MIN_VIRALITY_SCORE:0}
+  dedup:
+    max-hamming-distance: ${MEME_DEDUP_MAX_HAMMING_DISTANCE:8}
   kafka:
     enabled: ${MEME_KAFKA_ENABLED:false}
     outbox-enabled: ${MEME_KAFKA_OUTBOX_ENABLED:false}
@@ -64,6 +71,10 @@ meme:
     read-timeout-ms: ${HYPE_NEWS_READ_TIMEOUT_MS:3000}
   reactions:
     require-token: ${MEME_REACTIONS_REQUIRE_TOKEN:true}
+  virality:
+    enabled: ${MEME_VIRALITY_ENABLED:true}
+    initial-delay-ms: ${MEME_VIRALITY_INITIAL_DELAY_MS:5000}
+    tick-delay-ms: ${MEME_VIRALITY_TICK_DELAY_MS:30000}
 
 lolance:
   security:

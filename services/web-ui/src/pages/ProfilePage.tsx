@@ -6,6 +6,7 @@ import { Ticker } from '@/components/layout/Ticker'
 import { SubscriptionForm } from '@/components/notifications/SubscriptionForm'
 import { SubscriptionsList } from '@/components/notifications/SubscriptionsList'
 import { TelegramLinkCard } from '@/components/notifications/TelegramLinkCard'
+import { DemoTradingGameModal } from '@/components/profile/DemoTradingGameModal'
 import { ButtonLink } from '@/components/ui/Button'
 import { BellIcon } from '@/components/ui/icons'
 import { Reveal } from '@/components/ui/Reveal'
@@ -34,6 +35,7 @@ export default function ProfilePage() {
   const [copied, setCopied] = useState<'id' | 'key' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [demoGameOpen, setDemoGameOpen] = useState(false)
 
   const [following, setFollowing] = useState<string[]>(() => {
     try {
@@ -150,6 +152,14 @@ export default function ProfilePage() {
                 onClick={() => setTab('subscriptions')}
               >
                 Мои подписки ({activeSubsCount})
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                style={{ marginLeft: 'auto' }}
+                onClick={() => setDemoGameOpen(true)}
+              >
+                Демо счёт
               </button>
             </div>
 
@@ -352,6 +362,12 @@ export default function ProfilePage() {
           </div>
         )}
       </main>
+      {demoGameOpen && (
+        <DemoTradingGameModal
+          playerId={user?.playerId}
+          onClose={() => setDemoGameOpen(false)}
+        />
+      )}
     </>
   )
 }

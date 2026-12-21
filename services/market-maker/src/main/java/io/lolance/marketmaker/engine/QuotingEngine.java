@@ -34,6 +34,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -156,12 +157,18 @@ public class QuotingEngine {
             }
         }
 
-        // Start each cycle at a different ticker, so a cycle that runs out of rate limit or budget
-        // never starves the same tail of the list every time.
+        // Rotate first so quiet tickers never starve, then prioritize tickers with active hype so
+        // hype spikes are repriced immediately instead of waiting behind hundreds of idle memes.
         int size = tickers.size();
         int start = size == 0 ? 0 : Math.floorMod(rotation.getAndIncrement(), size);
+        List<String> ordered = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
-            String ticker = tickers.get((start + i) % size);
+            ordered.add(tickers.get((start + i) % size));
+        }
+        ordered.sort((a, b) -> Double.compare(
+                hypeByTicker.getOrDefault(b, 0.0),
+                hypeByTicker.getOrDefault(a, 0.0)));
+        for (String ticker : ordered) {
             quoteTicker(ticker, byTicker.get(ticker),
                     hypeByTicker.getOrDefault(ticker, 0.0),
                     openByTicker.getOrDefault(ticker, List.of()),
@@ -185,7 +192,7 @@ public class QuotingEngine {
             return;
         }
         try {
-            Long marketPrice = fetchLastPrice(ticker, instrument, deadline);
+            Long marketPrice = fetchLastPrice(ticker, instrument, state, hype, deadline);
             long position = positions.getOrDefault(ticker, 0L);
             QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(), marketPrice, hype, position,
                     maxPositionPerTicker);
@@ -213,10 +220,24 @@ public class QuotingEngine {
             }
 
             String reason = repriceReason(state, plan);
-            int cancelled = cancelQuotes(openOrders, deadline);
-            PlaceResult placed = place(ticker, plan, deadline);
+            Set<String> knownOrderIds = state == null ? Set.of() : Set.copyOf(state.placedOrderIds());
+            List<String> trackedOrderIds = new ArrayList<>();
+            AtomicReference<PendingLevel> inFlight = new AtomicReference<>();
+            int cancelled = cancelQuotes(openOrders, deadline, knownOrderIds, trackedOrderIds);
+            PlaceResult placed;
+            try {
+                placed = place(ticker, plan, deadline, trackedOrderIds, inFlight);
+            } catch (RuntimeException e) {
+                if (!trackedOrderIds.isEmpty() || inFlight.get() != null) {
+                    // Record orders already placed/kept plus any single POST whose response timed out
+                    // after sending, so the next cycle does not treat our own resting quote as foreign.
+                    states.put(ticker, new TickerState(plan.fairPriceMinor(), List.copyOf(trackedOrderIds),
+                            failuresOf(state), 0L, inFlight.get()));
+                }
+                throw e;
+            }
             states.put(ticker, new TickerState(plan.fairPriceMinor(), placed.orderIds(),
-                    placed.failure() == null ? 0 : failuresOf(state), 0L));
+                    placed.failure() == null ? 0 : failuresOf(state), 0L, inFlight.get()));
 
             log.info("ticker={} reason={} fair={} market={} position={} cancelled={} placed={} failed={}",
                     ticker, reason, plan.fairPriceMinor(), marketPrice, position, cancelled,
@@ -245,10 +266,19 @@ public class QuotingEngine {
     }
 
     /**
-     * Last traded price, used as the anchor for the fair price. Falls back to the instrument's own
-     * last price, and to {@code null} (listing price) when the book is unavailable.
+     * Last traded price, used as the anchor for the fair price. Queries the live orderbook on
+     * initial bootstrap or when hype is active, and reuses {@code instrument.lastPriceMinor()}
+     * from the batch {@code listInstruments} call for quiet already-quoted tickers to avoid
+     * burning the cycle budget on hundreds of idle memes.
      */
-    private Long fetchLastPrice(String ticker, Instrument instrument, Deadline deadline) {
+    private Long fetchLastPrice(String ticker,
+                                Instrument instrument,
+                                TickerState state,
+                                double hype,
+                                Deadline deadline) {
+        if (state != null && hype <= 0 && instrument.lastPriceMinor() != null && instrument.lastPriceMinor() > 0) {
+            return instrument.lastPriceMinor();
+        }
         try {
             OrderBook book = exchange.getOrderbook(ticker, deadline);
             if (book != null && book.lastPriceMinor() != null && book.lastPriceMinor() > 0) {
@@ -291,6 +321,11 @@ public class QuotingEngine {
     }
 
     private int cancelQuotes(List<Order> openOrders, Deadline deadline) {
+        return cancelQuotes(openOrders, deadline, Set.of(), new ArrayList<>());
+    }
+
+    private int cancelQuotes(List<Order> openOrders, Deadline deadline,
+                             Set<String> knownOrderIds, List<String> survivingIds) {
         int cancelled = 0;
         for (Order order : openOrders) {
             if (order.orderId() == null || order.orderId().isBlank()) {
@@ -304,6 +339,9 @@ public class QuotingEngine {
             } catch (ExchangeApiException.NotFound | ExchangeApiException.Conflict e) {
                 log.info("ticker={} order={} reason=order_already_gone code={}", order.ticker(), order.orderId(), e.code());
             } catch (ExchangeApiException e) {
+                if (knownOrderIds.contains(order.orderId())) {
+                    survivingIds.add(order.orderId());
+                }
                 log.warn("ticker={} order={} reason=cancel_failed code={}", order.ticker(), order.orderId(), e.code());
             }
         }
@@ -311,28 +349,34 @@ public class QuotingEngine {
     }
 
     /** Places every level of the plan, stopping at the first failure, and reports what was placed. */
-    private PlaceResult place(String ticker, QuotePlan plan, Deadline deadline) {
-        List<String> orderIds = new ArrayList<>();
-        ExchangeApiException failure = placeSide(ticker, Side.BUY, plan.bids(), deadline, orderIds);
+    private PlaceResult place(String ticker, QuotePlan plan, Deadline deadline,
+                              List<String> orderIds, AtomicReference<PendingLevel> inFlight) {
+        ExchangeApiException failure = placeSide(ticker, Side.BUY, plan.bids(), deadline, orderIds, inFlight);
         if (failure == null) {
-            failure = placeSide(ticker, Side.SELL, plan.asks(), deadline, orderIds);
+            failure = placeSide(ticker, Side.SELL, plan.asks(), deadline, orderIds, inFlight);
         }
         return new PlaceResult(List.copyOf(orderIds), failure);
     }
 
     private ExchangeApiException placeSide(String ticker, Side side, List<QuoteLevel> levels, Deadline deadline,
-                                           List<String> orderIds) {
+                                           List<String> orderIds, AtomicReference<PendingLevel> inFlight) {
         for (QuoteLevel level : levels) {
+            PendingLevel attempt = new PendingLevel(side, level.priceMinor(), level.quantity(), time.now());
+            inFlight.set(attempt);
             try {
                 Order order = exchange.placeOrder(
                         PlaceOrderRequest.limit(ticker, side, level.quantity(), level.priceMinor()),
                         UUID.randomUUID().toString(),
                         deadline);
+                inFlight.set(null);
                 metrics.orderPlaced(side, "success");
                 if (order != null && order.orderId() != null && !order.orderId().isBlank()) {
                     orderIds.add(order.orderId());
                 }
             } catch (ExchangeApiException e) {
+                if (!(e instanceof ExchangeApiException.Unavailable)) {
+                    inFlight.set(null);
+                }
                 metrics.orderPlaced(side, "error");
                 return e;
             }
@@ -349,7 +393,8 @@ public class QuotingEngine {
                 previous == null ? 0L : previous.quotedFairMinor(),
                 previous == null ? List.of() : previous.placedOrderIds(),
                 failures,
-                retryAfterNanos));
+                retryAfterNanos,
+                previous == null ? null : previous.unconfirmed()));
         metrics.quoteFailed(e.code());
         log.warn("ticker={} reason=quote_failed code={} failures={} backoff_s={}", ticker, e.code(), failures, backoffSeconds);
     }
@@ -411,20 +456,35 @@ public class QuotingEngine {
      * than to fight over it.
      */
     private boolean foreignQuotesDetected(List<Order> openOrders, TickerState state) {
-        if (state == null || state.placedOrderIds().isEmpty()) {
+        if (state == null || (state.placedOrderIds().isEmpty() && state.unconfirmed() == null)) {
             return false;
         }
         Set<String> known = Set.copyOf(state.placedOrderIds());
+        PendingLevel pending = state.unconfirmed();
         for (Order order : openOrders) {
             if (order.orderId() == null || known.contains(order.orderId())) {
                 continue;
             }
             Instant createdAt = parseInstant(order.createdAt());
             if (createdAt != null && createdAt.isAfter(startedAt)) {
+                if (pending != null && matchesPending(order, createdAt, pending)) {
+                    // Consume at most one matching order from our own uncertain in-flight POST.
+                    pending = null;
+                    continue;
+                }
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean matchesPending(Order order, Instant createdAt, PendingLevel pending) {
+        long quantity = order.quantity() == null ? 0L : order.quantity();
+        return order.side() == pending.side()
+                && order.priceOrZero() == pending.priceMinor()
+                && quantity == pending.quantity()
+                && !createdAt.isBefore(pending.attemptedAt().minusSeconds(1))
+                && !createdAt.isAfter(pending.attemptedAt().plusSeconds(10));
     }
 
     private static Instant parseInstant(String value) {
@@ -454,7 +514,14 @@ public class QuotingEngine {
     }
 
     /** What was last quoted for a ticker, plus the retry bookkeeping of a failing ticker. */
-    private record TickerState(long quotedFairMinor, List<String> placedOrderIds, int failures, long retryAfterNanos) {
+    private record PendingLevel(Side side, long priceMinor, long quantity, Instant attemptedAt) {
+    }
+
+    private record TickerState(long quotedFairMinor, List<String> placedOrderIds, int failures,
+                               long retryAfterNanos, PendingLevel unconfirmed) {
+        TickerState(long quotedFairMinor, List<String> placedOrderIds, int failures, long retryAfterNanos) {
+            this(quotedFairMinor, placedOrderIds, failures, retryAfterNanos, null);
+        }
     }
 
     private record PlaceResult(List<String> orderIds, ExchangeApiException failure) {

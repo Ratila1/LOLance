@@ -1,6 +1,7 @@
 package io.lolance.marketdata.api;
 
 import io.lolance.marketdata.TickerFormat;
+import io.lolance.marketdata.projection.FairPriceCalculator;
 import io.lolance.marketdata.projection.HypeCalculator;
 import io.lolance.marketdata.projection.MarketProjection;
 import io.lolance.marketdata.projection.MarketSnapshot;
@@ -35,12 +36,15 @@ class MarketController {
     private final MarketProjection projection;
     private final MarketQueries queries;
     private final HypeCalculator calculator;
+    private final FairPriceCalculator fairPrice;
     private final MarketStream stream;
 
-    MarketController(MarketProjection projection, MarketQueries queries, HypeCalculator calculator, MarketStream stream) {
+    MarketController(MarketProjection projection, MarketQueries queries, HypeCalculator calculator,
+                     FairPriceCalculator fairPrice, MarketStream stream) {
         this.projection = projection;
         this.queries = queries;
         this.calculator = calculator;
+        this.fairPrice = fairPrice;
         this.stream = stream;
     }
 
@@ -49,6 +53,24 @@ class MarketController {
     List<MarketSnapshot.Quote> quotes() {
         return projection.current().prices().values().stream().map(MarketSnapshot.Price::quote)
                 .sorted(Comparator.comparing(MarketSnapshot.Quote::ticker)).toList();
+    }
+
+    /** Returns indicative fair-price OHLC candles derived from the 60-minute hype history. */
+    @GetMapping("/quotes/{ticker}/series")
+    List<FairPriceCalculator.Candle> quoteSeries(@PathVariable String ticker,
+                                                 @RequestParam(defaultValue = "1m") String interval,
+                                                 @RequestParam(defaultValue = "60") int limit) {
+        validate(ticker);
+        if (!List.of("1m", "5m", "1h").contains(interval) || limit < 1 || limit > 1000) {
+            throw new IllegalArgumentException("Invalid candle range");
+        }
+        var snapshot = projection.current();
+        var price = snapshot.prices().get(ticker);
+        if (price == null) {
+            return List.of();
+        }
+        return fairPrice.series(ticker, price.quote().lastPriceMinor(), price.listedAtMs(),
+                snapshot.history(ticker), calculator, interval, limit);
     }
 
     /** Opens a live feed for the requested tickers or all tickers when no filter is supplied. */

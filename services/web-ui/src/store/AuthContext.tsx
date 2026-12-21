@@ -16,7 +16,8 @@ interface AuthContextValue {
   isAuthenticated: boolean
   login: (email: string, password: string) => Promise<void>
   register: (displayName: string, email: string, password: string) => Promise<string>
-  confirmEmail: (token: string) => Promise<void>
+  confirmEmail: (email: string, code: string) => Promise<void>
+  resendVerification: (email: string) => Promise<void>
   logout: () => void
 }
 
@@ -73,10 +74,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.message
   }, [])
 
-  const confirmEmail = useCallback(async (confirmToken: string) => {
-    const res = await authApi.confirmEmail(confirmToken)
+  const confirmEmail = useCallback(async (email: string, code: string) => {
+    const res = await authApi.confirmEmail(email, code)
     persist(res.accessToken, userFromAuthResponse(res))
   }, [persist])
+
+  const resendVerification = useCallback(async (email: string) => {
+    await authApi.resendVerification(email)
+  }, [])
 
   // Validate stored token on mount (best-effort).
   useEffect(() => {
@@ -115,8 +120,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login,
     register,
     confirmEmail,
+    resendVerification,
     logout,
-  }), [user, token, login, register, confirmEmail, logout])
+  }), [user, token, login, register, confirmEmail, resendVerification, logout])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
