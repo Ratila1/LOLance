@@ -10,8 +10,16 @@ import java.util.List;
  * is a parameter, so every rule below is a plain unit test.
  *
  * <pre>
- *   fair = base · (1 + k · ln(1 + hype / h0))
+ *   multiplier = clamp(1 + k · ln(1 + hype / h0) + momentumWeight · log2(velocity),
+ *                      minMultiplier, maxMultiplier)
+ *   fair = base · multiplier
  * </pre>
+ *
+ * <p>{@code hype} is the 1-minute index and {@code velocity} is the current minute divided by its
+ * 15-minute average. The level term is calibrated so ordinary demand produces a small change
+ * ({@code h0} is the normal-demand scale); the momentum term is positive for a rising/viral ticker
+ * and negative while the same hype fades. Without momentum the multiplier would never fall below
+ * {@code 1}, which is why the old formula made prices rise almost indefinitely.</p>
  *
  * <p>{@code base} is the market price (last trade) when the exchange reports one, and the listing
  * price only as a fallback. Anchoring to the listing price alone makes the bot bid 119 on an
@@ -29,18 +37,30 @@ public final class QuotingStrategy {
     private final long levelSize;
     private final double k;
     private final double h0;
+    private final double momentumWeight;
+    private final double minMultiplier;
+    private final double maxMultiplier;
     private final long repriceThresholdMinor;
     private final double skewStrength;
     private final double repriceRelativeThreshold;
 
     public QuotingStrategy(long spreadMinor, int levels, long levelSize, double k, double h0,
                            long repriceThresholdMinor, double skewStrength) {
-        this(spreadMinor, levels, levelSize, k, h0, repriceThresholdMinor, skewStrength, 0.0);
+        this(spreadMinor, levels, levelSize, k, h0, repriceThresholdMinor, skewStrength, 0.0,
+                0.4, 0.5, 6.0);
     }
 
     public QuotingStrategy(long spreadMinor, int levels, long levelSize, double k, double h0,
                            long repriceThresholdMinor, double skewStrength,
                            double repriceRelativeThreshold) {
+        this(spreadMinor, levels, levelSize, k, h0, repriceThresholdMinor, skewStrength,
+                repriceRelativeThreshold, 0.4, 0.5, 6.0);
+    }
+
+    public QuotingStrategy(long spreadMinor, int levels, long levelSize, double k, double h0,
+                           long repriceThresholdMinor, double skewStrength,
+                           double repriceRelativeThreshold,
+                           double momentumWeight, double minMultiplier, double maxMultiplier) {
         if (spreadMinor < 1) {
             throw new IllegalArgumentException("spreadMinor must be >= 1");
         }
@@ -55,6 +75,15 @@ public final class QuotingStrategy {
         }
         if (!Double.isFinite(h0) || h0 <= 0) {
             throw new IllegalArgumentException("h0 must be finite and > 0");
+        }
+        if (!Double.isFinite(momentumWeight) || momentumWeight < 0) {
+            throw new IllegalArgumentException("momentumWeight must be finite and >= 0");
+        }
+        if (!Double.isFinite(minMultiplier) || minMultiplier <= 0 || minMultiplier > 1) {
+            throw new IllegalArgumentException("minMultiplier must be in (0, 1]");
+        }
+        if (!Double.isFinite(maxMultiplier) || maxMultiplier < 1 || maxMultiplier < minMultiplier) {
+            throw new IllegalArgumentException("maxMultiplier must be >= max(1, minMultiplier)");
         }
         if (repriceThresholdMinor < 0) {
             throw new IllegalArgumentException("repriceThresholdMinor must be >= 0");
@@ -71,6 +100,9 @@ public final class QuotingStrategy {
         this.levelSize = levelSize;
         this.k = k;
         this.h0 = h0;
+        this.momentumWeight = momentumWeight;
+        this.minMultiplier = minMultiplier;
+        this.maxMultiplier = maxMultiplier;
         this.repriceThresholdMinor = repriceThresholdMinor;
         this.skewStrength = skewStrength;
         this.repriceRelativeThreshold = repriceRelativeThreshold;
@@ -79,18 +111,32 @@ public final class QuotingStrategy {
     public static QuotingStrategy from(MarketMakerProperties properties) {
         return new QuotingStrategy(properties.spreadMinor(), properties.levels(), properties.levelSize(),
                 properties.fairK(), properties.fairH0(), properties.repriceThresholdMinor(),
-                properties.skewStrength(), properties.repriceRelativeThreshold());
+                properties.skewStrength(), properties.repriceRelativeThreshold(),
+                properties.fairMomentumWeight(), properties.fairMinMultiplier(),
+                properties.fairMaxMultiplier());
     }
 
     /** Fair price for a base price and a hype index; {@code hype <= 0} means "no signal". */
     public long fairPriceMinor(long basePriceMinor, double hype) {
+        return fairPriceMinor(basePriceMinor, hype, 1.0);
+    }
+
+    /**
+     * Fair price for a base price, hype index and its momentum. A non-positive or non-finite hype
+     * means "no signal" and returns the base price; a non-positive velocity is treated as neutral.
+     */
+    public long fairPriceMinor(long basePriceMinor, double hype, double velocity) {
         if (basePriceMinor <= 0) {
             return 0L;
         }
         if (hype <= 0 || !Double.isFinite(hype)) {
             return basePriceMinor;
         }
-        double multiplier = 1.0 + k * Math.log(1.0 + hype / h0);
+        double safeVelocity = (velocity > 0 && Double.isFinite(velocity)) ? velocity : 1.0;
+        double level = Math.log1p(hype / h0);
+        double momentum = Math.log(safeVelocity) / Math.log(2.0);
+        double multiplier = 1.0 + k * level + momentumWeight * momentum;
+        multiplier = Math.max(minMultiplier, Math.min(maxMultiplier, multiplier));
         return Math.max(1L, Math.round(basePriceMinor * multiplier));
     }
 
@@ -101,8 +147,19 @@ public final class QuotingStrategy {
      */
     public QuotePlan plan(String ticker, long listingPriceMinor, Long marketPriceMinor, double hype,
                           long position, long maxPosition) {
+        return plan(ticker, listingPriceMinor, marketPriceMinor, hype, 1.0, position, maxPosition);
+    }
+
+    /**
+     * @param hype          current 1-minute hype index
+     * @param velocity      current minute divided by its 15-minute average; 1 means neutral
+     * @param position      the bot's long position in this ticker (shares)
+     * @param maxPosition   cap per ticker; {@code 0} disables the cap and the skew
+     */
+    public QuotePlan plan(String ticker, long listingPriceMinor, Long marketPriceMinor, double hype,
+                          double velocity, long position, long maxPosition) {
         long base = marketPriceMinor != null && marketPriceMinor > 0 ? marketPriceMinor : listingPriceMinor;
-        long fair = withInventorySkew(fairPriceMinor(base, hype), position, maxPosition);
+        long fair = withInventorySkew(fairPriceMinor(base, hype, velocity), position, maxPosition);
         if (fair <= 0) {
             return new QuotePlan(ticker, 0L, List.of(), List.of());
         }

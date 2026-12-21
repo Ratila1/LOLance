@@ -143,7 +143,7 @@ public class QuotingEngine {
 
         // Leave most of the cycle for placing and cancelling orders.
         var hypeDeadline = Deadline.after(deadline.remaining().dividedBy(3), time);
-        Map<String, Double> hypeByTicker = marketData.fetchHype(tickers, hypeDeadline);
+        Map<String, MarketDataClient.HypeSignal> hypeByTicker = marketData.fetchHype(tickers, hypeDeadline);
         if (!tickers.isEmpty() && hypeByTicker.isEmpty()) {
             log.warn("reason=hype_unavailable tickers={} fallback_hype=0", tickers.size());
         }
@@ -166,11 +166,11 @@ public class QuotingEngine {
             ordered.add(tickers.get((start + i) % size));
         }
         ordered.sort((a, b) -> Double.compare(
-                hypeByTicker.getOrDefault(b, 0.0),
-                hypeByTicker.getOrDefault(a, 0.0)));
+                hypeByTicker.getOrDefault(b, MarketDataClient.HypeSignal.ZERO).index(),
+                hypeByTicker.getOrDefault(a, MarketDataClient.HypeSignal.ZERO).index()));
         for (String ticker : ordered) {
             quoteTicker(ticker, byTicker.get(ticker),
-                    hypeByTicker.getOrDefault(ticker, 0.0),
+                    hypeByTicker.getOrDefault(ticker, MarketDataClient.HypeSignal.ZERO),
                     openByTicker.getOrDefault(ticker, List.of()),
                     deadline);
         }
@@ -178,7 +178,7 @@ public class QuotingEngine {
 
     private void quoteTicker(String ticker,
                              Instrument instrument,
-                             double hype,
+                             MarketDataClient.HypeSignal hypeSignal,
                              List<Order> openOrders,
                              Deadline deadline) {
         TickerState state = states.get(ticker);
@@ -192,10 +192,10 @@ public class QuotingEngine {
             return;
         }
         try {
-            Long marketPrice = fetchLastPrice(ticker, instrument, state, hype, deadline);
+            Long marketPrice = fetchLastPrice(ticker, instrument, state, hypeSignal.index(), deadline);
             long position = positions.getOrDefault(ticker, 0L);
-            QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(), marketPrice, hype, position,
-                    maxPositionPerTicker);
+            QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(), marketPrice,
+                    hypeSignal.index(), hypeSignal.velocity(), position, maxPositionPerTicker);
             if (plan.isEmpty()) {
                 log.warn("ticker={} reason=no_quotable_levels fair={} position={}", ticker, plan.fairPriceMinor(), position);
                 return;

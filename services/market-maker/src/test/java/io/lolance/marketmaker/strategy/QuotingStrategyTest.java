@@ -18,6 +18,10 @@ class QuotingStrategyTest {
         return new QuotingStrategy(spread, levels, levelSize, k, h0, threshold, skew);
     }
 
+    private static QuotingStrategy calibrated() {
+        return strategy(1, 3, 100, 2.0, 8000.0, 1);
+    }
+
     @Test
     void fairPriceEqualsBaseWithoutHype() {
         QuotingStrategy strategy = strategy(1, 3, 100, 0.5, 10.0, 1);
@@ -42,6 +46,46 @@ class QuotingStrategyTest {
         assertThat(strategy.fairPriceMinor(120, -5.0)).isEqualTo(120);
         assertThat(strategy.fairPriceMinor(120, Double.NaN)).isEqualTo(120);
         assertThat(strategy.fairPriceMinor(120, Double.POSITIVE_INFINITY)).isEqualTo(120);
+    }
+
+    @Test
+    void fairPriceCalibratesOrdinaryDemandNearBase() {
+        QuotingStrategy strategy = calibrated();
+
+        // Median 1-minute index in the live feed (~778) with neutral momentum stays near the base.
+        assertThat(strategy.fairPriceMinor(1000, 778, 1.0)).isEqualTo(1186);
+    }
+
+    @Test
+    void fairPriceViralSpikeIsCappedAtSixTimesBase() {
+        QuotingStrategy strategy = calibrated();
+
+        // PIN-069-like: high index plus a strong viral momentum term, clamped at the max.
+        assertThat(strategy.fairPriceMinor(1000, 87_226, 12.15)).isEqualTo(6000);
+    }
+
+    @Test
+    void fairPriceFadingHypeCanFallBelowBase() {
+        QuotingStrategy strategy = calibrated();
+
+        // PIN-132-like: the index is no longer growing, so the negative momentum term dominates.
+        assertThat(strategy.fairPriceMinor(1000, 1_882, 0.08)).isEqualTo(500);
+    }
+
+    @Test
+    void fairPriceMomentumIsNeutralAtVelocityOne() {
+        QuotingStrategy strategy = calibrated();
+
+        assertThat(strategy.fairPriceMinor(1000, 10_000, 1.0))
+                .isEqualTo(strategy.fairPriceMinor(1000, 10_000, 1.0001));
+    }
+
+    @Test
+    void planUsesMomentumForQuoting() {
+        QuotingStrategy strategy = calibrated();
+
+        assertThat(strategy.plan("FADE", 1000, null, 1_882, 0.08, 0, 0).fairPriceMinor()).isEqualTo(500);
+        assertThat(strategy.plan("VIRAL", 1000, null, 87_226, 12.15, 0, 0).fairPriceMinor()).isEqualTo(6000);
     }
 
     @Test

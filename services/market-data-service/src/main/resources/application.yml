@@ -49,11 +49,12 @@ market:
     fading: 0.5
     min-rate: 100
   pricing:
-    fair-k: ${MM_FAIR_K:0.5}
-    fair-h0: ${MM_FAIR_H0:10.0}
-    skew-strength: ${MM_SKEW_STRENGTH:0.2}
-    initial-inventory-ratio: ${MM_INITIAL_INVENTORY_RATIO:0.5}
-    hype-window: ${MM_HYPE_WINDOW:5m}
+    fair-k: ${MM_FAIR_K:2.0}
+    fair-h0: ${MM_FAIR_H0:8000}
+    fair-momentum-weight: ${MM_FAIR_MOMENTUM_WEIGHT:0.4}
+    fair-min-multiplier: ${MM_FAIR_MIN_MULTIPLIER:0.5}
+    fair-max-multiplier: ${MM_FAIR_MAX_MULTIPLIER:6.0}
+    hype-window: ${MM_HYPE_WINDOW:1m}
   stream:
     capacity: 256
     max-connections: 2000

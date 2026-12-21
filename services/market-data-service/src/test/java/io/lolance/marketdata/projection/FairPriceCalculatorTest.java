@@ -9,14 +9,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class FairPriceCalculatorTest {
     private final HypeCalculator hype = new HypeCalculator(1, 5, 20, 5, 5, 1.5, 0.5, 100);
-    private final FairPriceCalculator pricing = new FairPriceCalculator(0.5, 10.0, 0.2, 0.5, "5m");
+    private final FairPriceCalculator pricing = new FairPriceCalculator(2.0, 8000, 0.4, 0.5, 6.0, "1m");
 
     @Test
-    void matchesMarketMakerFormulaWithInitialInventorySkew() {
-        assertThat(pricing.fairPriceMinor(1000, 0.0)).isEqualTo(900L);
-        assertThat(pricing.fairPriceMinor(0, 100.0)).isZero();
-        // 1000 * (1 + 0.5 * ln(1 + 298.7 / 10)) = 2715; skew 10% => 2443
-        assertThat(pricing.fairPriceMinor(1000, 298.7)).isEqualTo(2443L);
+    void matchesMarketMakerFormulaWithoutInventorySkew() {
+        assertThat(pricing.fairPriceMinor(1000, 0.0, 1.0)).isEqualTo(1000L);
+        assertThat(pricing.fairPriceMinor(0, 100.0, 1.0)).isZero();
+        // 1000 * (1 + 2 * ln(1 + 298.7 / 8000)) = 1073
+        assertThat(pricing.fairPriceMinor(1000, 298.7, 1.0)).isEqualTo(1073L);
+    }
+
+    @Test
+    void calibratedCurveKeepsNormalDemandNearBaseAndCapsVirality() {
+        assertThat(pricing.fairPriceMinor(1000, 778, 1.0)).isEqualTo(1186L);
+        assertThat(pricing.fairPriceMinor(1000, 87_226, 12.15)).isEqualTo(6000L);
+        assertThat(pricing.fairPriceMinor(1000, 1_882, 0.08)).isEqualTo(500L);
     }
 
     @Test
@@ -39,8 +46,8 @@ class FairPriceCalculatorTest {
         var candles = pricing.series("PIN-031", 1000, listedAtMs, history, hype, "1m", 60);
 
         assertThat(candles).hasSize(3);
-        assertThat(candles.getFirst().open()).isEqualTo(900L);
-        assertThat(candles.getFirst().close()).isGreaterThan(900L);
+        assertThat(candles.getFirst().open()).isEqualTo(1000L);
+        assertThat(candles.getFirst().close()).isGreaterThan(1000L);
         assertThat(candles.get(1).open()).isEqualTo(candles.getFirst().close());
         assertThat(candles.get(1).close()).isGreaterThan(candles.get(1).open());
         assertThat(candles.getLast().volume()).isZero();

@@ -5,6 +5,7 @@ import io.lolance.marketmaker.config.MarketMakerProperties;
 import io.lolance.marketmaker.http.Deadline;
 import io.lolance.marketmaker.http.HttpClientConfig;
 import io.lolance.marketmaker.http.HttpTransport;
+import io.lolance.marketmaker.marketdata.MarketDataClient.HypeSignal;
 import io.lolance.marketmaker.time.FakeTimeSource;
 import io.lolance.marketmaker.time.TimeSource;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,9 @@ class MarketDataClientTest {
                 10,
                 0.5,
                 10.0,
+                0.4,
+                0.5,
+                6.0,
                 1,
                 0.2,
                 20000,
@@ -76,10 +80,22 @@ class MarketDataClientTest {
                  "computedAt":"2026-12-16T00:05:00Z"}]}
                 """)));
 
-        Map<String, Double> hype = client(new FakeTimeSource()).fetchHype(List.of("STONKS"), deadline());
+        Map<String, HypeSignal> hype = client(new FakeTimeSource()).fetchHype(List.of("STONKS"), deadline());
 
-        assertThat(hype).containsEntry("STONKS", 7.5);
+        assertThat(hype).containsEntry("STONKS", new HypeSignal(7.5, 1.0));
         MARKET_DATA.verify(getRequestedFor(urlPathEqualTo("/api/hype")));
+    }
+
+    @Test
+    void readsVelocityForTheMomentumTerm() {
+        MARKET_DATA.stubFor(get(urlPathEqualTo("/api/hype")).willReturn(okJson("""
+                {"window":"1m","items":[{"ticker":"STONKS","index":7.5,"velocity":3.5,
+                 "computedAt":"2026-12-16T00:05:00Z"}]}
+                """)));
+
+        Map<String, HypeSignal> hype = client(new FakeTimeSource()).fetchHype(List.of("STONKS"), deadline());
+
+        assertThat(hype).containsEntry("STONKS", new HypeSignal(7.5, 3.5));
     }
 
     @Test
@@ -102,8 +118,8 @@ class MarketDataClientTest {
 
         assertThat(client(new FakeTimeSource()).fetchHype(tickers, deadline()))
                 .containsOnlyKeys("PIN-000", "PIN-200")
-                .containsEntry("PIN-000", 7.5)
-                .containsEntry("PIN-200", 3.0);
+                .containsEntry("PIN-000", new HypeSignal(7.5, 1.0))
+                .containsEntry("PIN-200", new HypeSignal(3.0, 1.0));
         MARKET_DATA.verify(3, getRequestedFor(urlPathEqualTo("/api/hype")));
     }
 
@@ -117,9 +133,11 @@ class MarketDataClientTest {
                 ]}
                 """)));
 
-        Map<String, Double> hype = client(new FakeTimeSource()).fetchHype(List.of("A", "B", "C"), deadline());
+        Map<String, HypeSignal> hype = client(new FakeTimeSource()).fetchHype(List.of("A", "B", "C"), deadline());
 
-        assertThat(hype).containsEntry("A", 3.0).containsEntry("B", 4.5).doesNotContainKey("C");
+        assertThat(hype).containsEntry("A", new HypeSignal(3.0, 1.0))
+                .containsEntry("B", new HypeSignal(4.5, 1.0))
+                .doesNotContainKey("C");
     }
 
     @Test
@@ -131,7 +149,7 @@ class MarketDataClientTest {
                 ]}
                 """)));
 
-        Map<String, Double> hype = client(new FakeTimeSource()).fetchHype(List.of("FRESH", "STALE"), deadline());
+        Map<String, HypeSignal> hype = client(new FakeTimeSource()).fetchHype(List.of("FRESH", "STALE"), deadline());
 
         assertThat(hype).containsOnlyKeys("FRESH");
     }
@@ -143,7 +161,7 @@ class MarketDataClientTest {
                 """)));
 
         assertThat(client(new FakeTimeSource()).fetchHype(List.of("STONKS"), deadline()))
-                .containsEntry("STONKS", 1.5);
+                .containsEntry("STONKS", new HypeSignal(1.5, 1.0));
     }
 
     @Test
@@ -175,7 +193,7 @@ class MarketDataClientTest {
                 """)));
 
         assertThat(client(new FakeTimeSource()).fetchHype(List.of("A"), deadline()))
-                .containsExactly(Map.entry("A", 2.0));
+                .containsExactly(Map.entry("A", new HypeSignal(2.0, 1.0)));
     }
 
     @Test

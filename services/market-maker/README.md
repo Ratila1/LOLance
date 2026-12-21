@@ -8,7 +8,7 @@ the only integration points are the public REST APIs of `exchange-service` and
 GET    exchange     /api/instruments                        -> what to quote (TRADING only)
 GET    exchange     /api/orders?status=OPEN&size=100&page=N  -> own resting orders (paginated)
 GET    exchange     /api/portfolio                          -> authoritative position per ticker
-GET    market-data  /api/hype?tickers=A,B&window=5m
+GET    market-data  /api/hype?tickers=A,B&window=1m
 GET    exchange     /api/orderbook/{ticker}                 -> last price, anchors the fair price
 POST   exchange     /api/orders                             (X-API-Key + Idempotency-Key)
 DELETE exchange     /api/orders/{orderId}
@@ -28,13 +28,16 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 | `MM_SPREAD_MINOR` | `1` | distance between levels, minor units |
 | `MM_LEVELS` | `3` | BUY levels and SELL levels per ticker |
 | `MM_LEVEL_SIZE` | `100` | quantity of each level |
-| `MM_FAIR_K` | `0.5` | fair-price formula `k` |
-| `MM_FAIR_H0` | `10.0` | fair-price formula `h0` |
+| `MM_FAIR_K` | `2.0` | fair-price formula `k` (elasticity of the hype level) |
+| `MM_FAIR_H0` | `8000` | fair-price formula `h0`: 1-minute index scale for ordinary demand (calibrated to the live feed) |
+| `MM_FAIR_MOMENTUM_WEIGHT` | `0.4` | weight of `log2(velocity)` in the fair-price multiplier |
+| `MM_FAIR_MIN_MULTIPLIER` | `0.5` | lower clamp for the fair-price multiplier (price cannot collapse below half of base) |
+| `MM_FAIR_MAX_MULTIPLIER` | `6.0` | upper clamp for the fair-price multiplier (maximum 6× base) |
 | `MM_REPRICE_THRESHOLD_MINOR` | `1` | minimum absolute fair-price move that triggers cancel/replace |
 | `MM_REPRICE_RELATIVE_THRESHOLD` | `0.01` | extra relative deadband: reprice only if fair price moved >= 1% from the last quoted price (`0` disables it) |
 | `MM_SKEW_STRENGTH` | `0.2` | maximum relative fair-price shift caused by inventory, `0..1` (0 disables the skew) |
 | `MM_MAX_POSITION_PER_TICKER` | `20000` | position limit per ticker, shares; the side that would grow the position past it is not quoted (`0` = unlimited) |
-| `MM_HYPE_WINDOW` | `5m` | hype window passed to market-data |
+| `MM_HYPE_WINDOW` | `1m` | hype window passed to market-data (current minute, so fades and spikes react immediately) |
 | `MM_HYPE_MAX_AGE_SECONDS` | `600` | hype samples older than this are ignored (quoted at the base price) |
 | `MM_CYCLE_BUDGET_MS` | `2000` | wall-clock budget for one whole cycle |
 | `MM_CONNECT_TIMEOUT_MS` | `1000` | HTTP connect timeout |
@@ -52,11 +55,21 @@ Actuator: `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/rea
 
 ```
 base = last traded price from /api/orderbook (fallback: instrument lastPrice, then listing price)
-fair = base * (1 + k * ln(1 + hype / h0))          // rounded to whole minor units, min 1
+multiplier = clamp(1 + k * ln(1 + hype / h0) + momentumWeight * log2(velocity),
+                  minMultiplier, maxMultiplier)
+fair = base * multiplier                                    // rounded to minor units, min 1
 fair = fair - round(fair * skew * position / maxPosition)   // inventory skew, clamped to ±skew
 bids = fair - spread * (i + 1), i = 0..N-1         // skipped when price <= 0 or position at +cap
 asks = fair + spread * (i + 1), i = 0..N-1         // skipped when price <= 0 or position at -cap
 ```
+
+`hype` is the 1-minute index (`views*1 + likes*5 + reposts*20`, decayed with the configured half-life)
+and `velocity` is the current minute divided by its 15-minute average. The level term is calibrated so
+ordinary demand stays near the base (`h0 = 8000` is the scale of a normal 1-minute index), while a viral
+spike produces a large multiple; the momentum term is positive for a rising/viral ticker and negative
+while the same hype fades, which is what allows prices to fall. Both terms are clamped to
+`[0.5, 6.0]`. The old `k=0.5, h0=10, 5m` formula gave 300–500% for ordinary demand and could not
+produce a fair price below the base, hence the recalibration.
 
 Anchoring `base` to the traded price rather than to the listing price is what keeps the bot from
 advertising bids far above (or asks far below) the market and being picked off: with a listing price
@@ -181,13 +194,14 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 ```
 ## Tests
 
-- `QuotingStrategyTest` — fair-price formula (zero/positive/extreme hype), traded price preferred over
-  the listing price, inventory skew, position cap suppressing a side, level generation, price floor,
-  reprice threshold, config validation.
+- `QuotingStrategyTest` — calibrated fair-price curve (normal demand near base, viral cap at 6×,
+  fading hype below base), zero/positive/extreme hype, traded price preferred over the listing price,
+  inventory skew, position cap suppressing a side, level generation, price floor, reprice threshold,
+  config validation.
 - `DeadlineTest` / `RequestPacerTest` — budget shrinking, `Deadline.Exceeded` before a call is sent,
   pacing without real sleeping (fake `TimeSource`).
-- `MarketDataClientTest` — `index`/`hype`/`hypeIndex` payload shapes, missing ticker warning, stale
-  samples dropped, non-200 and garbage JSON degrade to "no hype".
+- `MarketDataClientTest` — `index`/`hype`/`hypeIndex` payload shapes, `velocity` parsing for momentum,
+  missing ticker warning, stale samples dropped, non-200 and garbage JSON degrade to "no hype".
 - `ExchangeClientWireMockTest` — API key and idempotency headers, order paging (`page=0,1`), 429
   `Retry-After` honoring (seconds and HTTP-date) and backoff cap, 502 retried once, typed
   401/404/409/422 failures, `null` body as a protocol error, order/order-book JSON shapes.

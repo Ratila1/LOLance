@@ -32,13 +32,16 @@ mm:
   spread-minor: ${MM_SPREAD_MINOR:1}
   levels: ${MM_LEVELS:3}
   level-size: ${MM_LEVEL_SIZE:100}
-  fair-k: ${MM_FAIR_K:0.5}
-  fair-h0: ${MM_FAIR_H0:10.0}
+  fair-k: ${MM_FAIR_K:2.0}
+  fair-h0: ${MM_FAIR_H0:8000}
+  fair-momentum-weight: ${MM_FAIR_MOMENTUM_WEIGHT:0.4}
+  fair-min-multiplier: ${MM_FAIR_MIN_MULTIPLIER:0.5}
+  fair-max-multiplier: ${MM_FAIR_MAX_MULTIPLIER:6.0}
   reprice-threshold-minor: ${MM_REPRICE_THRESHOLD_MINOR:1}
   reprice-relative-threshold: ${MM_REPRICE_RELATIVE_THRESHOLD:0.01}
   skew-strength: ${MM_SKEW_STRENGTH:0.2}
   max-position-per-ticker: ${MM_MAX_POSITION_PER_TICKER:20000}
-  hype-window: ${MM_HYPE_WINDOW:5m}
+  hype-window: ${MM_HYPE_WINDOW:1m}
   hype-max-age-seconds: ${MM_HYPE_MAX_AGE_SECONDS:600}
   cycle-budget-ms: ${MM_CYCLE_BUDGET_MS:5000}
   connect-timeout-ms: ${MM_CONNECT_TIMEOUT_MS:1000}

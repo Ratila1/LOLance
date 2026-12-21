@@ -18,30 +18,38 @@ public class FairPriceCalculator {
 
     private final double k;
     private final double h0;
-    private final double skewFactor;
+    private final double momentumWeight;
+    private final double minMultiplier;
+    private final double maxMultiplier;
     private final String hypeWindow;
 
-    public FairPriceCalculator(@Value("${market.pricing.fair-k:0.5}") double k,
-                               @Value("${market.pricing.fair-h0:10.0}") double h0,
-                               @Value("${market.pricing.skew-strength:0.2}") double skewStrength,
-                               @Value("${market.pricing.initial-inventory-ratio:0.5}") double initialInventoryRatio,
-                               @Value("${market.pricing.hype-window:5m}") String hypeWindow) {
+    public FairPriceCalculator(@Value("${market.pricing.fair-k:2.0}") double k,
+                               @Value("${market.pricing.fair-h0:8000}") double h0,
+                               @Value("${market.pricing.fair-momentum-weight:0.4}") double momentumWeight,
+                               @Value("${market.pricing.fair-min-multiplier:0.5}") double minMultiplier,
+                               @Value("${market.pricing.fair-max-multiplier:6.0}") double maxMultiplier,
+                               @Value("${market.pricing.hype-window:1m}") String hypeWindow) {
         if (!Double.isFinite(k) || k < 0) {
             throw new IllegalArgumentException("fair-k must be finite and >= 0");
         }
         if (!Double.isFinite(h0) || h0 <= 0) {
             throw new IllegalArgumentException("fair-h0 must be finite and > 0");
         }
-        if (!Double.isFinite(skewStrength) || skewStrength < 0 || skewStrength > 1) {
-            throw new IllegalArgumentException("skew-strength must be in [0, 1]");
+        if (!Double.isFinite(momentumWeight) || momentumWeight < 0) {
+            throw new IllegalArgumentException("fair-momentum-weight must be finite and >= 0");
         }
-        if (!Double.isFinite(initialInventoryRatio) || initialInventoryRatio < -1 || initialInventoryRatio > 1) {
-            throw new IllegalArgumentException("initial-inventory-ratio must be in [-1, 1]");
+        if (!Double.isFinite(minMultiplier) || minMultiplier <= 0 || minMultiplier > 1) {
+            throw new IllegalArgumentException("fair-min-multiplier must be in (0, 1]");
+        }
+        if (!Double.isFinite(maxMultiplier) || maxMultiplier < 1 || maxMultiplier < minMultiplier) {
+            throw new IllegalArgumentException("fair-max-multiplier must be >= max(minMultiplier, 1)");
         }
         HypeCalculator.minutes(hypeWindow);
         this.k = k;
         this.h0 = h0;
-        this.skewFactor = skewStrength * initialInventoryRatio;
+        this.momentumWeight = momentumWeight;
+        this.minMultiplier = minMultiplier;
+        this.maxMultiplier = maxMultiplier;
         this.hypeWindow = hypeWindow;
     }
 
@@ -49,17 +57,37 @@ public class FairPriceCalculator {
         return hypeWindow;
     }
 
-    /** Computes the hype-adjusted fair price around basePriceMinor with initial MM inventory skew. */
+    /** Computes the hype-adjusted fair price around basePriceMinor. */
     public long fairPriceMinor(long basePriceMinor, double hype) {
+        return fairPriceMinor(basePriceMinor, hype, 1.0);
+    }
+
+    /**
+     * Computes the fair price from the current hype index and its momentum.
+     *
+     * <p>The level term is {@code k * ln(1 + hype / h0)}; h0 is calibrated to the 1-minute index of
+     * ordinary demand (see calibration note), so normal engagement stays near the base price and
+     * only a viral spike produces a large multiple. The momentum term is the log2 of the current
+     * minute divided by its 15-minute average: positive for a rising/viral ticker, negative while
+     * the same hype fades. Both terms are clamped to [minMultiplier, maxMultiplier].</p>
+     */
+    public long fairPriceMinor(long basePriceMinor, double hype, double velocity) {
         if (basePriceMinor <= 0) {
             return 0L;
         }
-        double multiplier = (hype > 0 && Double.isFinite(hype))
-                ? 1.0 + k * Math.log(1.0 + hype / h0)
-                : 1.0;
-        long raw = Math.max(1L, Math.round(basePriceMinor * multiplier));
-        long skew = Math.round(raw * skewFactor);
-        return Math.max(1L, raw - skew);
+        double multiplier = multiplier(hype, velocity);
+        return Math.max(1L, Math.round(basePriceMinor * multiplier));
+    }
+
+    private double multiplier(double hype, double velocity) {
+        if (hype <= 0 || !Double.isFinite(hype)) {
+            return 1.0;
+        }
+        double safeVelocity = (velocity > 0 && Double.isFinite(velocity)) ? velocity : 1.0;
+        double level = Math.log1p(hype / h0);
+        double momentum = Math.log(safeVelocity) / Math.log(2.0);
+        double raw = 1.0 + k * level + momentumWeight * momentum;
+        return Math.max(minMultiplier, Math.min(maxMultiplier, raw));
     }
 
     public static double changePct(long current, long reference) {
@@ -82,6 +110,7 @@ public class FairPriceCalculator {
         }
         long stepMs = stepMinutes * 60_000L;
         long currentMinute = history.minute();
+        double currentVelocity = calculator.calculate(ticker, hypeWindow, history, Instant.ofEpochSecond(currentMinute * 60L)).velocity();
         long listedMinute = listedAtMs > 0 ? Math.floorDiv(listedAtMs, 60_000L) : currentMinute - 59;
         long firstMinute = Math.max(currentMinute - 59, Math.min(currentMinute, listedMinute));
 
@@ -89,8 +118,8 @@ public class FairPriceCalculator {
         // or from the first visible minute when the asset is older than the 60-minute hype window.
         int seedAge = (int) (currentMinute - firstMinute + 1);
         long prevClose = seedAge < history.weights().length
-                ? fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, seedAge))
-                : fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, (int) (currentMinute - firstMinute)));
+                ? fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, seedAge), 1.0)
+                : fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, (int) (currentMinute - firstMinute)), 1.0);
 
         List<Candle> buckets = new ArrayList<>();
         long activeBucket = Long.MIN_VALUE;
@@ -101,7 +130,8 @@ public class FairPriceCalculator {
 
         for (long minute = firstMinute; minute <= currentMinute; minute++) {
             int age = (int) (currentMinute - minute);
-            long fair = fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, age));
+            long fair = fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, age),
+                    age == 0 ? currentVelocity : 1.0);
             long bucketMs = Math.floorDiv(minute * 60_000L, stepMs) * stepMs;
             if (bucketMs != activeBucket) {
                 if (activeBucket != Long.MIN_VALUE) {
