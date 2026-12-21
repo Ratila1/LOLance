@@ -35,21 +35,14 @@ public class DefaultAuthService implements AuthService {
     @Override
     @CircuitBreaker(name = "exchange-service")
     @Retry(name = "exchange-service")
-    public AuthResponse confirmEmail(String token) {
-        if (token == null || token.isBlank()) {
-            throw new IllegalArgumentException("token is required");
+    public AuthResponse confirmEmail(String email, String code) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("email is required");
         }
-        return authClient.confirmEmail(new ConfirmEmailRequest(token));
-    }
-
-    @Override
-    @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
-    public AuthResponse confirmEmailByLink(String token) {
-        if (token == null || token.isBlank()) {
-            throw new IllegalArgumentException("token is required");
+        if (code == null || code.isBlank()) {
+            throw new IllegalArgumentException("code is required");
         }
-        return authClient.confirmEmailByLink(token);
+        return authClient.confirmEmail(new ConfirmEmailRequest(email, code));
     }
 
     @Override

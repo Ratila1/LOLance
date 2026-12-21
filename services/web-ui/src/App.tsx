@@ -14,6 +14,7 @@ import MemeCardPage from './pages/exchange/MemeCardPage'
 import OrdersPage from './pages/exchange/OrdersPage'
 import PortfolioPage from './pages/exchange/PortfolioPage'
 import TradePage from './pages/exchange/TradePage'
+import WalletPage from './pages/WalletPage'
 import { ExchangeProvider } from './store/ExchangeContext'
 import { AuthProvider } from './store/AuthContext'
 import { NotificationsProvider } from './store/NotificationsContext'
@@ -27,6 +28,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
             <Route path="exchange" element={<MarketPage />} />
+            <Route path="exchange/meme" element={<MemeCardPage />} />
             <Route path="exchange/meme/:id" element={<MemeCardPage />} />
             <Route path="exchange/trade" element={<TradePage />} />
             <Route path="exchange/portfolio" element={<PortfolioPage />} />
@@ -38,7 +40,7 @@ export default function App() {
             <Route path="social" element={<SocialPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="admin" element={<AdminNotificationsPage />} />
-            <Route path="wallet" element={<PlaceholderPage label="Кошелёк" title="Кошелёк" lead="Биллы, игровые оплаты и история будут здесь." />} />
+            <Route path="wallet" element={<WalletPage />} />
             <Route path="*" element={<PlaceholderPage label="404" title="Не найдено" lead="Такой страницы нет." />} />
           </Route>
         </Routes>

@@ -84,6 +84,7 @@ export interface CreateMemePayload {
   contentType: string
   fileSizeBytes?: number
   tags?: string[]
+  imageBase64?: string
 }
 
 export interface FetchMemesParams {
@@ -276,6 +277,7 @@ export async function createMeme(payload: CreateMemePayload): Promise<MemeApiIte
       contentType: payload.contentType,
       fileSizeBytes: payload.fileSizeBytes ?? null,
       tags: payload.tags ?? null,
+      imageBase64: payload.imageBase64 ?? null,
     },
   })
   return data.createMeme

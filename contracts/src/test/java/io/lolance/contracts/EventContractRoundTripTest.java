@@ -42,7 +42,7 @@ class EventContractRoundTripTest {
                 "77777777-7777-7777-7777-777777777777",
                 "88888888-8888-8888-8888-888888888888",
                 "99999999-9999-9999-9999-999999999999",
-                TradeKind.NORMAL);
+                TradeKind.MATCH);
         String json = mapper.writeValueAsString(original);
         TradeExecuted back = mapper.readValue(json, TradeExecuted.class);
         assertEquals(original, back);
@@ -183,7 +183,7 @@ class EventContractRoundTripTest {
         assertEquals("MARKET_NO_LIQUIDITY", rejected.reason());
 
         TradeExecuted trade = mapper.readValue(readFixture("trade-executed.json"), TradeExecuted.class);
-        assertEquals(TradeKind.NORMAL, trade.kind());
+        assertEquals(TradeKind.MATCH, trade.kind());
         assertEquals(1L, trade.sequence());
 
         PlayerRegistered player = mapper.readValue(readFixture("player-registered.json"), PlayerRegistered.class);

@@ -224,10 +224,10 @@ public class MemeEventService {
                 positionRepository.upsert(pos.withReservedQuantity(newReserved));
             }
         }
-        orderRepository.updateStatus(order.id(), OrderStatus.CANCELLED, now);
+        orderRepository.updateStatusAndReason(order.id(), OrderStatus.CANCELLED, "DELISTED", now);
         Order cancelled = new Order(order.id(), order.playerId(), order.ticker(), order.side(), order.type(),
                 order.quantity(), order.priceMinor(), order.filledQuantity(), OrderStatus.CANCELLED,
-                order.seq(), order.createdAt(), now);
+                order.seq(), order.createdAt(), now, "DELISTED");
         insertOrderEvent(cancelled, "OrderCancelled", "DELISTED", now);
     }
 

@@ -13,9 +13,13 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class MemeRegistry implements ConsumerAwareRebalanceListener {
+    public enum HypeTier {
+        HOT, WARM, COLD
+    }
+
     public record Surge(double multiplier, Instant until) {}
 
-    public record Meme(String ticker, int viewsPerSecond, Surge surge) {
+    public record Meme(String ticker, int viewsPerSecond, HypeTier tier, Surge surge) {
         /** Keeps the boost at full strength until expiry, then fades it linearly back to one. */
         public double factor(Instant now, int fadeSeconds) {
             if (surge == null) {
@@ -70,9 +74,20 @@ public class MemeRegistry implements ConsumerAwareRebalanceListener {
         }
     }
 
-    /** Assigns a baseline view rate once per listing so replayed events keep the existing rate. */
+    /** Assigns a baseline view rate and random hype tier once per listing. */
     void list(String ticker) {
-        active.computeIfAbsent(ticker, key -> new Meme(key, ThreadLocalRandom.current().nextInt(5, 51), null));
+        active.computeIfAbsent(ticker, key -> {
+            var random = ThreadLocalRandom.current();
+            var tier = random.nextDouble() < 0.10 ? HypeTier.HOT
+                    : random.nextDouble() < 0.40 ? HypeTier.WARM
+                    : HypeTier.COLD;
+            int views = switch (tier) {
+                case HOT -> random.nextInt(50, 201);
+                case WARM -> random.nextInt(10, 51);
+                case COLD -> random.nextInt(1, 11);
+            };
+            return new Meme(key, views, tier, null);
+        });
     }
 
     /** Removes the ticker so future ticks and pending deliveries skip it. */
@@ -83,7 +98,7 @@ public class MemeRegistry implements ConsumerAwareRebalanceListener {
     /** Replaces the boost only for a currently active ticker after replay. */
     public boolean boost(String ticker, Surge surge) {
         return ready && active.computeIfPresent(ticker,
-                (key, meme) -> new Meme(key, meme.viewsPerSecond(), surge)) != null;
+                (key, meme) -> new Meme(key, meme.viewsPerSecond(), meme.tier(), surge)) != null;
     }
 
     public boolean contains(String ticker) {

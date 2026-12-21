@@ -273,7 +273,8 @@ class QuotingEngineTest {
                 1500,
                 30,
                 1000,
-                60);
+                60,
+                0.0);
     }
 
     private QuotingEngine engine() {

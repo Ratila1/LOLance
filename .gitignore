@@ -43,11 +43,11 @@ review.md
 
 # Runtime / large raw media
 services/memeservice/data/
-services/meme-starter/raw_memes/
+services/meme-starter/raw_mmes/
 services/meme-starter/processed_memes/
 
 work/
 scripts/
 .opencode
 .superpowers
-.swarm/
+.swarm

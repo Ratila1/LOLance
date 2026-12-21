@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timezone
 import logging
 
@@ -10,6 +11,7 @@ from app.image_processor import process_image_bytes
 from app.models import RawMemeCandidate, SyncStats
 from app.sources.reddit import fetch_reddit_subreddit
 from app.sources.telegram_web import fetch_telegram_channel
+from app.title_sanitizer import sanitize_title
 
 logger = logging.getLogger(__name__)
 
@@ -31,13 +33,17 @@ class MemeSyncService:
         stats = SyncStats(fetched=len(candidates))
         for candidate in candidates:
             try:
-                raw_bytes = await client.download_image(candidate.image_url)
+                sanitized_candidate = replace(
+                    candidate,
+                    title=sanitize_title(candidate.title, seed=candidate.external_id),
+                )
+                raw_bytes = await client.download_image(sanitized_candidate.image_url)
                 processed = process_image_bytes(
                     raw_bytes,
                     max_width=self._settings.max_image_width,
                     webp_quality=self._settings.webp_quality,
                 )
-                result = await client.ingest_meme(candidate, processed)
+                result = await client.ingest_meme(sanitized_candidate, processed)
                 if result == "ingested":
                     stats.ingested += 1
                 else:

@@ -6,7 +6,7 @@ export type BffOrderSide = 'BUY' | 'SELL'
 export type BffOrderType = 'MARKET' | 'LIMIT'
 export type BffOrderStatus = 'OPEN' | 'PARTIALLY_FILLED' | 'FILLED' | 'CANCELLED' | 'REJECTED'
 export type OrderFilterStatus = 'OPEN' | 'FILLED' | 'CANCELLED' | 'ALL'
-export type TradeKind = 'NORMAL' | 'DELISTING_SETTLEMENT'
+export type TradeKind = 'MATCH' | 'DELISTING_SETTLEMENT'
 
 export interface InstrumentDto {
   ticker: string
@@ -15,6 +15,14 @@ export interface InstrumentDto {
   lastPriceMinor: number
   totalShares: number
   listedAt: string
+}
+
+export interface InstrumentPageDto {
+  items: InstrumentDto[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
 }
 
 export interface BookLevelDto {
@@ -52,6 +60,7 @@ export interface OrderDto {
   filledQuantity: number
   avgFillPriceMinor: number | null
   status: BffOrderStatus
+  statusReason?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -80,7 +89,7 @@ export interface PlaceOrderBffInput {
   idempotencyKey?: string
 }
 
-const ORDER_FIELDS = `
+const ORDER_FIELDS_BASE = `
   orderId
   ticker
   side
@@ -93,6 +102,34 @@ const ORDER_FIELDS = `
   createdAt
   updatedAt
 `
+const ORDER_FIELDS = `${ORDER_FIELDS_BASE}
+  statusReason
+`
+
+// WP-1 (statusReason) может быть ещё не задеплоен на стенде. Фронтенд умеет
+// работать с nullable-полем и один раз откатывается на legacy-запрос без него.
+let orderStatusReasonSupported = true
+
+function isMissingStatusReasonError(error: unknown): boolean {
+  return error instanceof Error && /statusReason/i.test(error.message)
+}
+
+async function requestOrder<T>(
+  buildQuery: (fields: string) => string,
+  variables: Record<string, unknown>,
+  options: { token?: string | null; signal?: AbortSignal } = {},
+): Promise<T> {
+  const request = (fields: string) => graphqlRequest<T>(buildQuery(fields), variables, options)
+  if (orderStatusReasonSupported) {
+    try {
+      return await request(ORDER_FIELDS)
+    } catch (error) {
+      if (!isMissingStatusReasonError(error)) throw error
+      orderStatusReasonSupported = false
+    }
+  }
+  return request(ORDER_FIELDS_BASE)
+}
 
 export async function fetchInstruments(signal?: AbortSignal): Promise<InstrumentDto[]> {
   const query = `
@@ -109,6 +146,29 @@ export async function fetchInstruments(signal?: AbortSignal): Promise<Instrument
   `
   const data = await graphqlRequest<{ instruments: InstrumentDto[] }>(query, undefined, { signal })
   return data.instruments
+}
+
+export async function fetchMarketPage(page: number, size: number, signal?: AbortSignal): Promise<InstrumentPageDto> {
+  const query = `
+    query GetMarketPage($page: Int!, $size: Int!) {
+      instrumentsPage(page: $page, size: $size) {
+        page
+        size
+        totalElements
+        totalPages
+        items {
+          ticker
+          memeId
+          status
+          lastPriceMinor
+          totalShares
+          listedAt
+        }
+      }
+    }
+  `
+  const data = await graphqlRequest<{ instrumentsPage: InstrumentPageDto }>(query, { page, size }, { signal })
+  return data.instrumentsPage
 }
 
 export async function fetchMemesBatch(tickers: string[], signal?: AbortSignal): Promise<MemeApiItem[]> {
@@ -213,15 +273,14 @@ export async function fetchTrades(
 export async function fetchMyOrders(
   params: { status?: OrderFilterStatus; ticker?: string; page?: number; size?: number; signal?: AbortSignal } = {},
 ): Promise<OrderDto[]> {
-  const query = `
-    query GetMyOrders($status: OrderFilterStatus, $ticker: String, $page: Int!, $size: Int!) {
-      myOrders(status: $status, ticker: $ticker, page: $page, size: $size) {
-        ${ORDER_FIELDS}
+  const data = await requestOrder<{ myOrders: OrderDto[] }>(
+    (fields) => `
+      query GetMyOrders($status: OrderFilterStatus, $ticker: String, $page: Int!, $size: Int!) {
+        myOrders(status: $status, ticker: $ticker, page: $page, size: $size) {
+          ${fields}
+        }
       }
-    }
-  `
-  const data = await graphqlRequest<{ myOrders: OrderDto[] }>(
-    query,
+    `,
     {
       status: params.status ?? 'OPEN',
       ticker: params.ticker ?? null,
@@ -255,34 +314,44 @@ export async function fetchPortfolio(signal?: AbortSignal): Promise<PortfolioDto
 }
 
 export async function placeOrderBff(input: PlaceOrderBffInput): Promise<OrderDto> {
-  const mutation = `
-    mutation PlaceOrder($input: PlaceOrderInput!) {
-      placeOrder(input: $input) {
-        ${ORDER_FIELDS}
+  const idempotencyKey =
+    input.idempotencyKey && input.idempotencyKey.trim().length > 0
+      ? input.idempotencyKey.trim()
+      : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const data = await requestOrder<{ placeOrder: OrderDto }>(
+    (fields) => `
+      mutation PlaceOrder($input: PlaceOrderInput!) {
+        placeOrder(input: $input) {
+          ${fields}
+        }
       }
-    }
-  `
-  const data = await graphqlRequest<{ placeOrder: OrderDto }>(mutation, {
-    input: {
-      ticker: input.ticker,
-      side: input.side,
-      type: input.type,
-      quantity: input.quantity,
-      priceMinor: input.priceMinor ?? null,
-      idempotencyKey: input.idempotencyKey ?? null,
+    `,
+    {
+      input: {
+        ticker: input.ticker,
+        side: input.side,
+        type: input.type,
+        quantity: input.quantity,
+        priceMinor: input.priceMinor ?? null,
+        idempotencyKey,
+      },
     },
-  })
+  )
   return data.placeOrder
 }
 
 export async function cancelOrderBff(orderId: string): Promise<OrderDto> {
-  const mutation = `
-    mutation CancelOrder($orderId: ID!) {
-      cancelOrder(orderId: $orderId) {
-        ${ORDER_FIELDS}
+  const data = await requestOrder<{ cancelOrder: OrderDto }>(
+    (fields) => `
+      mutation CancelOrder($orderId: ID!) {
+        cancelOrder(orderId: $orderId) {
+          ${fields}
+        }
       }
-    }
-  `
-  const data = await graphqlRequest<{ cancelOrder: OrderDto }>(mutation, { orderId })
+    `,
+    { orderId },
+  )
   return data.cancelOrder
 }

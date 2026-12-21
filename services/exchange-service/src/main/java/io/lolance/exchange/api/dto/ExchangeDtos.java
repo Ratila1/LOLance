@@ -67,6 +67,7 @@ public final class ExchangeDtos {
             long filledQuantity,
             @Schema(nullable = true) Long avgFillPriceMinor,
             OrderStatus status,
+            @Schema(nullable = true) String statusReason,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -118,6 +119,16 @@ public final class ExchangeDtos {
             long totalShares,
             Instant listedAt,
             long initialPriceMinor
+    ) {
+    }
+
+    @Schema(name = "InstrumentPage")
+    public record InstrumentPageResponse(
+            List<InstrumentResponse> items,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages
     ) {
     }
 

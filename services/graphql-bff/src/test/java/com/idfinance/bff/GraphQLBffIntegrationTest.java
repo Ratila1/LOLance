@@ -53,6 +53,8 @@ class GraphQLBffIntegrationTest {
     static void properties(DynamicPropertyRegistry registry) {
         startServer();
         registry.add("MEME_SERVICE_URL", () -> "http://127.0.0.1:" + serverPort);
+        registry.add("EXCHANGE_SERVICE_URL", () -> "http://127.0.0.1:" + serverPort);
+        registry.add("INTERNAL_TOKEN", () -> "configured-internal-token");
     }
 
     @BeforeEach
@@ -109,6 +111,21 @@ class GraphQLBffIntegrationTest {
         assertThat(archiveRequest.path()).isEqualTo("/api/v1/memes/" + MEME_ID);
         assertThat(archiveRequest.header("X-Admin-Token")).isEqualTo("admin-token");
         assertThat(archiveRequest.header("X-Internal-Token")).isEqualTo("internal-token");
+    }
+
+    @Test
+    void createMemeUsesConfiguredInternalTokenForAuthenticatedUser() throws Exception {
+        Map<String, Object> createResponse = graphql(
+                "mutation { createMeme(input: { ticker: \"STONKS\", title: \"Title\", "
+                        + "imagePath: \"img/path\", contentType: \"image/png\", fileSizeBytes: 0 }) { id } }",
+                Map.of("Authorization", "Bearer user-jwt-token")
+        );
+
+        assertThat(errors(createResponse)).isEmpty();
+        CapturedRequest createRequest = lastRequest();
+        assertThat(createRequest.method()).isEqualTo("POST");
+        assertThat(createRequest.path()).isEqualTo("/api/v1/memes");
+        assertThat(createRequest.header("X-Internal-Token")).isEqualTo("configured-internal-token");
     }
 
     @Test
@@ -222,6 +239,29 @@ class GraphQLBffIntegrationTest {
         assertThat(request.method()).isEqualTo("GET");
         assertThat(request.path()).isEqualTo("/api/v1/memes");
         assertThat(request.query()).contains("page=0").contains("size=20");
+    }
+
+    @Test
+    void instrumentsPagePassesOneBasedPageAndReturnsTotals() throws Exception {
+        Map<String, Object> response = graphql(
+                "query { instrumentsPage(page: 1, size: 2) { page size totalElements totalPages items { ticker status lastPriceMinor totalShares listedAt } } }",
+                Map.of()
+        );
+
+        assertThat(errors(response)).isEmpty();
+        Map<String, Object> page = dataNode(response, "instrumentsPage");
+        assertThat(((Number) page.get("page")).intValue()).isEqualTo(1);
+        assertThat(((Number) page.get("size")).intValue()).isEqualTo(2);
+        assertThat(((Number) page.get("totalElements")).longValue()).isEqualTo(3);
+        assertThat(((Number) page.get("totalPages")).intValue()).isEqualTo(2);
+        List<Map<String, Object>> items = (List<Map<String, Object>>) page.get("items");
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).get("ticker")).isEqualTo("AAA");
+        assertThat(items.get(1).get("ticker")).isEqualTo("BBB");
+
+        CapturedRequest request = lastRequest();
+        assertThat(request.path()).isEqualTo("/api/instruments/page");
+        assertThat(request.query()).contains("page=0").contains("size=2");
     }
 
     @Test
@@ -340,6 +380,15 @@ class GraphQLBffIntegrationTest {
             } else {
                 respond(exchange, 200, "{\"synced\":7}");
             }
+            return;
+        }
+        if ("GET".equals(method) && path.equals("/api/instruments/page")) {
+            respond(exchange, 200, """
+                    {"items":[
+                      {"ticker":"AAA","memeId":"11111111-1111-1111-1111-111111111111","status":"TRADING","lastPriceMinor":100,"totalShares":1000,"listedAt":"2026-01-01T00:00:00Z"},
+                      {"ticker":"BBB","memeId":"22222222-2222-2222-2222-222222222222","status":"TRADING","lastPriceMinor":200,"totalShares":2000,"listedAt":"2026-01-02T00:00:00Z"}
+                    ],"page":0,"size":2,"totalElements":3,"totalPages":2}
+                    """);
             return;
         }
         if ("GET".equals(method) && path.equals("/api/v1/memes")) {

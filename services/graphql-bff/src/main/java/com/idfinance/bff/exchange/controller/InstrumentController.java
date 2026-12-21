@@ -2,6 +2,7 @@ package com.idfinance.bff.exchange.controller;
 
 import com.idfinance.bff.exchange.dto.instrument.CreateInstrumentRequest;
 import com.idfinance.bff.exchange.dto.instrument.InstrumentDto;
+import com.idfinance.bff.exchange.dto.instrument.InstrumentPageDto;
 import com.idfinance.bff.exchange.service.InstrumentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -21,6 +22,11 @@ public class InstrumentController {
     @QueryMapping
     public List<InstrumentDto> instruments() {
         return instrumentService.getInstruments();
+    }
+
+    @QueryMapping
+    public InstrumentPageDto instrumentsPage(@Argument int page, @Argument int size) {
+        return instrumentService.getInstrumentsPage(page, size);
     }
 
     @QueryMapping
