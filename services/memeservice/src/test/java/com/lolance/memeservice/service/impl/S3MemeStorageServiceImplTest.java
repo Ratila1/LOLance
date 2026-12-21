@@ -100,4 +100,25 @@ class S3MemeStorageServiceImplTest {
             .isInstanceOf(MemeStorageException.class)
             .hasMessageContaining("missing.webp");
     }
+
+    @Test
+    void saveBytesRejectsUnsupportedContentTypes() {
+        byte[] payload = "<script>alert(1)</script>".getBytes(StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> storageService.saveBytes(payload, "text/html"))
+            .isInstanceOf(MemeStorageException.class)
+            .hasMessageContaining("Unsupported image content type");
+        assertThatThrownBy(() -> storageService.saveBytes(payload, "image/svg+xml"))
+            .isInstanceOf(MemeStorageException.class)
+            .hasMessageContaining("Unsupported image content type");
+    }
+
+    @Test
+    void saveBase64RejectsOversizedPayload() {
+        String oversized = "A".repeat(MemeStorageSupport.MAX_BASE64_LENGTH + 4);
+
+        assertThatThrownBy(() -> storageService.saveBase64(oversized, "image/png"))
+            .isInstanceOf(MemeStorageException.class)
+            .hasMessageContaining("maximum allowed size");
+    }
 }

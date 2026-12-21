@@ -19,6 +19,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -96,42 +98,78 @@ public class ReactionBufferService {
             return;
         }
         Instant now = Instant.now();
-        transactionTemplate.executeWithoutResult(status -> {
-            for (PendingDelta delta : batch) {
-                double boost = ViralityFormula.rawBoost(delta.views(), delta.likes(), delta.reposts());
-                double forecastBoost = ViralityFormula.bufferedForecastBoost(boost);
-                memeRepository.applyReactionDelta(
-                    delta.memeId(),
-                    delta.views(),
-                    delta.likes(),
-                    delta.reposts(),
-                    boost,
-                    forecastBoost,
-                    now
-                );
-            }
-        });
-        publishNewlyEligibleMemes(batch);
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                for (PendingDelta delta : batch) {
+                    double boost = ViralityFormula.rawBoost(delta.views(), delta.likes(), delta.reposts());
+                    double forecastBoost = ViralityFormula.bufferedForecastBoost(boost);
+                    memeRepository.applyReactionDelta(
+                        delta.memeId(),
+                        delta.views(),
+                        delta.likes(),
+                        delta.reposts(),
+                        boost,
+                        forecastBoost,
+                        now
+                    );
+                }
+                publishNewlyEligibleMemes(batch);
+            });
+        } catch (RuntimeException ex) {
+            restoreBatch(batch);
+            log.warn("Failed to flush reactions for {} memes; restored deltas to buffer", batch.size(), ex);
+            throw ex;
+        }
         log.debug("Flushed aggregated reactions for {} memes", batch.size());
+    }
+
+    private void restoreBatch(List<PendingDelta> batch) {
+        for (PendingDelta delta : batch) {
+            ReactionAccumulator acc = buffer.computeIfAbsent(delta.memeId(), ignored -> new ReactionAccumulator());
+            if (delta.views() > 0) {
+                acc.views.add(delta.views());
+            }
+            if (delta.likes() > 0) {
+                acc.likes.add(delta.likes());
+            }
+            if (delta.reposts() > 0) {
+                acc.reposts.add(delta.reposts());
+            }
+        }
     }
 
     private void publishNewlyEligibleMemes(List<PendingDelta> batch) {
         if (listingPolicy == null || memeMapper == null || applicationEventPublisher == null) {
             return;
         }
+        List<UUID> newlyPublishedIds = new ArrayList<>();
         for (PendingDelta delta : batch) {
             if (delta.likes() <= 0 || publishedToExchange.contains(delta.memeId())) {
                 continue;
             }
             memeRepository.findWithTagsById(delta.memeId()).ifPresent(meme -> {
-                if (listingPolicy.isEligible(meme) && publishedToExchange.add(meme.getId())) {
+                if (listingPolicy.isEligible(meme)) {
                     listingPolicy.publishListed(
                         memeMapper.toResponse(meme),
                         applicationEventPublisher,
                         initialPriceMinor
                     );
+                    newlyPublishedIds.add(meme.getId());
                 }
             });
+        }
+        if (newlyPublishedIds.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    publishedToExchange.addAll(newlyPublishedIds);
+                }
+            });
+        } else {
+            publishedToExchange.addAll(newlyPublishedIds);
         }
     }
 

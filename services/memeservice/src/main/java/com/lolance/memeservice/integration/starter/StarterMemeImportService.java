@@ -58,43 +58,47 @@ public class StarterMemeImportService {
         }
 
         MemeStorageService.StoredImage stored = storageService.saveBytes(row.imageData(), row.contentType());
+        try {
+            Set<String> tagNames = new HashSet<>(row.tags());
+            if (row.source().getDefaultTag() != null) {
+                tagNames.add(row.source().getDefaultTag());
+            }
+            Set<Tag> tags = tagService.resolveTags(tagNames);
 
-        Set<String> tagNames = new HashSet<>(row.tags());
-        if (row.source().getDefaultTag() != null) {
-            tagNames.add(row.source().getDefaultTag());
+            Meme meme = Meme.builder()
+                .ticker(ticker)
+                .title(row.title().trim())
+                .description(row.description())
+                .imagePath(stored.relativePath())
+                .contentType(row.contentType())
+                .fileSizeBytes(stored.sizeBytes())
+                .phash(row.phash())
+                .source(row.source() != null ? row.source() : MemeSource.STARTER)
+                .externalId(row.id().toString())
+                .viralityScore(10.0)
+                .trendPhase(TrendPhase.STABLE)
+                .status(MemeStatus.ACTIVE)
+                .tags(tags)
+                .build();
+
+            Meme saved = memeRepository.save(meme);
+            snapshotRepository.save(MemeViralitySnapshot.builder()
+                .meme(saved)
+                .viralityScore(saved.getViralityScore())
+                .velocity(0.0)
+                .syntheticViews(0L)
+                .syntheticReactions(0L)
+                .phase(saved.getTrendPhase())
+                .build());
+
+            var response = memeMapper.toResponse(saved);
+            MemeListingPolicy policy = listingPolicy != null ? listingPolicy : MemeListingPolicy.allowAll();
+            policy.publishCreated(response, applicationEventPublisher, initialPriceMinor);
+            policy.publishListedIfEligible(saved, response, applicationEventPublisher, initialPriceMinor);
+            return true;
+        } catch (RuntimeException ex) {
+            storageService.deleteQuietly(stored.relativePath());
+            throw ex;
         }
-        Set<Tag> tags = tagService.resolveTags(tagNames);
-
-        Meme meme = Meme.builder()
-            .ticker(ticker)
-            .title(row.title().trim())
-            .description(row.description())
-            .imagePath(stored.relativePath())
-            .contentType(row.contentType())
-            .fileSizeBytes(stored.sizeBytes())
-            .phash(row.phash())
-            .source(row.source() != null ? row.source() : MemeSource.STARTER)
-            .externalId(row.id().toString())
-            .viralityScore(10.0)
-            .trendPhase(TrendPhase.STABLE)
-            .status(MemeStatus.ACTIVE)
-            .tags(tags)
-            .build();
-
-        Meme saved = memeRepository.save(meme);
-        snapshotRepository.save(MemeViralitySnapshot.builder()
-            .meme(saved)
-            .viralityScore(saved.getViralityScore())
-            .velocity(0.0)
-            .syntheticViews(0L)
-            .syntheticReactions(0L)
-            .phase(saved.getTrendPhase())
-            .build());
-
-        var response = memeMapper.toResponse(saved);
-        MemeListingPolicy policy = listingPolicy != null ? listingPolicy : MemeListingPolicy.allowAll();
-        policy.publishCreated(response, applicationEventPublisher, initialPriceMinor);
-        policy.publishListedIfEligible(saved, response, applicationEventPublisher, initialPriceMinor);
-        return true;
     }
 }

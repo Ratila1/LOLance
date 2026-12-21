@@ -19,6 +19,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.time.Instant;
 import java.util.List;
@@ -27,6 +30,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -45,11 +49,15 @@ class HypeNewsSyncServiceTest {
     private MemeRepository memeRepository;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     private HypeNewsSyncService syncService;
 
     @BeforeEach
     void setUp() {
+        lenient().when(transactionManager.getTransaction(any(TransactionDefinition.class)))
+            .thenReturn(new SimpleTransactionStatus());
         HypeNewsProperties properties = new HypeNewsProperties();
         properties.setBatchSize(20);
         syncService = new HypeNewsSyncService(
@@ -58,7 +66,8 @@ class HypeNewsSyncServiceTest {
             checkpointRepository,
             newsItemRepository,
             memeRepository,
-            eventPublisher
+            eventPublisher,
+            transactionManager
         );
     }
 
@@ -157,5 +166,32 @@ class HypeNewsSyncServiceTest {
         assertThat(synced).isZero();
         verify(checkpointRepository, never()).save(any());
         verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    void syncNewsStoresNullExternalMemeIdWhenValueExceedsColumnLimit() {
+        UUID newsId = UUID.randomUUID();
+        String oversizedExternalId = "x".repeat(300);
+        HypeNewsItemDto dto = new HypeNewsItemDto(
+            newsId,
+            oversizedExternalId,
+            NewsType.TRENDING,
+            "Oversized external id",
+            "Should not fail batch",
+            Instant.now()
+        );
+
+        when(checkpointRepository.findById(HypeNewsSyncService.SOURCE_KEY)).thenReturn(Optional.empty());
+        when(hypeNewsClient.fetchNews(null, 20))
+            .thenReturn(Optional.of(new HypeNewsPageResponse(List.of(dto), "n-002")));
+        when(newsItemRepository.existsById(newsId)).thenReturn(false);
+
+        int synced = syncService.syncNews();
+
+        assertThat(synced).isEqualTo(1);
+        ArgumentCaptor<NewsItem> newsCaptor = ArgumentCaptor.forClass(NewsItem.class);
+        verify(newsItemRepository).save(newsCaptor.capture());
+        assertThat(newsCaptor.getValue().getExternalMemeId()).isNull();
+        verify(memeRepository, never()).findFirstByExternalIdOrderByCreatedAtDesc(any());
     }
 }

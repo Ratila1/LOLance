@@ -12,6 +12,7 @@ import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
@@ -66,12 +67,13 @@ public class S3MemeStorageServiceImpl implements MemeStorageService {
 
     @Override
     public StoredImage saveBytes(byte[] bytes, String contentType) {
-        String key = UUID.randomUUID() + MemeStorageSupport.resolveExtension(contentType);
+        String normalizedContentType = MemeStorageSupport.normalizeContentType(contentType);
+        String key = UUID.randomUUID() + MemeStorageSupport.resolveExtension(normalizedContentType);
         try {
             PutObjectRequest request = PutObjectRequest.builder()
                 .bucket(bucket)
                 .key(key)
-                .contentType(contentType != null ? contentType : "application/octet-stream")
+                .contentType(normalizedContentType)
                 .contentLength((long) bytes.length)
                 .build();
             s3Client.putObject(request, RequestBody.fromBytes(bytes));
@@ -94,6 +96,21 @@ public class S3MemeStorageServiceImpl implements MemeStorageService {
             throw new MemeStorageException("Meme image not found in S3: " + relativePath, ex);
         } catch (S3Exception ex) {
             throw new MemeStorageException("Failed to load meme image from S3: " + relativePath, ex);
+        }
+    }
+
+    @Override
+    public void deleteQuietly(String relativePath) {
+        if (relativePath == null || relativePath.isBlank()) {
+            return;
+        }
+        try {
+            s3Client.deleteObject(DeleteObjectRequest.builder()
+                .bucket(bucket)
+                .key(relativePath)
+                .build());
+        } catch (S3Exception ex) {
+            log.warn("Failed to delete orphaned meme image from S3 {}: {}", relativePath, ex.getMessage());
         }
     }
 }

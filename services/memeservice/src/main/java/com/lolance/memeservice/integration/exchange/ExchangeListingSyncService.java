@@ -15,7 +15,8 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -45,6 +46,7 @@ public class ExchangeListingSyncService {
     private final long initialPriceMinor;
     private final boolean syncEnabled;
     private final MemeListingPolicy listingPolicy;
+    private final TransactionTemplate transactionTemplate;
 
     @Autowired
     public ExchangeListingSyncService(
@@ -54,7 +56,8 @@ public class ExchangeListingSyncService {
         @Value("${lolance.security.api-key.exchange-url:http://exchange:8081}") String exchangeUrl,
         @Value("${meme.listing.initial-price-minor:1000}") long initialPriceMinor,
         @Value("${meme.listing.sync-enabled:true}") boolean syncEnabled,
-        MemeListingPolicy listingPolicy
+        MemeListingPolicy listingPolicy,
+        PlatformTransactionManager transactionManager
     ) {
         this(
             memeRepository,
@@ -63,7 +66,8 @@ public class ExchangeListingSyncService {
             buildClient(exchangeUrl),
             initialPriceMinor,
             syncEnabled,
-            listingPolicy
+            listingPolicy,
+            transactionManager
         );
     }
 
@@ -82,7 +86,8 @@ public class ExchangeListingSyncService {
             exchangeClient,
             initialPriceMinor,
             syncEnabled,
-            MemeListingPolicy.allowAll()
+            MemeListingPolicy.allowAll(),
+            null
         );
     }
 
@@ -95,6 +100,28 @@ public class ExchangeListingSyncService {
         boolean syncEnabled,
         MemeListingPolicy listingPolicy
     ) {
+        this(
+            memeRepository,
+            memeMapper,
+            applicationEventPublisher,
+            exchangeClient,
+            initialPriceMinor,
+            syncEnabled,
+            listingPolicy,
+            null
+        );
+    }
+
+    ExchangeListingSyncService(
+        MemeRepository memeRepository,
+        MemeMapper memeMapper,
+        ApplicationEventPublisher applicationEventPublisher,
+        RestClient exchangeClient,
+        long initialPriceMinor,
+        boolean syncEnabled,
+        MemeListingPolicy listingPolicy,
+        PlatformTransactionManager transactionManager
+    ) {
         this.memeRepository = memeRepository;
         this.memeMapper = memeMapper;
         this.applicationEventPublisher = applicationEventPublisher;
@@ -102,6 +129,7 @@ public class ExchangeListingSyncService {
         this.initialPriceMinor = initialPriceMinor;
         this.syncEnabled = syncEnabled;
         this.listingPolicy = listingPolicy != null ? listingPolicy : MemeListingPolicy.allowAll();
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
     private static RestClient buildClient(String exchangeUrl) {
@@ -118,7 +146,6 @@ public class ExchangeListingSyncService {
         initialDelayString = "${meme.listing.sync-initial-delay-ms:5000}",
         fixedDelayString = "${meme.listing.sync-delay-ms:30000}"
     )
-    @Transactional
     public void scheduledSync() {
         if (!syncEnabled) {
             return;
@@ -126,15 +153,26 @@ public class ExchangeListingSyncService {
         syncMissingListings();
     }
 
-    @Transactional
     public int syncMissingListings() {
-        List<Meme> activeMemes = memeRepository.findAllWithTagsByStatus(MemeStatus.ACTIVE);
-        if (activeMemes.isEmpty()) {
+        // Fetch exchange instruments outside any DB transaction so HTTP I/O never holds a HikariCP connection.
+        Set<String> listedTickers = fetchExchangeTickers();
+        if (listedTickers == null) {
             return 0;
         }
 
-        Set<String> listedTickers = fetchExchangeTickers();
-        if (listedTickers == null) {
+        int published = transactionTemplate != null
+            ? safeUnbox(transactionTemplate.execute(status -> publishMissing(listedTickers)))
+            : publishMissing(listedTickers);
+
+        if (published > 0) {
+            log.info("Re-published {} MemeListed events missing on exchange-service", published);
+        }
+        return published;
+    }
+
+    private int publishMissing(Set<String> listedTickers) {
+        List<Meme> activeMemes = memeRepository.findAllWithTagsByStatus(MemeStatus.ACTIVE);
+        if (activeMemes.isEmpty()) {
             return 0;
         }
 
@@ -151,11 +189,11 @@ public class ExchangeListingSyncService {
             listingPolicy.publishListed(response, applicationEventPublisher, initialPriceMinor);
             published++;
         }
-
-        if (published > 0) {
-            log.info("Re-published {} MemeListed events missing on exchange-service", published);
-        }
         return published;
+    }
+
+    private static int safeUnbox(Integer value) {
+        return value != null ? value : 0;
     }
 
     private Set<String> fetchExchangeTickers() {

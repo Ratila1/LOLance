@@ -1,6 +1,7 @@
 package io.lolance.marketmaker.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 import java.util.Objects;
 
@@ -68,6 +69,7 @@ public record MarketMakerProperties(
                 maxRequestsPerSecond, failureBackoffMaxSeconds, repriceRelativeThreshold, 0.0);
     }
 
+    @ConstructorBinding
     public MarketMakerProperties {
         Objects.requireNonNull(exchangeUrl, "mm.exchange-url must be set");
         Objects.requireNonNull(marketDataUrl, "mm.market-data-url must be set");

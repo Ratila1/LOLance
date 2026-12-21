@@ -3,17 +3,15 @@ package com.lolance.memeservice.integration;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.lolance.memeservice.event.KafkaTopics;
 import com.lolance.memeservice.model.Meme;
+import com.lolance.memeservice.model.OutboxEvent;
 import com.lolance.memeservice.model.enums.DelistReason;
 import com.lolance.memeservice.model.enums.MemeSource;
 import com.lolance.memeservice.model.enums.MemeStatus;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,8 +21,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
+import static org.assertj.core.groups.Tuple.tuple;
 
 class HypeNewsIntegrationTest extends BaseIntegrationTest {
 
@@ -82,22 +79,20 @@ class HypeNewsIntegrationTest extends BaseIntegrationTest {
             .get()
             .satisfies(cp -> assertThat(cp.getLastExternalId()).isEqualTo("n-001"));
 
-        ArgumentCaptor<ProducerRecord<String, String>> recordCaptor = ArgumentCaptor.forClass(ProducerRecord.class);
-        verify(kafkaTemplate, times(2)).send(recordCaptor.capture());
+        List<OutboxEvent> outboxEvents = outboxEventRepository.findAll();
+        assertThat(outboxEvents)
+            .extracting(OutboxEvent::getTopic, OutboxEvent::getEventKey, OutboxEvent::getEventType)
+            .containsExactlyInAnyOrder(
+                tuple(KafkaTopics.NEWS, "STONKS", "NewsPublished"),
+                tuple(KafkaTopics.MEMES, "STONKS", "MemeDelisted"),
+                tuple(KafkaTopics.MEME_PUBLISH, "STONKS", "MemeDelisted")
+            );
 
-        List<ProducerRecord<String, String>> records = recordCaptor.getAllValues();
-        assertThat(records)
-            .extracting(ProducerRecord::topic)
-            .containsExactlyInAnyOrder(KafkaTopics.NEWS, KafkaTopics.MEMES);
-
-        ProducerRecord<String, String> delistedRecord = records.stream()
-            .filter(r -> KafkaTopics.MEMES.equals(r.topic()))
+        OutboxEvent delistedEvent = outboxEvents.stream()
+            .filter(e -> KafkaTopics.MEMES.equals(e.getTopic()) && "MemeDelisted".equals(e.getEventType()))
             .findFirst()
             .orElseThrow();
-        assertThat(delistedRecord.key()).isEqualTo("STONKS");
-        assertThat(new String(delistedRecord.headers().lastHeader("event-type").value(), StandardCharsets.UTF_8))
-            .isEqualTo("MemeDelisted");
-        assertThat(delistedRecord.value()).contains("\"reason\":\"BANNED\"").contains(newsId.toString());
+        assertThat(delistedEvent.getPayload()).contains("\"reason\":\"BANNED\"").contains(newsId.toString());
     }
 
     @Test
