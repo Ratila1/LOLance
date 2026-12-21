@@ -602,7 +602,14 @@ describe('SocialPage', () => {
     )
 
     await act(async () => {
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    for (let i = 0; i < 10 && pollCount === 0; i += 1) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    await act(async () => {
       await Promise.resolve()
     })
     expect(screen.getByRole('heading', { name: 'Капибара пережила понедельник' })).toBeInTheDocument()
@@ -610,6 +617,14 @@ describe('SocialPage', () => {
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000)
+    })
+    for (let i = 0; i < 10 && pollCount < 2; i += 1) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    await act(async () => {
+      await Promise.resolve()
     })
 
     expect(pollCount).toBeGreaterThanOrEqual(2)

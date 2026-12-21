@@ -185,7 +185,8 @@ class ExchangeIntegrationTest {
         assertThat(selfBuy.status).isEqualTo(201);
         assertThat(selfBuy.map().get("status")).isEqualTo("OPEN");
         Map<String, Object> mmAfterSelf = getPortfolio(mmKey);
-        assertThat(((Number) mmAfterSelf.get("reservedMinor")).longValue()).isEqualTo(100L);
+        // 1 * 100 notional + ceil(100 * 10 / 10_000) fee reserve = 101
+        assertThat(((Number) mmAfterSelf.get("reservedMinor")).longValue()).isEqualTo(101L);
 
         // get order / list orders / my trades
         Resp got = get("/api/orders/" + selfBuy.map().get("orderId"), apiHeaders(mmKey));

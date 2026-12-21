@@ -302,7 +302,7 @@ describe('WP-3: catalog lifecycle and real charts', () => {
 
   it('shows a chart error and retries the chart request itself', async () => {
     installMock({
-      failCandle: (ticker, interval, call) => ticker === 'AAA' && interval === '5m' && call === 1,
+      failCandle: (ticker, interval, call) => ticker === 'AAA' && interval === '1m' && call === 1,
       candlesByTicker: {
         ...CANDLES,
         AAA: [candle('AAA', 100), candle('AAA', 150)],

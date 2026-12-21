@@ -58,6 +58,8 @@ import static org.assertj.core.api.Assertions.assertThat;
                 // The limiter is not the subject here: keep it far above the burst.
                 "exchange.rate-limit.default-rps=100000",
                 "exchange.rate-limit.market-maker-rps=100000",
+                "exchange.fees.maker-bps=0",
+                "exchange.fees.taker-bps=0",
                 "spring.mail.host=localhost",
                 "spring.mail.port=1025"
         })

@@ -3,6 +3,7 @@ package io.lolance.exchange.infrastructure.persistence;
 import io.lolance.exchange.domain.enums.TradeKind;
 import io.lolance.exchange.domain.model.Trade;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
@@ -92,20 +93,24 @@ public class TradeRepository {
      * Uses exact numeric sums to avoid long overflow.
      */
     public VwapResult computeMatchVwap(String ticker, Instant since) {
-        String sql = """
-                select coalesce(sum(price_minor::numeric * quantity::numeric), 0) as notional,
-                       coalesce(sum(quantity::numeric), 0) as volume
-                from trades
-                where ticker = ?
-                  and kind = 'MATCH'
-                  and executed_at >= ?
-                """;
-        var row = dsl.resultQuery(sql, ticker, since.atOffset(ZoneOffset.UTC)).fetchOne();
+        Field<BigDecimal> notionalExpr = DSL.coalesce(
+                DSL.sum(TRADES.PRICE_MINOR.cast(BigDecimal.class)
+                        .mul(TRADES.QUANTITY.cast(BigDecimal.class))),
+                BigDecimal.ZERO);
+        Field<BigDecimal> volumeExpr = DSL.coalesce(
+                DSL.sum(TRADES.QUANTITY.cast(BigDecimal.class)),
+                BigDecimal.ZERO);
+        var row = dsl.select(notionalExpr, volumeExpr)
+                .from(TRADES)
+                .where(TRADES.TICKER.eq(ticker))
+                .and(TRADES.KIND.eq(TradeKind.MATCH.name()))
+                .and(TRADES.EXECUTED_AT.ge(since.atOffset(ZoneOffset.UTC)))
+                .fetchOne();
         if (row == null) {
             return new VwapResult(0L, 0L);
         }
-        BigDecimal notional = row.get("notional", BigDecimal.class);
-        BigDecimal volume = row.get("volume", BigDecimal.class);
+        BigDecimal notional = row.value1();
+        BigDecimal volume = row.value2();
         if (notional == null || volume == null || volume.signum() <= 0) {
             return new VwapResult(0L, 0L);
         }
