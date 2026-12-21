@@ -3,286 +3,1149 @@
     "list": [
       {
         "builtIn": 1,
-        "datasource": "-- Grafana --",
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
         "enable": true,
         "hide": true,
         "iconColor": "rgba(0, 211, 255, 1)",
-        "name": "Annotations & Alerts",
+        "name": "Аннотации и алерты",
         "type": "dashboard"
       }
     ]
   },
   "editable": true,
-  "gnetId": null,
-  "graphTooltip": 0,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
   "id": null,
-  "links": [],
+  "links": [
+    {
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": true,
+      "title": "Очереди RabbitMQ",
+      "type": "link",
+      "url": "http://localhost:15672"
+    },
+    {
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": true,
+      "title": "Трейсы Tempo",
+      "type": "link",
+      "url": "http://localhost:3000/explore"
+    },
+    {
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": true,
+      "title": "Алерты Prometheus",
+      "type": "link",
+      "url": "http://localhost:9090/alerts"
+    }
+  ],
   "panels": [
     {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "Обзор и состояние пайплайна",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "thresholds"},
+          "color": { "mode": "fixed", "fixedColor": "blue" },
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
-            "steps": [
-              {"color": "green", "value": null}
-            ]
+            "steps": [{ "color": "blue", "value": null }]
           },
           "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": {"h": 6, "w": 8, "x": 0, "y": 0},
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 1 },
       "id": 1,
       "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
         "orientation": "auto",
-        "reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": ""},
-        "showThresholdLabels": false,
-        "showThresholdMarkers": true
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(notification_kafka_consumed_total)",
-          "legendFormat": "Kafka Consumed",
+          "expr": "sum(notification_kafka_consumed_total) or vector(0)",
+          "legendFormat": "Получено из Kafka",
           "refId": "A"
-        },
-        {
-          "expr": "sum(notification_rabbit_published_total)",
-          "legendFormat": "Rabbit Published",
-          "refId": "B"
-        },
-        {
-          "expr": "sum(notification_sent_total{result=\"sent\"})",
-          "legendFormat": "Delivered",
-          "refId": "C"
         }
       ],
-      "title": "Notification Flow",
+      "title": "Получено из Kafka",
       "type": "stat"
     },
     {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "thresholds"},
+          "color": { "mode": "fixed", "fixedColor": "purple" },
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
-            "steps": [
-              {"color": "green", "value": null},
-              {"color": "yellow", "value": 1},
-              {"color": "red", "value": 20}
-            ]
+            "steps": [{ "color": "purple", "value": null }]
           },
           "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": {"h": 6, "w": 8, "x": 8, "y": 0},
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 1 },
       "id": 2,
       "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
         "orientation": "auto",
-        "reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": ""},
-        "showThresholdLabels": false,
-        "showThresholdMarkers": true
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "notification_retry_total",
-          "legendFormat": "Retries",
+          "expr": "sum(notification_rabbit_published_total) or vector(0)",
+          "legendFormat": "Опубликовано в RabbitMQ",
           "refId": "A"
-        },
-        {
-          "expr": "notification_dedup_skipped_total",
-          "legendFormat": "Dedup Skipped",
-          "refId": "B"
-        },
-        {
-          "expr": "notification_rate_limited_total",
-          "legendFormat": "Rate Limited",
-          "refId": "C"
-        },
-        {
-          "expr": "sum(notification_circuit_breaker_open_total)",
-          "legendFormat": "CB Short-Circuited",
-          "refId": "D"
         }
       ],
-      "title": "Retries, Dedup & Protection",
+      "title": "Опубликовано в RabbitMQ",
       "type": "stat"
     },
     {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "thresholds"},
+          "color": { "mode": "fixed", "fixedColor": "green" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "green", "value": null }]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 1 },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "expr": "sum(notification_sent_total{result=\"sent\"}) or vector(0)",
+          "legendFormat": "Доставлено",
+          "refId": "A"
+        }
+      ],
+      "title": "Доставлено в Telegram",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              {"color": "green", "value": null},
-              {"color": "red", "value": 1}
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
             ]
           },
           "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": {"h": 6, "w": 8, "x": 16, "y": 0},
-      "id": 3,
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 1 },
+      "id": 4,
       "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
-        "reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": ""},
-        "showThresholdLabels": false,
-        "showThresholdMarkers": true
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value"
       },
       "targets": [
         {
-          "expr": "notification_dlq_size",
-          "legendFormat": "RabbitMQ DLQ Size",
+          "expr": "notification_dlq_size or vector(0)",
+          "legendFormat": "Размер DLQ",
           "refId": "A"
-        },
-        {
-          "expr": "sum(kafka_dlt_messages_total{service=\"notification-service\"})",
-          "legendFormat": "Kafka DLT Total",
-          "refId": "B"
-        },
-        {
-          "expr": "max(resilience4j_circuitbreaker_state{name=\"telegram\",state=\"open\"})",
-          "legendFormat": "Telegram CB Open (1=OPEN)",
-          "refId": "C"
         }
       ],
-      "title": "DLQ, Kafka DLT & Circuit Breaker",
+      "title": "Очередь DLQ (RabbitMQ)",
       "type": "stat"
     },
     {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 1},
-          "unit": "ops"
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6},
-      "id": 4,
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 1 },
+      "id": 5,
       "options": {
-        "legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom"},
-        "tooltip": {"mode": "single"}
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value"
       },
       "targets": [
         {
-          "expr": "rate(notification_kafka_consumed_total[5m])",
-          "legendFormat": "{{topic}}",
+          "expr": "sum(kafka_dlt_messages_total{service=\"notification-service\"}) or vector(0)",
+          "legendFormat": "Kafka DLT",
           "refId": "A"
         }
       ],
-      "title": "Kafka Consumption Rate (5m)",
+      "title": "Ошибки Kafka DLT",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "green", "index": 0, "text": "ЗАКРЫТ" },
+                "1": { "color": "red", "index": 1, "text": "ОТКРЫТ" }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 1 },
+      "id": 6,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "expr": "max(resilience4j_circuitbreaker_state{name=\"telegram\",state=\"open\"}) or vector(0)",
+          "legendFormat": "Состояние CB",
+          "refId": "A"
+        }
+      ],
+      "title": "Circuit Breaker (Telegram)",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 101,
+      "title": "Пропускная способность и задержки",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Сравнение входящего потока из Kafka (по топикам) с публикацией в очередь RabbitMQ за последние 30 секунд.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 65,
+            "gradientMode": "opacity",
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": { "group": "kafka", "mode": "normal" }
+          },
+          "min": 0,
+          "unit": "suffix: сообщ/с"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Всего из Kafka" },
+            "properties": [
+              { "id": "custom.drawStyle", "value": "line" },
+              { "id": "custom.stacking", "value": { "group": "none", "mode": "none" } },
+              { "id": "custom.fillOpacity", "value": 0 },
+              { "id": "custom.lineWidth", "value": 2 },
+              { "id": "color", "value": { "fixedColor": "light-blue", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Опубликовано в RabbitMQ" },
+            "properties": [
+              { "id": "custom.drawStyle", "value": "line" },
+              { "id": "custom.stacking", "value": { "group": "none", "mode": "none" } },
+              { "id": "custom.fillOpacity", "value": 0 },
+              { "id": "custom.lineWidth", "value": 2 },
+              { "id": "custom.lineStyle", "value": { "dash": [8, 4], "fill": "dash" } },
+              { "id": "color", "value": { "fixedColor": "purple", "mode": "fixed" } }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 6 },
+      "id": 7,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "sum by (topic) (rate(notification_kafka_consumed_total[30s]))",
+          "legendFormat": "Топик: {{topic}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(notification_kafka_consumed_total[30s]))",
+          "legendFormat": "Всего из Kafka",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(rate(notification_rabbit_published_total[30s]))",
+          "legendFormat": "Опубликовано в RabbitMQ",
+          "refId": "C"
+        }
+      ],
+      "title": "Чтение из Kafka → RabbitMQ",
       "type": "timeseries"
     },
     {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Распределение отправок в Telegram по типам уведомлений и результату. Красная линия — глобальный лимит Bucket4j (30 сообщ/с).",
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 1},
-          "unit": "ops"
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 75,
+            "gradientMode": "opacity",
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": { "group": "send", "mode": "normal" },
+            "thresholdsStyle": { "mode": "line" }
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 30 }
+            ]
+          },
+          "unit": "suffix: сообщ/с"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": { "id": "byRegexp", "options": ".*(failed|error|ошибка).*" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }]
+          }
+        ]
       },
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 6},
-      "id": 5,
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 6 },
+      "id": 8,
       "options": {
-        "legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom"},
-        "tooltip": {"mode": "single"}
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
         {
-          "expr": "rate(notification_sent_total[5m])",
+          "expr": "sum by (kind, result) (rate(notification_sent_total[30s]))",
           "legendFormat": "{{kind}} ({{result}})",
           "refId": "A"
         }
       ],
-      "title": "Notification Send Rate by Kind & Result (5m)",
+      "title": "Отправка в Telegram по типам (лимит 30/с)",
       "type": "timeseries"
     },
     {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 1},
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "thresholdsStyle": { "mode": "line" }
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "red", "value": 2 }
+            ]
+          },
           "unit": "s"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "p95" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "semi-dark-blue", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "p99" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }]
+          }
+        ]
       },
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 14},
-      "id": 6,
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 6 },
+      "id": 9,
       "options": {
-        "legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom"},
-        "tooltip": {"mode": "single"}
+        "legend": { "calcs": ["mean", "max", "lastNotNull"], "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(notification_telegram_latency_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(notification_telegram_latency_seconds_bucket[2m])))",
           "legendFormat": "p95",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(notification_telegram_latency_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(notification_telegram_latency_seconds_bucket[2m])))",
           "legendFormat": "p99",
           "refId": "B"
         }
       ],
-      "title": "Telegram Send Latency (p95 / p99)",
+      "title": "Задержка отправки в Telegram (p95 / p99)",
       "type": "timeseries"
     },
     {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
+      "id": 102,
+      "title": "Защита, повторы и очереди",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 1},
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "gradientMode": "opacity",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0,
+          "unit": "suffix: /с"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Лимитер (Bucket4j)" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "yellow", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Повторы (Retry)" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Блокировки CB" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Дубликаты пропущены" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "purple", "mode": "fixed" } }]
+          }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 15 },
+      "id": 10,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "rate(notification_rate_limited_total[1m])",
+          "legendFormat": "Лимитер (Bucket4j)",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(notification_retry_total[1m])",
+          "legendFormat": "Повторы (Retry)",
+          "refId": "B"
+        },
+        {
+          "expr": "rate(notification_dedup_skipped_total[1m])",
+          "legendFormat": "Дубликаты пропущены",
+          "refId": "C"
+        },
+        {
+          "expr": "sum(rate(notification_circuit_breaker_open_total[1m]))",
+          "legendFormat": "Блокировки CB",
+          "refId": "D"
+        }
+      ],
+      "title": "Защита, повторы и дедупликация",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Время обработки сообщений Kafka-листенером notification-service (метрика lag по партициям сейчас не экспортируется этим сервисом).",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "gradientMode": "opacity",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "thresholdsStyle": { "mode": "line" }
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.5 },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 15 },
+      "id": 11,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "max by (messaging_source_name) (spring_kafka_listener_seconds_max{instance=\"notification:8084\"})",
+          "legendFormat": "Макс. {{messaging_source_name}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (messaging_source_name) (rate(spring_kafka_listener_seconds_sum{instance=\"notification:8084\"}[5m])) / clamp_min(sum by (messaging_source_name) (rate(spring_kafka_listener_seconds_count{instance=\"notification:8084\"}[5m])), 1e-9)",
+          "legendFormat": "Средн. {{messaging_source_name}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Время обработки сообщений Kafka (по топикам)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 23 },
+      "id": 103,
+      "title": "Нагрузочное тестирование k6",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "fixed", "fixedColor": "blue" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "blue", "value": null }]
+          },
           "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 14},
-      "id": 7,
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 24 },
+      "id": 12,
       "options": {
-        "legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom"},
-        "tooltip": {"mode": "single"}
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value"
       },
       "targets": [
         {
-          "expr": "max by (topic) (kafka_consumer_fetch_manager_records_lag_max{instance=~\"notification.*\"})",
-          "legendFormat": "Lag {{topic}}",
+          "expr": "sum(max_over_time(k6_http_reqs_total[$__range])) or vector(0)",
+          "legendFormat": "Запросы",
+          "refId": "A"
+        }
+      ],
+      "title": "Всего запросов",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "fixed", "fixedColor": "purple" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "purple", "value": null }]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 24 },
+      "id": 13,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "expr": "max(max_over_time(k6_vus[$__range])) or vector(0)",
+          "legendFormat": "Пик VU",
+          "refId": "A"
+        }
+      ],
+      "title": "Пик нагрузки (VU)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "decimals": 2,
+          "mappings": [],
+          "max": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "yellow", "value": 0.95 },
+              { "color": "green", "value": 0.99 }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 24 },
+      "id": 14,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "expr": "avg(last_over_time(k6_notif_api_success_rate[$__range]))",
+          "legendFormat": "API OK",
+          "refId": "A"
+        }
+      ],
+      "title": "Успешность CRUD API",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "decimals": 2,
+          "mappings": [],
+          "max": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.001 },
+              { "color": "red", "value": 0.01 }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 24 },
+      "id": 15,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "expr": "max(last_over_time(k6_http_req_failed_rate{scenario=\"api_subscriptions_crud\"}[$__range])) or vector(0)",
+          "legendFormat": "Ошибки HTTP",
+          "refId": "A"
+        }
+      ],
+      "title": "Ошибки HTTP (CRUD)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "decimals": 0,
+          "mappings": [],
+          "max": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 24 },
+      "id": 16,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "expr": "avg(last_over_time(k6_notif_security_checks_ok_rate[$__range]))",
+          "legendFormat": "Безопасность OK",
+          "refId": "A"
+        }
+      ],
+      "title": "Проверки безопасности",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "fixed", "fixedColor": "super-light-green" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "green", "value": null }]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 24 },
+      "id": 17,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "expr": "max(max_over_time(k6_notif_tg_triggered_total[$__range])) or vector(0)",
+          "legendFormat": "E2E",
+          "refId": "A"
+        }
+      ],
+      "title": "E2E-событий в Telegram",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 14,
+            "gradientMode": "opacity",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "min": 0,
+          "unit": "suffix: запр/с"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "HTTP-запросов/с" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Итераций/с" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "blue", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Активные VU" },
+            "properties": [
+              { "id": "custom.axisPlacement", "value": "right" },
+              { "id": "custom.axisLabel", "value": "VU" },
+              { "id": "unit", "value": "short" },
+              { "id": "color", "value": { "fixedColor": "purple", "mode": "fixed" } },
+              { "id": "custom.lineStyle", "value": { "dash": [10, 6], "fill": "dash" } },
+              { "id": "custom.fillOpacity", "value": 0 }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
+      "id": 18,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(k6_http_reqs_total[30s]))",
+          "legendFormat": "HTTP-запросов/с",
           "refId": "A"
         },
         {
-          "expr": "rate(notification_digest_enqueued_total[5m])",
-          "legendFormat": "Digest Enqueue Rate",
+          "expr": "sum(rate(k6_iterations_total[30s]))",
+          "legendFormat": "Итераций/с",
           "refId": "B"
+        },
+        {
+          "expr": "max(k6_vus)",
+          "legendFormat": "Активные VU",
+          "refId": "C"
         }
       ],
-      "title": "Kafka Consumer Lag & Digest Rate",
+      "title": "Нагрузка: запросы/с, итерации и активные VU",
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Из чего складывается время HTTP-запроса (p95) с автомасштабированием оси: ожидание ответа сервера (TTFB), сеть и пул соединений, плюс общая линия p99.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 35,
+            "gradientMode": "opacity",
+            "lineInterpolation": "smooth",
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": { "group": "latency", "mode": "normal" }
+          },
+          "min": 0,
+          "unit": "ms"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Ожидание сервера (TTFB)" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "blue", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Получение ответа" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Подключение" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "yellow", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Блокировка / пул" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Отправка запроса" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "purple", "mode": "fixed" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Общий p99" },
+            "properties": [
+              { "id": "custom.stacking", "value": { "group": "none", "mode": "none" } },
+              { "id": "custom.fillOpacity", "value": 0 },
+              { "id": "custom.lineWidth", "value": 2 },
+              { "id": "custom.lineStyle", "value": { "dash": [8, 4], "fill": "dash" } },
+              { "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 28 },
+      "id": 19,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "max(k6_http_req_waiting_p95{scenario=\"api_subscriptions_crud\"})",
+          "legendFormat": "Ожидание сервера (TTFB)",
+          "refId": "A"
+        },
+        {
+          "expr": "max(k6_http_req_receiving_p95{scenario=\"api_subscriptions_crud\"})",
+          "legendFormat": "Получение ответа",
+          "refId": "B"
+        },
+        {
+          "expr": "max(k6_http_req_connecting_p95{scenario=\"api_subscriptions_crud\"})",
+          "legendFormat": "Подключение",
+          "refId": "C"
+        },
+        {
+          "expr": "max(k6_http_req_blocked_p95{scenario=\"api_subscriptions_crud\"})",
+          "legendFormat": "Блокировка / пул",
+          "refId": "D"
+        },
+        {
+          "expr": "max(k6_http_req_sending_p95{scenario=\"api_subscriptions_crud\"})",
+          "legendFormat": "Отправка запроса",
+          "refId": "E"
+        },
+        {
+          "expr": "max(k6_http_req_duration_p99{scenario=\"api_subscriptions_crud\"})",
+          "legendFormat": "Общий p99",
+          "refId": "F"
+        }
+      ],
+      "title": "Разбивка задержки HTTP (p95, мс) + p99",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "min": 0,
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Получено из Kafka" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "blue", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Опубликовано в RabbitMQ" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "purple", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Доставлено в Telegram" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Лимитер (Bucket4j)" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "yellow", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Повторы (Retry)" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }]
+          }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 36 },
+      "id": 20,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "max(k6_svc_kafka_consumed_delta)",
+          "legendFormat": "Получено из Kafka",
+          "refId": "A"
+        },
+        {
+          "expr": "max(k6_svc_rabbit_published_delta)",
+          "legendFormat": "Опубликовано в RabbitMQ",
+          "refId": "B"
+        },
+        {
+          "expr": "max(k6_svc_tg_delivered_delta)",
+          "legendFormat": "Доставлено в Telegram",
+          "refId": "C"
+        },
+        {
+          "expr": "max(k6_svc_rate_limited_delta)",
+          "legendFormat": "Лимитер (Bucket4j)",
+          "refId": "D"
+        },
+        {
+          "expr": "max(k6_svc_retry_delta)",
+          "legendFormat": "Повторы (Retry)",
+          "refId": "E"
+        }
+      ],
+      "title": "Прогресс пайплайна во время прогона k6",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Итоговая доля успешных проверок и ошибок за выбранный период (горизонтальные полосы вместо перекрывающихся линий на 100%).",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "decimals": 2,
+          "max": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "yellow", "value": 0.95 },
+              { "color": "green", "value": 0.99 }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Доля ошибок HTTP" },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "color": "green", "value": null },
+                    { "color": "yellow", "value": 0.001 },
+                    { "color": "red", "value": 0.01 }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 36 },
+      "id": 21,
+      "options": {
+        "displayMode": "gradient",
+        "minVizHeight": 20,
+        "minVizWidth": 0,
+        "orientation": "horizontal",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showUnfilled": true,
+        "valueMode": "color"
+      },
+      "targets": [
+        {
+          "expr": "avg(last_over_time(k6_checks_rate[$__range]))",
+          "legendFormat": "Все проверки (checks)",
+          "refId": "A"
+        },
+        {
+          "expr": "avg(last_over_time(k6_notif_api_success_rate[$__range]))",
+          "legendFormat": "Успешность CRUD API",
+          "refId": "B"
+        },
+        {
+          "expr": "avg(last_over_time(k6_notif_security_checks_ok_rate[$__range]))",
+          "legendFormat": "Проверки безопасности",
+          "refId": "C"
+        },
+        {
+          "expr": "max(last_over_time(k6_http_req_failed_rate{scenario=\"api_subscriptions_crud\"}[$__range])) or vector(0)",
+          "legendFormat": "Доля ошибок HTTP",
+          "refId": "D"
+        }
+      ],
+      "title": "Качество ответов и проверок (%)",
+      "type": "bargauge"
     }
   ],
-  "refresh": "10s",
+  "refresh": "5s",
   "schemaVersion": 38,
   "style": "dark",
   "tags": ["lolance", "notification"],
-  "templating": {"list": []},
-  "time": {"from": "now-1h", "to": "now"},
+  "templating": { "list": [] },
+  "time": { "from": "now-15m", "to": "now" },
   "timepicker": {},
   "timezone": "browser",
-  "title": "LOLance Notification Service",
+  "title": "LOLance — Сервис уведомлений",
   "uid": "lolance-notification",
-  "version": 2,
+  "version": 9,
   "weekStart": ""
 }
