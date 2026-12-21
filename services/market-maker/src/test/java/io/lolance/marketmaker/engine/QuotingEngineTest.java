@@ -9,8 +9,10 @@ import io.lolance.marketmaker.http.RequestPacer;
 import io.lolance.marketmaker.marketdata.MarketDataClient;
 import io.lolance.marketmaker.metrics.MarketMakerMetrics;
 import io.lolance.marketmaker.strategy.QuotingStrategy;
+import io.lolance.marketmaker.time.FakeTimeSource;
 import io.lolance.marketmaker.time.TimeSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -563,5 +565,187 @@ class QuotingEngineTest {
         assertThat(registry.get("mm.orders.placed").tags("side", "BUY", "result", "error")
                 .counter().count()).isEqualTo(1.0);
         assertThat(registry.find("mm.quote.failures").counters()).isEmpty();
+    }
+
+    @Test
+    void partialPlacementInterruptedByRateLimitIsTrackedAndNotFlaggedAsForeign() {
+        FakeTimeSource time = new FakeTimeSource();
+        MarketMakerProperties props = properties();
+        HttpTransport transport = new HttpTransport(
+                HttpClientConfig.newHttpClient(props.connectTimeoutMs()),
+                HttpClientConfig.newJsonMapper());
+        QuotingEngine engine = new QuotingEngine(
+                new ExchangeClient(props, transport, new RequestPacer(props.maxRequestsPerSecond(), time), time),
+                new MarketDataClient(props, transport, time),
+                QuotingStrategy.from(props),
+                new MarketMakerMetrics(registry),
+                props,
+                time);
+
+        stubQuotedTicker("[]", "[]");
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"BUY\".*"))
+                .willReturn(okJson("""
+                        {
+                          "orderId": "11111111-1111-1111-1111-111111111111",
+                          "ticker": "STONKS",
+                          "side": "BUY",
+                          "type": "LIMIT",
+                          "quantity": 10,
+                          "priceMinor": 119,
+                          "filledQuantity": 0,
+                          "status": "OPEN",
+                          "createdAt": "2099-01-01T00:00:00Z",
+                          "updatedAt": "2099-01-01T00:00:00Z"
+                        }
+                        """)));
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"SELL\".*"))
+                .willReturn(aResponse().withStatus(429)
+                        .withHeader("Retry-After", "1")
+                        .withHeader("Content-Type", "application/problem+json")
+                        .withBody("{\"code\":\"RATE_LIMITED\"}")));
+
+        engine.runCycle();
+        assertThat(registry.get("mm.cycle.finished").tag("result", "rate_limited").counter().count()).isEqualTo(1.0);
+
+        time.advance(Duration.ofSeconds(2));
+        API.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("OPEN"))
+                .willReturn(okJson("""
+                        [
+                          {
+                            "orderId": "11111111-1111-1111-1111-111111111111",
+                            "ticker": "STONKS",
+                            "side": "BUY",
+                            "type": "LIMIT",
+                            "quantity": 10,
+                            "priceMinor": 119,
+                            "filledQuantity": 0,
+                            "status": "OPEN",
+                            "createdAt": "2099-01-01T00:00:00Z",
+                            "updatedAt": "2099-01-01T00:00:00Z"
+                          }
+                        ]
+                        """)));
+        API.stubFor(delete(urlEqualTo("/api/orders/11111111-1111-1111-1111-111111111111"))
+                .willReturn(okJson(CANCELLED_ORDER_JSON)));
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"SELL\".*"))
+                .willReturn(okJson("""
+                        {
+                          "orderId": "22222222-2222-2222-2222-222222222222",
+                          "ticker": "STONKS",
+                          "side": "SELL",
+                          "type": "LIMIT",
+                          "quantity": 10,
+                          "priceMinor": 121,
+                          "filledQuantity": 0,
+                          "status": "OPEN",
+                          "createdAt": "2099-01-01T00:00:01Z",
+                          "updatedAt": "2099-01-01T00:00:01Z"
+                        }
+                        """)));
+
+        engine.runCycle();
+
+        API.verify(1, deleteRequestedFor(urlEqualTo("/api/orders/11111111-1111-1111-1111-111111111111")));
+        assertThat(registry.get("mm.foreign.quotes").counter().count()).isZero();
+    }
+
+    @Test
+    void uncertainPlacementTimeoutThatCommittedIsAdoptedInsteadOfFlaggedAsForeign() {
+        FakeTimeSource time = new FakeTimeSource();
+        MarketMakerProperties props = properties();
+        HttpTransport transport = new HttpTransport(
+                HttpClientConfig.newHttpClient(props.connectTimeoutMs()),
+                HttpClientConfig.newJsonMapper());
+        QuotingEngine engine = new QuotingEngine(
+                new ExchangeClient(props, transport, new RequestPacer(props.maxRequestsPerSecond(), time), time),
+                new MarketDataClient(props, transport, time),
+                QuotingStrategy.from(props),
+                new MarketMakerMetrics(registry),
+                props,
+                time);
+
+        stubQuotedTicker("[]", "[]");
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"BUY\".*"))
+                .willReturn(okJson("""
+                        {
+                          "orderId": "11111111-1111-1111-1111-111111111111",
+                          "ticker": "STONKS",
+                          "side": "BUY",
+                          "type": "LIMIT",
+                          "quantity": 10,
+                          "priceMinor": 119,
+                          "filledQuantity": 0,
+                          "status": "OPEN",
+                          "createdAt": "2026-12-21T08:00:00Z",
+                          "updatedAt": "2026-12-21T08:00:00Z"
+                        }
+                        """)));
+        // Simulate server committing SELL before returning 503 (ExchangeApiException.Unavailable).
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"SELL\".*"))
+                .willReturn(aResponse().withStatus(503)));
+
+        engine.runCycle();
+
+        // Advance past the 1-second failure backoff triggered by the 503 on SELL.
+        time.advance(Duration.ofSeconds(2));
+        String committedSellCreatedAt = time.now().toString();
+        API.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("OPEN"))
+                .willReturn(okJson("""
+                        [
+                          {
+                            "orderId": "11111111-1111-1111-1111-111111111111",
+                            "ticker": "STONKS",
+                            "side": "BUY",
+                            "type": "LIMIT",
+                            "quantity": 10,
+                            "priceMinor": 119,
+                            "filledQuantity": 0,
+                            "status": "OPEN",
+                            "createdAt": "2026-12-21T08:00:00Z",
+                            "updatedAt": "2026-12-21T08:00:00Z"
+                          },
+                          {
+                            "orderId": "33333333-3333-3333-3333-333333333333",
+                            "ticker": "STONKS",
+                            "side": "SELL",
+                            "type": "LIMIT",
+                            "quantity": 10,
+                            "priceMinor": 121,
+                            "filledQuantity": 0,
+                            "status": "OPEN",
+                            "createdAt": "%s",
+                            "updatedAt": "%s"
+                          }
+                        ]
+                        """.formatted(committedSellCreatedAt, committedSellCreatedAt))));
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"SELL\".*"))
+                .willReturn(okJson("""
+                        {
+                          "orderId": "44444444-4444-4444-4444-444444444444",
+                          "ticker": "STONKS",
+                          "side": "SELL",
+                          "type": "LIMIT",
+                          "quantity": 10,
+                          "priceMinor": 121,
+                          "filledQuantity": 0,
+                          "status": "OPEN",
+                          "createdAt": "%s",
+                          "updatedAt": "%s"
+                        }
+                        """.formatted(committedSellCreatedAt, committedSellCreatedAt))));
+
+        engine.runCycle();
+
+        assertThat(registry.get("mm.foreign.quotes").counter().count()).isZero();
+        // Both BUY and committed SELL match the plan exactly, so no cancel/replace churn happens.
+        API.verify(0, deleteRequestedFor(anyUrl()));
     }
 }

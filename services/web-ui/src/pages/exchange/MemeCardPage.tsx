@@ -46,6 +46,8 @@ export default function MemeCardPage() {
     if (!isLive || !meme) return
     let active = true
     const controller = new AbortController()
+    setLiveTrades([])
+    setOrderBook(null)
 
     const loadBookAndTrades = (signal?: AbortSignal) => {
       Promise.all([
@@ -121,6 +123,17 @@ export default function MemeCardPage() {
     return <MemeNotFound onSelect={(instrument) => navigate(`/exchange/meme/${instrument.id}`)} />
   }
 
+  const bestBid = orderBook?.bids?.[0]?.priceMinor
+  const bestAsk = orderBook?.asks?.[0]?.priceMinor
+  const orderBookMid =
+    bestBid && bestBid > 0 && bestAsk && bestAsk >= bestBid
+      ? Math.round((bestBid + bestAsk) / 2) / 100
+      : null
+  const displayMeme: MarketInstrument =
+    isLive && !meme.hasTrades && orderBookMid !== null && orderBook?.ticker.toUpperCase() === meme.ticker.toUpperCase()
+      ? { ...meme, price: orderBookMid }
+      : meme
+
   const demoMeme = getMeme(meme.id)
   const fallbackImage = demoMeme ? MEME_IMAGES[demoMeme.id] : undefined
   const imageSrc = meme.imageUrl ?? fallbackImage?.src
@@ -152,7 +165,7 @@ export default function MemeCardPage() {
             <section className="card">
               <CardLabel>01 / Котировки</CardLabel>
               <h2 className="section-title card-heading">График {meme.ticker}</h2>
-              <PriceChart key={meme.id} meme={meme} />
+              <PriceChart key={meme.id} meme={displayMeme} />
             </section>
           </Reveal>
           <Reveal delay={80}>
@@ -234,7 +247,11 @@ export default function MemeCardPage() {
           </InfoCard>
           <InfoCard label="Подсказка" title="О данных" delay={140}>
             <p className="aside-text">
-              {isLive ? 'На графике цена актива за выбранный период; если истории нет, показывается состояние «нет данных».' : 'Демо-карточка: график и сделки сгенерированы для примера.'}
+              {isLive
+                ? meme.hasTrades
+                  ? 'На графике цена реальных сделок за выбранный период.'
+                  : 'Сделок пока нет: цена и график показывают индикативные котировки маркет-мейкера по хайпу и стакану.'
+                : 'Демо-карточка: график и сделки сгенерированы для примера.'}
             </p>
           </InfoCard>
         </div>

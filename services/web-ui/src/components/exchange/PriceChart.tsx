@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent,
 } from 'react'
-import { fetchCandlesCached, type CandleDto } from '@/api/marketData'
+import { fetchCandlesCached, fetchQuoteSeriesCached, type CandleDto } from '@/api/marketData'
 import { useExchange, type MarketInstrument } from '@/store/ExchangeContext'
 import type { Meme } from '@/data/memes'
 import { axisTicks, makeSeries } from '@/data/series'
@@ -248,11 +248,30 @@ function clampPriceScale(next: number): number {
   return Math.max(MIN_PRICE_SCALE, Math.min(MAX_PRICE_SCALE, Number(next.toFixed(3))))
 }
 
+async function loadSeriesForRange(
+  ticker: string,
+  interval: '1m' | '5m' | '1h',
+  limit: number,
+  signal: AbortSignal | undefined,
+  force: boolean,
+): Promise<{ candles: CandleDto[]; indicative: boolean }> {
+  const real = await fetchCandlesCached(ticker, interval, limit, signal, { force })
+  if (Array.isArray(real) && real.length > 0) {
+    return { candles: real, indicative: false }
+  }
+  const indicative = await fetchQuoteSeriesCached(ticker, interval, limit, signal, { force }).catch(() => [])
+  if (Array.isArray(indicative) && indicative.length > 0) {
+    return { candles: indicative, indicative: true }
+  }
+  return { candles: [], indicative: false }
+}
+
 export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
   const { status, isLive, isDemo } = useExchange()
   const clipId = useId()
   const [range, setRange] = useState<ChartRange>('live')
   const [candles, setCandles] = useState<CandleDto[]>([])
+  const [isIndicativeSeries, setIsIndicativeSeries] = useState(false)
   const [liveCandles, setLiveCandles] = useState<CandleDto[]>([])
   const [candlesRange, setCandlesRange] = useState<string | null>(null)
   const [chartLoading, setChartLoading] = useState(false)
@@ -291,10 +310,11 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
     return () => observer.disconnect()
   }, [])
 
-  // Загружаем свечи из market-data-service
+  // Загружаем свечи сделок из market-data-service; если сделок нет — индикативную серию по хайпу.
   useEffect(() => {
     if (!isLive || isDemo) {
       setCandles([])
+      setIsIndicativeSeries(false)
       setCandlesRange(null)
       setChartLoading(false)
       setChartError(null)
@@ -304,15 +324,17 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
     setChartLoading(true)
     setChartError(null)
     const { interval, limit } = RANGE_TO_CANDLE[range]
-    fetchCandlesCached(meme.ticker, interval, limit, controller.signal, { force: attempt > 0 })
-      .then((res) => {
+    loadSeriesForRange(meme.ticker, interval, limit, controller.signal, attempt > 0)
+      .then(({ candles: res, indicative }) => {
         if (controller.signal.aborted) return
-        setCandles(Array.isArray(res) ? res : [])
+        setCandles(res)
+        setIsIndicativeSeries(indicative)
         setCandlesRange(candlesKey)
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
         setCandles([])
+        setIsIndicativeSeries(false)
         setChartError(err instanceof Error ? err.message : 'Не удалось загрузить график.')
       })
       .finally(() => {
@@ -321,24 +343,31 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
     return () => controller.abort()
   }, [isLive, isDemo, meme.ticker, range, attempt, candlesKey])
 
-  // Живой рефреш свечей (каждые 2.5с в Live, 5с в 1м, 8с в 15м)
+  // Живой рефреш свечей (каждые 2.5с в Live, 5с в 1м, 8с в 15м, 15с в 1ч)
   useEffect(() => {
     if (!isLive || isDemo) return
     const { interval, limit, refreshMs } = RANGE_TO_CANDLE[range]
+    let active = true
+    const controller = new AbortController()
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
-      fetchCandlesCached(meme.ticker, interval, limit, undefined, { force: true })
-        .then((res) => {
-          if (Array.isArray(res)) {
-            setCandles(res)
-            setCandlesRange(candlesKey)
-          }
+      loadSeriesForRange(meme.ticker, interval, limit, controller.signal, true)
+        .then(({ candles: res, indicative }) => {
+          if (!active || controller.signal.aborted) return
+          setCandles(res)
+          setIsIndicativeSeries(indicative)
+          setCandlesRange(candlesKey)
+          setChartError(null)
         })
         .catch(() => {
           // тихий фоновый рефреш
         })
     }, refreshMs)
-    return () => window.clearInterval(timer)
+    return () => {
+      active = false
+      controller.abort()
+      window.clearInterval(timer)
+    }
   }, [isLive, isDemo, meme.ticker, range, candlesKey])
 
   // В режиме Live мгновенно фиксируем тики цены meme.price в поток 5-секундных живых свечей
@@ -395,17 +424,19 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
     if (candlesRange !== candlesKey) return []
     if (!isLive || chartError) return candles
     if (chartLoading && candles.length === 0) return candles
-    const withBase = withListingBaseline(candles, listingSource, {
-      mode: range === '1h' ? '24h' : 'listing',
-      windowMs: RANGE_TO_CANDLE[range].windowMs,
-    })
+    const withBase = isIndicativeSeries && candles.length >= 2
+      ? candles
+      : withListingBaseline(candles, listingSource, {
+          mode: range === '1h' ? '24h' : 'listing',
+          windowMs: RANGE_TO_CANDLE[range].windowMs,
+        })
     return buildContinuousCandles(
       withBase,
       range === 'live' ? liveCandles : [],
       meme.price,
       RANGE_TO_CANDLE[range].windowMs,
     )
-  }, [isLive, chartError, chartLoading, candles, liveCandles, candlesRange, candlesKey, listingSource, range, meme.price])
+  }, [isLive, chartError, chartLoading, candles, isIndicativeSeries, liveCandles, candlesRange, candlesKey, listingSource, range, meme.price])
 
   const chartCandles = useMemo(() => {
     if (!viewWindow || fullCandles.length <= MIN_ZOOM_CANDLES) return fullCandles
@@ -633,7 +664,6 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
   const currentPriceY = priceToY(meme.price)
   const clampedPriceY = Math.max(padTop, Math.min(padTop + priceH, currentPriceY))
   const priceTagTopPct = ((clampedPriceY / H) * 100).toFixed(2)
-  const isPriceScaled = Math.abs(priceScale - 1) > 0.02
 
   return (
     <div className="chart">
@@ -652,7 +682,9 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
           <div className="chart__stats mono">
             <span>Макс <strong>{formatPrice(periodStats.high)}</strong></span>
             <span>Мин <strong>{formatPrice(periodStats.low)}</strong></span>
-            <span>Объём <strong>{formatInt(periodStats.vol)}</strong></span>
+            {isIndicativeSeries
+              ? <span>Источник <strong>MM / хайп</strong></span>
+              : <span>Объём <strong>{formatInt(periodStats.vol)}</strong></span>}
           </div>
         )}
       </div>
@@ -677,71 +709,6 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
             </button>
           ))}
         </div>
-        {useCandles && (
-          <div className="chart__controls">
-            <div className="seg" role="group" aria-label="Масштаб цены">
-              <button
-                type="button"
-                className="seg__btn seg__btn--sm"
-                title="Растянуть диапазон цены"
-                aria-label="Растянуть диапазон цены"
-                onClick={() => setPriceScale((prev) => clampPriceScale(prev * 0.72))}
-              >
-                Цена +
-              </button>
-              <button
-                type="button"
-                className="seg__btn seg__btn--sm"
-                title="Сжать диапазон цены"
-                aria-label="Сжать диапазон цены"
-                onClick={() => setPriceScale((prev) => clampPriceScale(prev * 1.38))}
-              >
-                Цена −
-              </button>
-              {isPriceScaled && (
-                <button
-                  type="button"
-                  className="seg__btn seg__btn--sm"
-                  onClick={() => setPriceScale(1)}
-                >
-                  Авто
-                </button>
-              )}
-            </div>
-            {fullCandles.length > MIN_ZOOM_CANDLES && (
-              <div className="seg" role="group" aria-label="Масштаб времени">
-                <button
-                  type="button"
-                  className="seg__btn seg__btn--sm"
-                  title="Приблизить свечи"
-                  aria-label="Приблизить время"
-                  onClick={() => zoomBy(0.72)}
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  className="seg__btn seg__btn--sm"
-                  title="Отдалить свечи"
-                  aria-label="Отдалить время"
-                  disabled={!isZoomed}
-                  onClick={() => zoomBy(1.38)}
-                >
-                  −
-                </button>
-                {isZoomed && (
-                  <button
-                    type="button"
-                    className="seg__btn seg__btn--sm"
-                    onClick={() => setViewWindow(null)}
-                  >
-                    Сброс
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       {showChart ? (
@@ -758,7 +725,9 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
                   {formatPrice(activeCandle.close / 100)}
                 </b>
               </span>
-              <span>V <b>{formatInt(activeCandle.volume)}</b></span>
+              {isIndicativeSeries
+                ? <span>MM / хайп</span>
+                : <span>V <b>{formatInt(activeCandle.volume)}</b></span>}
               {activeMa7 !== null && <span className="ma--7">MA(7) {formatPrice(activeMa7)}</span>}
               {activeMa25 !== null && <span className="ma--25">MA(25) {formatPrice(activeMa25)}</span>}
             </div>

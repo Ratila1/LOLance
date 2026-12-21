@@ -82,8 +82,8 @@ public class ReactionBufferService {
         Instant now = Instant.now();
         transactionTemplate.executeWithoutResult(status -> {
             for (PendingDelta delta : batch) {
-                double boost = delta.likes() * 0.02 + delta.reposts() * 0.05 + delta.views() * 0.001;
-                double forecastBoost = Math.min(6.0, boost * 1.5);
+                double boost = ViralityFormula.rawBoost(delta.views(), delta.likes(), delta.reposts());
+                double forecastBoost = ViralityFormula.bufferedForecastBoost(boost);
                 memeRepository.applyReactionDelta(
                     delta.memeId(),
                     delta.views(),

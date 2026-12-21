@@ -250,7 +250,7 @@ describe('WP-3: catalog lifecycle and real charts', () => {
     sessionStorage.setItem(
       'lolance_exchange_catalog_v1',
       JSON.stringify({
-        version: 1,
+        version: 2,
         savedAt: Date.now(),
         instruments: [
           {

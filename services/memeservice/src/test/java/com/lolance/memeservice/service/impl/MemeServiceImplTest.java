@@ -1,8 +1,11 @@
 package com.lolance.memeservice.service.impl;
 
+import com.lolance.memeservice.dto.CreateMemeRequest;
+import com.lolance.memeservice.dto.IngestedMemeDto;
 import com.lolance.memeservice.dto.MemeReactionRequest;
 import com.lolance.memeservice.event.MemeEventPublisher;
 import com.lolance.memeservice.event.MemeReacted;
+import com.lolance.memeservice.exception.DuplicateMemeException;
 import com.lolance.memeservice.integration.exchange.MemeListingPolicy;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.Meme;
@@ -26,6 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -94,5 +98,51 @@ class MemeServiceImplTest {
         assertThat(event.views()).isZero();
         assertThat(event.likes()).isEqualTo(3L);
         assertThat(event.reposts()).isEqualTo(4L);
+    }
+
+    @Test
+    void ingestMemeRejectsNearDuplicatePhashWithinHammingThreshold() {
+        IngestedMemeDto dto = new IngestedMemeDto(
+            "ext-1",
+            MemeSource.TELEGRAM_MEMACHH,
+            "Test meme",
+            "desc",
+            "000000000000000f",
+            "image/webp",
+            100L,
+            "dGVzdA==",
+            java.util.Set.of()
+        );
+        when(memeRepository.existsBySourceAndSourceChannelAndExternalId(
+            MemeSource.TELEGRAM_MEMACHH, MemeSource.TELEGRAM_MEMACHH.getChannelUsername(), "ext-1"))
+            .thenReturn(false);
+        when(memeRepository.existsByPhash("000000000000000f")).thenReturn(false);
+        when(memeRepository.findAllPhashes()).thenReturn(List.of("0000000000000000"));
+
+        assertThatThrownBy(() -> service.ingestMeme(dto))
+            .isInstanceOf(DuplicateMemeException.class)
+            .hasMessageContaining("distance=4");
+    }
+
+    @Test
+    void createMemeRejectsNearDuplicatePhashWithinHammingThreshold() {
+        CreateMemeRequest request = new CreateMemeRequest(
+            "MANUAL1",
+            "Manual meme",
+            "desc",
+            "manual.webp",
+            "image/webp",
+            100L,
+            java.util.Set.of(),
+            null,
+            "0x000000000000000F"
+        );
+        when(memeRepository.findByTicker("MANUAL1")).thenReturn(Optional.empty());
+        when(memeRepository.existsByPhash("000000000000000f")).thenReturn(false);
+        when(memeRepository.findAllPhashes()).thenReturn(List.of("0000000000000000"));
+
+        assertThatThrownBy(() -> service.createMeme(request))
+            .isInstanceOf(DuplicateMemeException.class)
+            .hasMessageContaining("distance=4");
     }
 }
