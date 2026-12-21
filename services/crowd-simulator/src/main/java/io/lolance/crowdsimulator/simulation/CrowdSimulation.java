@@ -1,21 +1,28 @@
 package io.lolance.crowdsimulator.simulation;
 
+import io.lolance.crowdsimulator.catalog.HypeWave;
 import io.lolance.crowdsimulator.catalog.MemeRegistry;
+import io.lolance.crowdsimulator.catalog.MemeRegistry.HypeTier;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
 public class CrowdSimulation {
+    private static final int WAVE_INTERVAL_MS = 10_000;
+    private static final int MAX_HOT_WAVES = 5;
+    private static final int MAX_WARM_WAVES = 8;
     public record Settings(@NotNull @DecimalMin("0") @DecimalMax("100") Double baseRate,
                     @NotNull @DecimalMin("0") @DecimalMax("1") Double viralProbabilityPerMin) {
         public Settings {
@@ -27,7 +34,9 @@ public class CrowdSimulation {
         }
     }
 
-    public record State(boolean ready, Settings settings, Map<String, Double> multipliers) {}
+    public record WaveState(HypeTier tier, HypeWave.Phase phase, int peakViewsPerSecond) {}
+    public record State(boolean ready, Settings settings, Map<String, Double> multipliers,
+                        Map<String, WaveState> waves) {}
 
     private final MemeRegistry registry;
     private final CrowdReactionGenerator generator;
@@ -47,7 +56,7 @@ public class CrowdSimulation {
         if (tickMillis < 10 || tickMillis > 10_000 || fadeSeconds < 1) {
             throw new IllegalArgumentException("Invalid tick or fade duration");
         }
-        if (tickMemesPercent <= 0 || tickMemesPercent > 1) {
+        if (!(tickMemesPercent > 0 && tickMemesPercent <= 1)) {
             throw new IllegalArgumentException("tick-memes-percent must be in (0, 1]");
         }
         this.registry = registry;
@@ -62,10 +71,7 @@ public class CrowdSimulation {
         metrics.gauge("crowd.catalog.ready", registry, memes -> memes.ready() ? 1 : 0);
     }
 
-    /**
-     * Generates one tick of activity. Only a random subset of memes is processed per tick to bound CPU
-     * and to spread load unevenly across the catalog.
-     */
+    /** Sends each active wave once, then samples the rest of the catalog for background activity. */
     @Scheduled(fixedRateString = "${crowd.tick-ms}")
     void tick() {
         Instant now = clock.instant();
@@ -74,31 +80,76 @@ public class CrowdSimulation {
         if (tickRate == 0 || activeMemes.isEmpty()) {
             return;
         }
-        int toProcess = Math.max(1, (int) Math.ceil(activeMemes.size() * tickMemesPercent));
+        var background = new ArrayList<MemeRegistry.Meme>();
+        for (var meme : activeMemes) {
+            if (meme.hasActiveWave(now)) {
+                enqueueReactions(meme, now, tickRate);
+            } else {
+                background.add(meme);
+            }
+        }
+        int toProcess = (int) Math.ceil(background.size() * tickMemesPercent);
         var random = ThreadLocalRandom.current();
         for (int i = 0; i < toProcess; i++) {
-            enqueueReactions(activeMemes.get(random.nextInt(activeMemes.size())), now, tickRate);
+            enqueueReactions(background.get(random.nextInt(background.size())), now, tickRate);
         }
     }
 
     /** Converts the per-second baseline to expected views for this tick. */
     private void enqueueReactions(MemeRegistry.Meme meme, Instant now, double tickRate) {
-        double expectedViews = meme.viewsPerSecond() * tickRate * meme.factor(now, fadeSeconds);
-        generator.generate(meme.ticker(), expectedViews).forEach(client::enqueue);
+        generator.generate(meme.ticker(), viewsPerSecond(meme, now) * tickRate).forEach(client::enqueue);
     }
 
-    /** Runs the once-per-minute chance of boosting a randomly selected active meme. */
-    @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
-    void randomSurge() {
-        var random = ThreadLocalRandom.current();
-        if (random.nextDouble() >= settings.viralProbabilityPerMin()) {
+    /** Checks whether a new wave can start and draws uniformly from tickers without a wave. */
+    @Scheduled(fixedDelay = WAVE_INTERVAL_MS, initialDelay = WAVE_INTERVAL_MS)
+    void scheduleWave() {
+        if (settings.baseRate() > 0) {
+            startRandomWave(clock.instant(), ThreadLocalRandom.current());
+        }
+    }
+
+    void startRandomWave(Instant now, RandomGenerator random) {
+        var eligible = new ArrayList<MemeRegistry.Meme>();
+        int hot = 0;
+        int warm = 0;
+        for (var meme : registry.snapshot()) {
+            if (!meme.hasActiveWave(now)) {
+                eligible.add(meme);
+            } else if (meme.wave().tier() == HypeTier.HOT) {
+                hot++;
+            } else {
+                warm++;
+            }
+        }
+        if (eligible.isEmpty()) {
             return;
         }
-        var activeMemes = registry.snapshot();
-        if (!activeMemes.isEmpty()) {
-            String ticker = activeMemes.get(random.nextInt(activeMemes.size())).ticker();
-            boost(ticker, random.nextInt(20, 51), 60);
+        // Six checks per minute preserve the configured probability of at least one hot draw.
+        double hotChance = 1 - Math.pow(1 - settings.viralProbabilityPerMin(), WAVE_INTERVAL_MS / 60_000.0);
+        HypeTier tier;
+        if (hot < MAX_HOT_WAVES && random.nextDouble() < hotChance) {
+            tier = HypeTier.HOT;
+        } else if (warm < MAX_WARM_WAVES) {
+            tier = HypeTier.WARM;
+        } else {
+            return;
         }
+
+        var meme = eligible.get(random.nextInt(eligible.size()));
+        int peakViews = tier.sampleViews(random);
+        var wave = tier == HypeTier.HOT
+                ? new HypeWave(tier, peakViews, now, random.nextInt(15, 26),
+                        random.nextInt(45, 76), random.nextInt(25, 46))
+                : new HypeWave(tier, peakViews, now, random.nextInt(6, 13),
+                        random.nextInt(12, 39), random.nextInt(10, 25));
+        registry.startWave(meme.ticker(), wave, now);
+    }
+
+    /** Manual boosts can still override the current wave when they set a higher rate. */
+    private double viewsPerSecond(MemeRegistry.Meme meme, Instant now) {
+        double boosted = meme.viewsPerSecond() * meme.factor(now, fadeSeconds);
+        return meme.hasActiveWave(now)
+                ? Math.max(boosted, meme.wave().viewsPerSecond(meme.viewsPerSecond(), now)) : boosted;
     }
 
     /** Sets the boost end time. The multiplier fades back to one after that time. */
@@ -115,13 +166,21 @@ public class CrowdSimulation {
     public State state() {
         Instant now = clock.instant();
         Map<String, Double> factors = new TreeMap<>();
-        registry.snapshot().forEach(meme -> factors.put(meme.ticker(), meme.factor(now, fadeSeconds)));
-        return new State(registry.ready(), settings, factors);
+        Map<String, WaveState> waves = new TreeMap<>();
+        for (var meme : registry.snapshot()) {
+            factors.put(meme.ticker(), viewsPerSecond(meme, now) / meme.viewsPerSecond());
+            if (meme.hasActiveWave(now)) {
+                var wave = meme.wave();
+                waves.put(meme.ticker(), new WaveState(wave.tier(), wave.phase(now), wave.peakViewsPerSecond()));
+            }
+        }
+        return new State(registry.ready(), settings, factors, waves);
     }
 
     /** Counts both full-strength and fading boosts for the gauge. */
     private long activeSurges() {
         Instant now = clock.instant();
-        return registry.snapshot().stream().filter(meme -> meme.factor(now, fadeSeconds) > 1).count();
+        return registry.snapshot().stream().filter(meme -> meme.factor(now, fadeSeconds) > 1
+                || (meme.hasActiveWave(now) && meme.wave().tier() == HypeTier.HOT)).count();
     }
 }
