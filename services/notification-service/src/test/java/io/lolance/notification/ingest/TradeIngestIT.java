@@ -207,7 +207,6 @@ class TradeIngestIT extends AbstractIT {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
         sendTrade(ticker, event);

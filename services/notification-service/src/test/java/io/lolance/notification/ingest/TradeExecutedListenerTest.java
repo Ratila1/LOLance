@@ -63,7 +63,7 @@ class TradeExecutedListenerTest {
         var event = new TradeExecuted(
                 UUID.randomUUID(), Instant.now(), 1, UUID.randomUUID(), 1L,
                 "STONKS", 1000L, 2L, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH);
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.TradeKind.MATCH);
         var notification = new SendNotification(
                 "n1", UUID.randomUUID(), event.buyerId(), 123L,
                 NotificationKind.PRICE_ALERT, "alert", Instant.now(), 0);
