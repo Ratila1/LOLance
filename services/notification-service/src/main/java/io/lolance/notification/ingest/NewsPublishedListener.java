@@ -4,6 +4,7 @@ import io.lolance.contracts.Topics;
 import io.lolance.contracts.events.NewsPublished;
 import io.lolance.notification.domain.NewsEvent;
 import io.lolance.notification.matching.SubscriptionMatchingService;
+import io.lolance.notification.observability.MdcFilter;
 import io.lolance.notification.observability.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +36,7 @@ public class NewsPublishedListener {
             return;
         }
         metrics.incrementKafkaConsumed(Topics.NEWS);
+        MdcFilter.syncTraceMdc(traceparent);
         if (event.ticker() != null) {
             MDC.put("ticker", event.ticker());
         }
@@ -51,6 +53,7 @@ public class NewsPublishedListener {
             matchingService.onNews(newsEvent);
         } finally {
             MDC.remove("ticker");
+            MdcFilter.clearTraceMdc();
         }
     }
 }

@@ -8,6 +8,7 @@ import io.lolance.notification.matching.DailyStatsService;
 import io.lolance.notification.matching.LastPriceService;
 import io.lolance.notification.matching.ProcessedTradeStatsService;
 import io.lolance.notification.matching.SubscriptionMatchingService;
+import io.lolance.notification.observability.MdcFilter;
 import io.lolance.notification.observability.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,6 +57,7 @@ public class TradeExecutedListener {
             return;
         }
         metrics.incrementKafkaConsumed(Topics.TRADES);
+        MdcFilter.syncTraceMdc(traceparent);
         if (event.ticker() != null) {
             MDC.put("ticker", event.ticker());
         }
@@ -93,6 +95,7 @@ public class TradeExecutedListener {
             matchingService.publishAll(toPublish);
         } finally {
             MDC.remove("ticker");
+            MdcFilter.clearTraceMdc();
         }
     }
 }

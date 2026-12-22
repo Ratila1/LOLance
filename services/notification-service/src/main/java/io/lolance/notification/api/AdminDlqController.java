@@ -7,6 +7,7 @@ import io.lolance.notification.dispatch.SentNotificationRepository;
 import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.domain.SendNotification;
 import io.lolance.notification.domain.SentNotificationStatus;
+import io.lolance.notification.observability.LogMasker;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -76,7 +77,7 @@ public class AdminDlqController {
             @RequestParam(defaultValue = "50") int limit) {
         int clampedLimit = Math.max(1, Math.min(limit, 500));
         String dlqName = props.bus().dlq();
-        log.info("event=admin_call action=dlq_list limit={}", clampedLimit);
+        log.info("event=admin_call action=dlq_list path=/admin/dlq limit={}", clampedLimit);
 
         QueueInformation info = rabbitAdmin.getQueueInfo(dlqName);
         long count = info != null ? info.getMessageCount() : 0L;
@@ -120,7 +121,7 @@ public class AdminDlqController {
     })
     public DlqReplayResponse replayAll() {
         String dlqName = props.bus().dlq();
-        log.info("event=admin_call action=dlq_replay_all");
+        log.info("event=admin_call action=dlq_replay_all path=/admin/dlq/replay");
 
         int replayed = 0;
         MessageConverter converter = rabbitTemplate.getMessageConverter();
@@ -172,13 +173,14 @@ public class AdminDlqController {
     public ResponseEntity<Void> replayOne(
             @Parameter(description = "Идентификатор уведомления", example = "sub-123:trade-456")
             @PathVariable String notificationId) {
-        log.info("event=admin_call action=dlq_replay_one notificationId={}", notificationId);
+        String safeId = LogMasker.sanitizeLogValue(notificationId);
+        log.info("event=admin_call action=dlq_replay_one path=/admin/dlq/{}/replay notificationId={}", safeId, safeId);
         var record = sentRepo.findById(notificationId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "DLQ entry not found: " + notificationId));
 
         String status = record.getStatus();
         if (!SentNotificationStatus.FAILED_PERMANENT.name().equals(status)) {
-            throw new IllegalStateException("Only FAILED_PERMANENT notifications can be replayed, current status: " + status);
+            throw new ConflictException("Only FAILED_PERMANENT notifications can be replayed, current status: " + status);
         }
 
         var notification = new SendNotification(

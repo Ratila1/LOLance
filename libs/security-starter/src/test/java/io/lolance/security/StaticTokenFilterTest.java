@@ -78,4 +78,31 @@ class StaticTokenFilterTest {
         assertThat(auth).isNotNull();
         SecurityContextHolder.clearContext();
     }
+
+    @Test
+    void emptyConfiguredTokenRejectsEmptyHeader() throws ServletException, IOException {
+        var filter = new StaticTokenFilter("", "   ");
+        var request = new MockHttpServletRequest();
+        request.addHeader("X-Internal-Token", "");
+        request.addHeader("X-Admin-Token", "   ");
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void nullConfiguredTokenDoesNotThrowAndRejectsRequests() throws ServletException, IOException {
+        var filter = new StaticTokenFilter(null, null);
+        var request = new MockHttpServletRequest();
+        request.addHeader("X-Admin-Token", "anything");
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
 }

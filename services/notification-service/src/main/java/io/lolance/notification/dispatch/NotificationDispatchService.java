@@ -7,6 +7,7 @@ import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.domain.SendNotification;
 import io.lolance.notification.domain.SentNotificationStatus;
 import io.lolance.notification.observability.LogMasker;
+import io.lolance.notification.observability.MdcFilter;
 import io.lolance.notification.observability.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,6 +68,7 @@ public class NotificationDispatchService {
                        Channel channel,
                        @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag) throws IOException {
         int effectiveAttempt = Math.max(attempt, extractDeathCount(xDeath));
+        MdcFilter.syncTraceMdc(traceparent);
         MDC.put("playerId", notification.playerId().toString());
         MDC.put("subscriptionId", notification.subscriptionId().toString());
         MDC.put("notificationId", notification.notificationId());
@@ -88,6 +90,7 @@ public class NotificationDispatchService {
             MDC.remove("playerId");
             MDC.remove("subscriptionId");
             MDC.remove("notificationId");
+            MdcFilter.clearTraceMdc();
         }
     }
 

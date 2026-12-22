@@ -21,7 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -138,6 +140,34 @@ class SubscriptionApiIT extends AbstractIT {
                         .with(authentication(new TestingAuthenticationToken(owner, null, "ROLE_PLAYER"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void invalidUuidAndMalformedJsonAndUnsupportedMethodReturnProblemJsonWithCodeAndTraceId() throws Exception {
+        var principal = new PlayerPrincipal(UUID.randomUUID(), "TestPlayer", "HUMAN");
+
+        mockMvc.perform(delete("/api/subscriptions/not-a-uuid")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("VALIDATION"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+
+        mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{broken-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("VALIDATION"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+
+        mockMvc.perform(patch("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 }
 

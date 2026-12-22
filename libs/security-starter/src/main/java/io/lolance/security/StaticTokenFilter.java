@@ -20,16 +20,12 @@ public class StaticTokenFilter extends OncePerRequestFilter {
     private static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
     private static final String ADMIN_TOKEN_HEADER = "X-Admin-Token";
 
-    private final String internalToken;
-    private final String adminToken;
     private final byte[] internalTokenHash;
     private final byte[] adminTokenHash;
 
     public StaticTokenFilter(String internalToken, String adminToken) {
-        this.internalToken = internalToken;
-        this.adminToken = adminToken;
-        this.internalTokenHash = hash(internalToken);
-        this.adminTokenHash = hash(adminToken);
+        this.internalTokenHash = isConfigured(internalToken) ? hash(internalToken) : null;
+        this.adminTokenHash = isConfigured(adminToken) ? hash(adminToken) : null;
     }
 
     @Override
@@ -37,20 +33,30 @@ public class StaticTokenFilter extends OncePerRequestFilter {
                                     @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
         String internalTokenHeader = request.getHeader(INTERNAL_TOKEN_HEADER);
-        if (internalTokenHeader != null && MessageDigest.isEqual(hash(internalTokenHeader), internalTokenHash)) {
+        if (internalTokenHash != null
+                && internalTokenHeader != null
+                && !internalTokenHeader.isBlank()
+                && MessageDigest.isEqual(hash(internalTokenHeader), internalTokenHash)) {
             setAuthentication("INTERNAL");
             filterChain.doFilter(request, response);
             return;
         }
 
         String adminTokenHeader = request.getHeader(ADMIN_TOKEN_HEADER);
-        if (adminTokenHeader != null && MessageDigest.isEqual(hash(adminTokenHeader), adminTokenHash)) {
+        if (adminTokenHash != null
+                && adminTokenHeader != null
+                && !adminTokenHeader.isBlank()
+                && MessageDigest.isEqual(hash(adminTokenHeader), adminTokenHash)) {
             setAuthentication("ADMIN");
             filterChain.doFilter(request, response);
             return;
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private static boolean isConfigured(String token) {
+        return token != null && !token.isBlank();
     }
 
     private void setAuthentication(String role) {
