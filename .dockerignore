@@ -24,6 +24,8 @@
 !services/memeservice/
 !services/memeservice/build.gradle.kts
 !services/memeservice/src/main/**
+!services/exchange-service/
+!services/exchange-service/**
 !services/notification-service/
 !services/notification-service/build.gradle.kts
 !services/notification-service/src/main/**

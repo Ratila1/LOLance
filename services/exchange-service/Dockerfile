@@ -10,6 +10,9 @@ RUN apk add --no-cache postgresql17 postgresql17-client
 WORKDIR /src
 COPY . .
 
+# Composite build: exchange-service includes ../../contracts (see settings.gradle.kts)
+WORKDIR /src/services/exchange-service
+
 RUN --mount=type=cache,target=/gradle-cache,sharing=locked \
     --mount=type=cache,target=/src/.gradle,sharing=locked \
     set -eu; \
