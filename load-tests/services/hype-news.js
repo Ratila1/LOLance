@@ -17,7 +17,7 @@ const rate = envInt('RATE', 20);
 
 export const options = {
   scenarios: {
-    hype_news_api: arrivalScenario('hypeNewsApi', rate),
+    hype_news_api: arrivalScenario('default', rate),
   },
   setupTimeout: '60s',
   thresholds: serviceThresholds({

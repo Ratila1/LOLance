@@ -28,7 +28,7 @@ const subTicker = __ENV.SUB_TICKER || 'LT01';
 
 export const options = {
   scenarios: {
-    web_ui_nginx: arrivalScenario('webUiNginx', rate),
+    web_ui_nginx: arrivalScenario('default', rate),
   },
   setupTimeout: '180s',
   thresholds: serviceThresholds(),

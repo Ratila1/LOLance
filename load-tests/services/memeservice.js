@@ -22,7 +22,7 @@ const rate = envInt('RATE', 30);
 
 export const options = {
   scenarios: {
-    memeservice_api: arrivalScenario('memeserviceApi', rate),
+    memeservice_api: arrivalScenario('default', rate),
   },
   setupTimeout: '120s',
   thresholds: serviceThresholds({

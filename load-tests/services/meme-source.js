@@ -17,7 +17,7 @@ const syncTimeout = __ENV.SYNC_TIMEOUT || '20s';
 
 export const options = {
   scenarios: {
-    meme_source_http: arrivalScenario('memeSourceHttp', rate),
+    meme_source_http: arrivalScenario('default', rate),
   },
   setupTimeout: '60s',
   thresholds: serviceThresholds(),

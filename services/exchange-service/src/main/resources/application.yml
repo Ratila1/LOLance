@@ -80,6 +80,13 @@ exchange:
   kafka:
     enabled: ${EXCHANGE_KAFKA_ENABLED:true}
     memes-topic: ${EXCHANGE_MEMES_TOPIC:MEME_PUBLISH}
+  outbox:
+    # Debezium streams inserts to Kafka; it never sets published_at. Delete delivered rows
+    # by age so the table does not grow without bound (~1200 rows/min from bots).
+    retention-hours: ${EXCHANGE_OUTBOX_RETENTION_HOURS:1}
+    cleanup:
+      interval-ms: ${EXCHANGE_OUTBOX_CLEANUP_INTERVAL_MS:300000}
+      batch-size: ${EXCHANGE_OUTBOX_CLEANUP_BATCH_SIZE:1000}
   security:
     internal-token: ${INTERNAL_TOKEN}
     admin-token: ${ADMIN_TOKEN}

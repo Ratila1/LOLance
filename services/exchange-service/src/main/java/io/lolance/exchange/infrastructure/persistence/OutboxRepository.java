@@ -7,6 +7,7 @@ import org.jooq.JSONB;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
@@ -43,6 +44,18 @@ public class OutboxRepository {
                 .set(LAST_ERROR, message.lastError())
                 .set(DLT_ATTEMPTS, message.dltAttempts())
                 .set(DLT_PUBLISHED_AT, message.dltPublishedAt() == null ? null : message.dltPublishedAt().atOffset(ZoneOffset.UTC))
+                .execute();
+    }
+
+    public int deleteOlderThan(Instant cutoff, int batchSize) {
+        OffsetDateTime cutoffAt = cutoff.atOffset(ZoneOffset.UTC);
+        return dsl.deleteFrom(OUTBOX)
+                .where(OUTBOX.ID.in(
+                        dsl.select(OUTBOX.ID)
+                                .from(OUTBOX)
+                                .where(OUTBOX.CREATED_AT.lt(cutoffAt))
+                                .orderBy(OUTBOX.CREATED_AT, OUTBOX.ID)
+                                .limit(batchSize)))
                 .execute();
     }
 }

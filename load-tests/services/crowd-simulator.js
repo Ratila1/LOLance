@@ -22,7 +22,7 @@ const rate = envInt('RATE', 20);
 
 export const options = {
   scenarios: {
-    crowd_simulator_api: arrivalScenario('crowdSimulatorApi', rate),
+    crowd_simulator_api: arrivalScenario('default', rate),
   },
   setupTimeout: '120s',
   thresholds: serviceThresholds({

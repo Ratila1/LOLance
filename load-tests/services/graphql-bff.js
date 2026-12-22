@@ -29,7 +29,7 @@ const rate = envInt('RATE', 30);
 
 export const options = {
   scenarios: {
-    graphql_bff_api: arrivalScenario('graphqlBffApi', rate),
+    graphql_bff_api: arrivalScenario('default', rate),
   },
   setupTimeout: '180s',
   thresholds: serviceThresholds(),

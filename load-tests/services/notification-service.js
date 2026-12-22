@@ -23,7 +23,7 @@ const rate = envInt('RATE', 20);
 
 export const options = {
   scenarios: {
-    notification_api: arrivalScenario('notificationApi', rate),
+    notification_api: arrivalScenario('default', rate),
   },
   setupTimeout: '120s',
   thresholds: serviceThresholds({
