@@ -123,7 +123,9 @@ class TelegramDeliveryE2EIT extends AbstractIT {
         mockMvc.perform(get("/admin/dlq").header("X-Admin-Token", "test-admin-token"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(1))
-                .andExpect(jsonPath("$.messages[0].headers.x-attempt").value(5));
+                .andExpect(jsonPath("$.messages[0].headers.x-attempt").value(5))
+                .andExpect(jsonPath("$.messages[0].payload", org.hamcrest.Matchers.containsString("\"chatId\":\"***2333\"")))
+                .andExpect(jsonPath("$.messages[0].payload", org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("111222333"))));
 
         // Telegram recovers & CB resets -> admin replay delivers the message
         telegramCircuitBreaker.reset();

@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 public class LogMasker {
 
     // Patterns for masking sensitive data in logs
-    public static final Pattern TELEGRAM_BOT_TOKEN = Pattern.compile("/bot([A-Za-z0-9_:-]+)/");
+    public static final Pattern TELEGRAM_BOT_TOKEN = Pattern.compile("/bot([A-Za-z0-9_:\\-%]+)(?=/|\\?|$|\\s|\"|'|\\)|\\])");
     public static final Pattern API_KEY = Pattern.compile("(?i)(api[_-]?key|token)[\"']?\\s*[:=]\\s*[\"']?([^\"'\\s,}+]+)");
     public static final Pattern CHAT_ID = Pattern.compile("(?i)chat[_-]?id[\"']?\\s*[:=]\\s*[\"']?(-?\\d+)");
     public static final Pattern AUTHORIZATION = Pattern.compile("(?i)authorization[\"']?\\s*[:=]\\s*[\"']?(Bearer\\s+[^\"'\\s,}+]+)");
@@ -17,7 +17,7 @@ public class LogMasker {
         if (input == null) return null;
         
         String result = input;
-        result = TELEGRAM_BOT_TOKEN.matcher(result).replaceAll("/bot***/");
+        result = TELEGRAM_BOT_TOKEN.matcher(result).replaceAll("/bot***");
         result = API_KEY.matcher(result).replaceAll("$1=***");
         result = CHAT_ID.matcher(result).replaceAll(mr -> {
             String chatId = mr.group(1);

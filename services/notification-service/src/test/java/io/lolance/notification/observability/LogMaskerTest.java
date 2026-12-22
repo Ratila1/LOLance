@@ -82,4 +82,12 @@ class LogMaskerTest {
     void sanitizesLogValues() {
         assertThat(LogMasker.sanitizeLogValue("abc\r\nFAKE_LOG=1")).isEqualTo("abc__FAKE_LOG=1");
     }
+
+    @Test
+    void masksPercentEncodedAndTrailingBotTokens() {
+        assertThat(masker.mask("https://api.telegram.org/bot123456%3AABC_DEF/getUpdates"))
+                .isEqualTo("https://api.telegram.org/bot***/getUpdates");
+        assertThat(masker.mask("error on /bot123456:ABC_DEF"))
+                .isEqualTo("error on /bot***");
+    }
 }

@@ -81,4 +81,24 @@ class MdcFilterTest {
         assertThat(org.slf4j.MDC.get("trace_id")).isNull();
         assertThat(org.slf4j.MDC.get("span_id")).isNull();
     }
+
+    @Test
+    void rejectsInvalidOrInjectionTraceparentHeader() throws ServletException, IOException {
+        var filter = new MdcFilter();
+        var request = new MockHttpServletRequest();
+        request.addHeader("traceparent", "00-evil\",\"injected\":\"1-00f067aa0ba902b7-01");
+        var response = new MockHttpServletResponse();
+        var capturedTraceId = new String[1];
+        var chain = new MockFilterChain() {
+            @Override
+            public void doFilter(ServletRequest request, ServletResponse response) {
+                capturedTraceId[0] = org.slf4j.MDC.get("trace_id");
+            }
+        };
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(capturedTraceId[0]).matches("^[0-9a-f]{32}$");
+        assertThat(capturedTraceId[0]).doesNotContain("evil");
+    }
 }

@@ -13,14 +13,14 @@ spring:
 
 lolance:
   security:
-    internal-token: ${INTERNAL_TOKEN:local-internal-token}
-    admin-token: ${ADMIN_TOKEN:local-admin-token}
+    internal-token: ${INTERNAL_TOKEN:}
+    admin-token: ${ADMIN_TOKEN:}
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
 
 notification:
   sender: log
-  internal-token: ${INTERNAL_TOKEN:local-internal-token}
+  internal-token: ${INTERNAL_TOKEN:}
   telegram:
     polling:
       enabled: false

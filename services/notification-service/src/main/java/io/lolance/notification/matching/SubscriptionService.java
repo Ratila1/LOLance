@@ -183,7 +183,7 @@ public class SubscriptionService {
         boolean linked = dsl.fetchExists(TELEGRAM_LINKS, TELEGRAM_LINKS.PLAYER_ID.eq(playerId));
 
         if (!linked) {
-            var codeResult = linkCodeService.issue(playerId);
+            var codeResult = linkCodeService.findActiveOrIssue(playerId);
             return new TelegramLinkResponse(
                     codeResult.code(),
                     codeResult.expiresAt(),

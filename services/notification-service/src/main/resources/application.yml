@@ -64,6 +64,7 @@ management:
       show-values: never
     health:
       show-details: when-authorized
+      roles: ADMIN
   health:
     livenessstate:
       enabled: true
@@ -116,6 +117,7 @@ notification:
     base-url: ${TELEGRAM_API_BASE_URL:https://api.telegram.org}
     bot-token: ${TELEGRAM_BOT_TOKEN:}
     bot-username: ${TELEGRAM_BOT_USERNAME:}
+    require-https: ${NOTIFICATION_TELEGRAM_REQUIRE_HTTPS:false}
     polling:
       enabled: false
     circuit-breaker:
@@ -146,3 +148,5 @@ notification:
   retention:
     enabled: ${NOTIFICATION_RETENTION_ENABLED:true}
     days: ${NOTIFICATION_RETENTION_DAYS:30}
+  security:
+    validate-secrets: ${NOTIFICATION_SECURITY_VALIDATE_SECRETS:true}

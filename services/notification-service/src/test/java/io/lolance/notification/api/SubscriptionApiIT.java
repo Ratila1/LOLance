@@ -227,6 +227,24 @@ class TelegramApiIT extends AbstractIT {
         assertThat(response.code()).hasSize(8);
         assertThat(response.expiresAt()).isNotNull();
         assertThat(response.botUsername()).isEqualTo("lolance_notify_bot");
+
+        // Second GET returns the same active code without rotating it
+        var secondResult = mockMvc.perform(get("/api/telegram/link")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isOk())
+                .andReturn();
+        var secondResponse = objectMapper.readValue(
+                secondResult.getResponse().getContentAsString(), TelegramLinkResponse.class);
+        assertThat(secondResponse.code()).isEqualTo(response.code());
+
+        // POST explicitly rotates the code
+        var rotatedResult = mockMvc.perform(post("/api/telegram/link")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        var rotatedResponse = objectMapper.readValue(
+                rotatedResult.getResponse().getContentAsString(), TelegramLinkResponse.class);
+        assertThat(rotatedResponse.code()).isNotEqualTo(response.code());
     }
 
     @Test
