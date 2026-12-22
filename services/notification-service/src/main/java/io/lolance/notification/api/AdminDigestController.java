@@ -57,12 +57,12 @@ public class AdminDigestController {
             try {
                 digestDay = LocalDate.parse(day).toString();
             } catch (DateTimeParseException ex) {
-                throw new IllegalArgumentException("day must be in YYYY-MM-DD format");
+                throw new ValidationException("day must be in YYYY-MM-DD format");
             }
         } else {
             digestDay = LocalDate.now(props.digest().zone()).toString();
         }
-        log.info("event=admin_call action=digest_run digestDay={}", digestDay);
+        log.info("event=admin_call action=digest_run path=/admin/digest/run digestDay={}", digestDay);
         int count = enqueuer.enqueueImmediate(digestDay);
         return ResponseEntity.ok(new DigestRunResponse(digestDay, count));
     }

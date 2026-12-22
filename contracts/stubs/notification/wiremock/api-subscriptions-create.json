@@ -1,0 +1,20 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/subscriptions"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "id": "33333333-3333-3333-3333-333333333333",
+      "type": "PRICE_ABOVE",
+      "ticker": "SUPER-LONG-MEME1",
+      "thresholdMinor": 25000,
+      "oneShot": true,
+      "active": true
+    }
+  }
+}

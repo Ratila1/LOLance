@@ -254,7 +254,7 @@ components:
         ticker:
           type: string
           nullable: true
-          pattern: '^[A-Z0-9][A-Z0-9-]{0,6}[A-Z0-9]$'
+          pattern: '^[A-Z0-9][A-Z0-9-]{0,14}[A-Z0-9]$'
         thresholdMinor:
           type: integer
           format: int64

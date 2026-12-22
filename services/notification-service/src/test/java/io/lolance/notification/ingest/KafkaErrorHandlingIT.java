@@ -114,6 +114,12 @@ class KafkaErrorHandlingIT extends AbstractIT {
         assertThat(dltCount()).isEqualTo(beforeDlt);
     }
 
+    @Test
+    void kafkaConsumerLagMetricIsExportedToMicrometer() {
+        TestAwait.until("kafka consumer lag metric registered", Duration.ofSeconds(15),
+                () -> !meterRegistry.find("kafka.consumer.fetch.manager.records.lag.max").meters().isEmpty());
+    }
+
     private double dltCount() {
         var counter = meterRegistry.find("kafka_dlt_messages_total")
                 .tag("service", "notification-service")

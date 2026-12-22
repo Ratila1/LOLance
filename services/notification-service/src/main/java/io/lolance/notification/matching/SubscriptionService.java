@@ -1,5 +1,7 @@
 package io.lolance.notification.matching;
 
+import io.lolance.notification.api.ConflictException;
+import io.lolance.notification.api.ValidationException;
 import io.lolance.notification.api.dto.CreateSubscriptionRequest;
 import io.lolance.notification.api.dto.SubscriptionResponse;
 import io.lolance.notification.api.dto.TelegramLinkResponse;
@@ -9,6 +11,7 @@ import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.observability.LogMasker;
 import org.jooq.DSLContext;
 import org.jooq.Records;
+import org.jooq.impl.DSL;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,13 +43,14 @@ public class SubscriptionService {
     @Transactional
     public SubscriptionResponse create(UUID playerId, CreateSubscriptionRequest request) {
         validateRequestParams(request);
+        dsl.select(DSL.field("pg_advisory_xact_lock(hashtext({0}))", Object.class, playerId.toString())).execute();
 
         int activeCount = dsl.fetchCount(
                 dsl.selectFrom(SUBSCRIPTIONS)
                         .where(SUBSCRIPTIONS.PLAYER_ID.eq(playerId))
                         .and(SUBSCRIPTIONS.ACTIVE.isTrue()));
         if (activeCount >= MAX_ACTIVE_SUBSCRIPTIONS) {
-            throw new IllegalStateException("Maximum active subscriptions limit reached (" + MAX_ACTIVE_SUBSCRIPTIONS + ")");
+            throw new ConflictException("Maximum active subscriptions limit reached (" + MAX_ACTIVE_SUBSCRIPTIONS + ")");
         }
 
         if ("DAILY_DIGEST".equals(request.type())) {
@@ -57,7 +61,7 @@ public class SubscriptionService {
                             .and(SUBSCRIPTIONS.TYPE.eq("DAILY_DIGEST"))
                             .and(SUBSCRIPTIONS.ACTIVE.isTrue()));
             if (existing) {
-                throw new IllegalStateException("Daily digest subscription already exists");
+                throw new ConflictException("Daily digest subscription already exists");
             }
         } else {
             var dupQuery = dsl.selectOne()
@@ -72,7 +76,7 @@ public class SubscriptionService {
                             ? SUBSCRIPTIONS.THRESHOLD_MINOR.isNull()
                             : SUBSCRIPTIONS.THRESHOLD_MINOR.eq(request.thresholdMinor()));
             if (dsl.fetchExists(dupQuery)) {
-                throw new IllegalStateException("Subscription already exists");
+                throw new ConflictException("Subscription already exists");
             }
         }
 
@@ -107,7 +111,7 @@ public class SubscriptionService {
                     )
                     .execute();
         } catch (DataIntegrityViolationException ex) {
-            throw new IllegalStateException("Subscription already exists", ex);
+            throw new ConflictException("Subscription already exists", ex);
         }
 
         return new SubscriptionResponse(
@@ -124,26 +128,26 @@ public class SubscriptionService {
         switch (request.type()) {
             case "PRICE_ABOVE", "PRICE_BELOW" -> {
                 if (request.ticker() == null || request.ticker().isBlank()) {
-                    throw new IllegalArgumentException("ticker is required for " + request.type());
+                    throw new ValidationException("ticker is required for " + request.type());
                 }
                 if (request.thresholdMinor() == null || request.thresholdMinor() <= 0) {
-                    throw new IllegalArgumentException("thresholdMinor must be > 0 for " + request.type());
+                    throw new ValidationException("thresholdMinor must be > 0 for " + request.type());
                 }
             }
             case "MY_TRADES", "NEWS" -> {
                 if (request.thresholdMinor() != null) {
-                    throw new IllegalArgumentException("thresholdMinor is not allowed for " + request.type());
+                    throw new ValidationException("thresholdMinor is not allowed for " + request.type());
                 }
             }
             case "DAILY_DIGEST" -> {
                 if (request.ticker() != null) {
-                    throw new IllegalArgumentException("ticker is not allowed for DAILY_DIGEST");
+                    throw new ValidationException("ticker is not allowed for DAILY_DIGEST");
                 }
                 if (request.thresholdMinor() != null) {
-                    throw new IllegalArgumentException("thresholdMinor is not allowed for DAILY_DIGEST");
+                    throw new ValidationException("thresholdMinor is not allowed for DAILY_DIGEST");
                 }
             }
-            default -> throw new IllegalArgumentException("Unsupported subscription type: " + request.type());
+            default -> throw new ValidationException("Unsupported subscription type: " + request.type());
         }
     }
 
@@ -183,14 +187,14 @@ public class SubscriptionService {
             return new TelegramLinkResponse(
                     codeResult.code(),
                     codeResult.expiresAt(),
-                    props.telegram().botUsername()
+                    normalizedBotUsername()
             );
         }
 
         return new TelegramLinkResponse(
                 null,
                 null,
-                props.telegram().botUsername()
+                normalizedBotUsername()
         );
     }
 
@@ -230,7 +234,7 @@ public class SubscriptionService {
         return new TelegramLinkResponse(
                 codeResult.code(),
                 codeResult.expiresAt(),
-                props.telegram().botUsername()
+                normalizedBotUsername()
         );
     }
 }

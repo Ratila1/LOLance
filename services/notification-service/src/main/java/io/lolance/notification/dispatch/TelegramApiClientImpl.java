@@ -101,10 +101,20 @@ public class TelegramApiClientImpl implements TelegramApiClient {
     private TelegramResponse toTelegramResponse(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse rawResponse) {
         try {
             String body = new String(rawResponse.getBody().readAllBytes(), StandardCharsets.UTF_8);
-            var parsed = objectMapper.readValue(body, new TypeReference<Map<String, Object>>() {});
-            return new TelegramResponse(rawResponse.getStatusCode().value(), body, parsed);
+            return new TelegramResponse(rawResponse.getStatusCode().value(), body, parseJsonSafely(body));
         } catch (IOException e) {
-            throw new TelegramApiException("Failed to parse response", e);
+            throw new TelegramApiException("Failed to read response", e);
+        }
+    }
+
+    private Map<String, Object> parseJsonSafely(String body) {
+        if (body == null || body.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return objectMapper.readValue(body, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception ignored) {
+            return Map.of();
         }
     }
 

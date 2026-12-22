@@ -42,6 +42,24 @@ class SchemaIT extends PostgresContainerBase {
         assertThat(indexNames).contains("idx_subscriptions_active_type_ticker");
         assertThat(indexNames).contains("uq_subscriptions_active_digest");
         assertThat(indexNames).contains("idx_link_codes_player_id");
+        assertThat(indexNames).contains("idx_sent_notifications_stale_recovery");
+
+        // Check V4 columns on sent_notifications
+        Result<Record> sentCols = dsl.fetch("""
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'sent_notifications'
+            """);
+        assertThat(sentCols.map(r -> r.get("column_name", String.class)))
+                .contains("digest_day", "sent_at", "in_dlq");
+
+        // Check V4 ticker VARCHAR(16) on subscriptions and last_prices
+        Result<Record> tickerLengths = dsl.fetch("""
+            SELECT table_name, character_maximum_length FROM information_schema.columns
+            WHERE table_schema = 'public' AND column_name = 'ticker'
+              AND table_name IN ('subscriptions', 'last_prices')
+            """);
+        assertThat(tickerLengths.map(r -> r.get("character_maximum_length", Integer.class)))
+                .containsOnly(16);
 
         // Check sent_notifications PK
         Result<Record> pk = dsl.fetch("""

@@ -14,6 +14,8 @@ import java.util.concurrent.ThreadLocalRandom;
 public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
 
     private static final int MAX_RETRIES = 2;
+    private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(10);
 
     private final RestClient restClient;
 
@@ -22,9 +24,19 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
     }
 
     public ExchangePortfolioClientImpl(NotificationProperties props, RestClient.Builder restClientBuilder) {
+        var digest = props.digest();
+        Duration connectTimeout = resolveTimeout(
+                digest != null ? digest.portfolioConnectTimeout() : null,
+                DEFAULT_CONNECT_TIMEOUT
+        );
+        Duration readTimeout = resolveTimeout(
+                digest != null ? digest.portfolioReadTimeout() : null,
+                DEFAULT_READ_TIMEOUT
+        );
+
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(1));
-        factory.setReadTimeout(Duration.ofSeconds(2));
+        factory.setConnectTimeout(connectTimeout);
+        factory.setReadTimeout(readTimeout);
 
         this.restClient = restClientBuilder.clone()
                 .baseUrl(props.exchangeUrl())
@@ -67,9 +79,8 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
                 var entry = (Map<String, Object>) raw;
                 UUID playerId = UUID.fromString(String.valueOf(entry.get("playerId")));
                 long balanceMinor = numberOrZero(entry.get("balanceMinor"));
-                long reservedMinor = numberOrZero(entry.get("reservedMinor"));
                 Map<String, Position> positions = parsePositions(entry.get("positions"));
-                result.put(playerId, new PortfolioSnapshot(balanceMinor + reservedMinor, positions));
+                result.put(playerId, new PortfolioSnapshot(balanceMinor, positions));
             }
             return result;
         }
@@ -81,9 +92,8 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
                     UUID playerId = UUID.fromString(String.valueOf(entry.getKey()));
                     var portfolioData = (Map<String, Object>) entry.getValue();
                     long balanceMinor = numberOrZero(portfolioData.get("balanceMinor"));
-                    long reservedMinor = numberOrZero(portfolioData.get("reservedMinor"));
                     Map<String, Position> positions = parsePositions(portfolioData.get("positions"));
-                    result.put(playerId, new PortfolioSnapshot(balanceMinor + reservedMinor, positions));
+                    result.put(playerId, new PortfolioSnapshot(balanceMinor, positions));
                 }
             }
         }
@@ -92,6 +102,21 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
 
     @SuppressWarnings("unchecked")
     private Map<String, Position> parsePositions(Object rawPositions) {
+        if (rawPositions instanceof List<?> posList) {
+            Map<String, Position> positions = new HashMap<>();
+            for (Object item : posList) {
+                if (!(item instanceof Map<?, ?> raw)) continue;
+                var posData = (Map<String, Object>) raw;
+                Object tickerObj = posData.get("ticker");
+                if (tickerObj == null) continue;
+                String ticker = String.valueOf(tickerObj);
+                long quantity = numberOrZero(posData.get("quantity"));
+                long reservedQuantity = numberOrZero(posData.get("reservedQuantity"));
+                long avgPriceMinor = numberOrZero(posData.get("avgPriceMinor"));
+                positions.put(ticker, new Position(quantity, reservedQuantity, avgPriceMinor));
+            }
+            return positions;
+        }
         if (!(rawPositions instanceof Map<?, ?> posMap)) {
             return Map.of();
         }
@@ -104,6 +129,10 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
             positions.put(String.valueOf(posEntry.getKey()), new Position(quantity, reservedQuantity, avgPriceMinor));
         }
         return positions;
+    }
+
+    private static Duration resolveTimeout(Duration configured, Duration fallback) {
+        return configured != null && !configured.isZero() && !configured.isNegative() ? configured : fallback;
     }
 
     private static long numberOrZero(Object value) {

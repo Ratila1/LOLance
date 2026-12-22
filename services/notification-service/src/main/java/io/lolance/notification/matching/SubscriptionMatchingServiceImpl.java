@@ -1,20 +1,24 @@
 package io.lolance.notification.matching;
 
 import io.lolance.notification.dispatch.NotificationPublisher;
+import io.lolance.notification.dispatch.SentNotificationRepository;
 import io.lolance.notification.domain.NewsEvent;
 import io.lolance.notification.domain.NotificationKind;
 import io.lolance.notification.domain.SendNotification;
 import io.lolance.notification.domain.Subscription;
 import io.lolance.notification.domain.SubscriptionType;
 import io.lolance.notification.domain.TradeEvent;
+import io.lolance.notification.observability.LogMasker;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.stream.Stream;
@@ -29,16 +33,31 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
     private static final Logger log = LoggerFactory.getLogger(SubscriptionMatchingServiceImpl.class);
 
     private final DSLContext dsl;
+    private final SentNotificationRepository sentRepo;
     private final NotificationPublisher publisher;
+    private final TransactionTemplate transactionTemplate;
+    private final LogMasker logMasker;
 
-    public SubscriptionMatchingServiceImpl(DSLContext dsl, NotificationPublisher publisher) {
+    public SubscriptionMatchingServiceImpl(DSLContext dsl,
+                                           SentNotificationRepository sentRepo,
+                                           NotificationPublisher publisher,
+                                           TransactionTemplate transactionTemplate,
+                                           LogMasker logMasker) {
         this.dsl = dsl;
+        this.sentRepo = sentRepo;
         this.publisher = publisher;
+        this.transactionTemplate = transactionTemplate;
+        this.logMasker = logMasker;
     }
 
     @Override
-    @Transactional
     public void onTrade(TradeEvent event, OptionalLong prevPrice) {
+        List<SendNotification> toPublish = transactionTemplate.execute(status -> matchTradeInTx(event, prevPrice));
+        publishAll(toPublish);
+    }
+
+    @Override
+    public List<SendNotification> matchTradeInTx(TradeEvent event, OptionalLong prevPrice) {
         var participantIds = Stream.of(event.buyerId(), event.sellerId())
                 .filter(Objects::nonNull)
                 .distinct()
@@ -72,6 +91,7 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                 .and(tradeCondition)
                 .fetch();
 
+        List<SendNotification> toPublish = new ArrayList<>();
         for (var row : rows) {
             var subscription = new Subscription(
                     row.get(SUBSCRIPTIONS.ID),
@@ -126,13 +146,20 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                     0
             );
 
-            publisher.publish(sendNotification);
+            sentRepo.insertPendingIfAbsent(sendNotification);
+            toPublish.add(sendNotification);
         }
+        return toPublish;
     }
 
     @Override
-    @Transactional
     public void onNews(NewsEvent event) {
+        List<SendNotification> toPublish = transactionTemplate.execute(status -> matchNewsInTx(event));
+        publishAll(toPublish);
+    }
+
+    @Override
+    public List<SendNotification> matchNewsInTx(NewsEvent event) {
         var rows = dsl.select(
                         SUBSCRIPTIONS.ID,
                         SUBSCRIPTIONS.PLAYER_ID,
@@ -150,6 +177,7 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                 )
                 .fetch();
 
+        List<SendNotification> toPublish = new ArrayList<>();
         for (var row : rows) {
             var subscription = new Subscription(
                     row.get(SUBSCRIPTIONS.ID),
@@ -190,7 +218,24 @@ public class SubscriptionMatchingServiceImpl implements SubscriptionMatchingServ
                     0
             );
 
-            publisher.publish(sendNotification);
+            sentRepo.insertPendingIfAbsent(sendNotification);
+            toPublish.add(sendNotification);
+        }
+        return toPublish;
+    }
+
+    @Override
+    public void publishAll(List<SendNotification> notifications) {
+        if (notifications == null || notifications.isEmpty()) {
+            return;
+        }
+        for (var notification : notifications) {
+            try {
+                publisher.publish(notification);
+            } catch (Exception ex) {
+                log.warn("Failed to publish notification {} to RabbitMQ (left PENDING for sweeper): {}",
+                        notification.notificationId(), logMasker.mask(ex.getMessage()));
+            }
         }
     }
 }

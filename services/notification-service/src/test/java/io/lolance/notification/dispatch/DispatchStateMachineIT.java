@@ -49,6 +49,9 @@ class DispatchStateMachineIT extends AbstractIT {
     @Autowired
     MeterRegistry meterRegistry;
 
+    @Autowired
+    StaleNotificationRecoverySweeper staleRecoverySweeper;
+
     @Test
     void sentIsSkippedBeforeRateLimiter() {
         var notificationId = "test-sent-" + UUID.randomUUID();
@@ -195,5 +198,57 @@ class DispatchStateMachineIT extends AbstractIT {
 
         long successCount = results.stream().filter(b -> b).count();
         assertThat(successCount).isEqualTo(1); // Exactly one should succeed
+    }
+
+    @Test
+    void staleSendingOver60sIsRecoveredBySweeperAndDelivered() {
+        var notificationId = "test-sweeper-send-" + UUID.randomUUID();
+        var subId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        dsl.insertInto(SENT_NOTIFICATIONS)
+                .columns(SENT_NOTIFICATIONS.NOTIFICATION_ID, SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
+                        SENT_NOTIFICATIONS.PLAYER_ID, SENT_NOTIFICATIONS.CHAT_ID,
+                        SENT_NOTIFICATIONS.KIND, SENT_NOTIFICATIONS.TEXT,
+                        SENT_NOTIFICATIONS.STATUS, SENT_NOTIFICATIONS.ATTEMPT,
+                        SENT_NOTIFICATIONS.CREATED_AT, SENT_NOTIFICATIONS.UPDATED_AT)
+                .values(notificationId, subId, playerId, 123L,
+                        "PRICE_ALERT", "Sweeper Test", "SENDING", 0,
+                        Instant.now().minusSeconds(120), Instant.now().minusSeconds(120))
+                .execute();
+
+        int recovered = staleRecoverySweeper.recoverStale();
+        assertThat(recovered).isGreaterThanOrEqualTo(1);
+
+        TestAwait.until("sweeper recovered SENDING and marked SENT with sent_at", Duration.ofSeconds(15),
+                () -> repository.statusOf(notificationId).map(s -> s == SentNotificationStatus.SENT).orElse(false));
+
+        var record = repository.findById(notificationId).orElseThrow();
+        assertThat(record.getSentAt()).isNotNull();
+        assertThat(record.getInDlq()).isFalse();
+    }
+
+    @Test
+    void staleSendingAtMaxAttemptsIsRecoveredToDlq() {
+        var notificationId = "test-sweeper-dlq-" + UUID.randomUUID();
+        var subId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        dsl.insertInto(SENT_NOTIFICATIONS)
+                .columns(SENT_NOTIFICATIONS.NOTIFICATION_ID, SENT_NOTIFICATIONS.SUBSCRIPTION_ID,
+                        SENT_NOTIFICATIONS.PLAYER_ID, SENT_NOTIFICATIONS.CHAT_ID,
+                        SENT_NOTIFICATIONS.KIND, SENT_NOTIFICATIONS.TEXT,
+                        SENT_NOTIFICATIONS.STATUS, SENT_NOTIFICATIONS.ATTEMPT,
+                        SENT_NOTIFICATIONS.CREATED_AT, SENT_NOTIFICATIONS.UPDATED_AT)
+                .values(notificationId, subId, playerId, 123L,
+                        "PRICE_ALERT", "Sweeper DLQ Test", "SENDING", 5,
+                        Instant.now().minusSeconds(120), Instant.now().minusSeconds(120))
+                .execute();
+
+        int recovered = staleRecoverySweeper.recoverStale();
+        assertThat(recovered).isGreaterThanOrEqualTo(1);
+
+        var record = repository.findById(notificationId).orElseThrow();
+        assertThat(record.getStatus()).isEqualTo(SentNotificationStatus.FAILED_PERMANENT.name());
+        assertThat(record.getInDlq()).isTrue();
+        assertThat(record.getError()).contains("max attempts");
     }
 }

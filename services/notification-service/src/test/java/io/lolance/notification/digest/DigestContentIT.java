@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import static io.lolance.notification.db.Tables.DAILY_STATS;
+import static io.lolance.notification.db.Tables.LAST_PRICES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -99,7 +100,7 @@ class DigestContentIT extends AbstractIT {
 
         String text = builder.build(notification);
 
-        assertThat(text).contains("10000.00 HYP");
+        assertThat(text).contains("9500.00 HYP");
         assertThat(text).contains("Сделок за день: 4");
         assertThat(text).contains("2500.00 HYP");
         assertThat(text).contains("$STONKS: 12.50% (150.00 HYP)");
@@ -161,5 +162,50 @@ class DigestContentIT extends AbstractIT {
 
         exchangeMock.verify(1, WireMock.getRequestedFor(WireMock.urlEqualTo("/internal/reconcile/portfolios")));
         marketDataMock.verify(1, WireMock.getRequestedFor(WireMock.urlPathEqualTo("/api/analytics/top-movers")));
+    }
+
+    @Test
+    void listPositionsFromExchangeRenderPositionsAndPnl() {
+        UUID playerId = UUID.randomUUID();
+        String ticker = "LONG-MEME-16CHAR";
+        dsl.insertInto(LAST_PRICES)
+                .columns(LAST_PRICES.TICKER, LAST_PRICES.PRICE_MINOR)
+                .values(ticker, 1500L)
+                .onConflict(LAST_PRICES.TICKER)
+                .doUpdate()
+                .set(LAST_PRICES.PRICE_MINOR, 1500L)
+                .execute();
+
+        exchangeMock.stubFor(WireMock.get("/internal/reconcile/portfolios")
+                .willReturn(WireMock.okJson("""
+                        [
+                          {
+                            "playerId": "%s",
+                            "displayName": "Trader",
+                            "kind": "HUMAN",
+                            "balanceMinor": 100000,
+                            "reservedMinor": 0,
+                            "positions": [
+                              {
+                                "ticker": "%s",
+                                "quantity": 10,
+                                "reservedQuantity": 2,
+                                "avgPriceMinor": 1000
+                              }
+                            ]
+                          }
+                        ]
+                        """.formatted(playerId, ticker))));
+        marketDataMock.stubFor(WireMock.get(WireMock.urlPathEqualTo("/api/analytics/top-movers"))
+                .willReturn(WireMock.okJson("{\"window\":\"1h\",\"items\":[]}")));
+
+        String text = builder.build(new SendNotification(
+                "digest-pos-" + playerId, UUID.randomUUID(), playerId, 123456789L,
+                NotificationKind.DAILY_DIGEST, null, Instant.now(), 0
+        ));
+
+        assertThat(text).contains("Позиции:");
+        assertThat(text).contains("$" + ticker + ": 10 шт");
+        assertThat(text).contains("Итоговый P&L:").contains("+50.00 HYP");
     }
 }

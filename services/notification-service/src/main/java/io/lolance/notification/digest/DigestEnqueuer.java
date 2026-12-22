@@ -79,15 +79,17 @@ public class DigestEnqueuer {
                                 SENT_NOTIFICATIONS.CHAT_ID,
                                 SENT_NOTIFICATIONS.KIND,
                                 SENT_NOTIFICATIONS.TEXT,
+                                SENT_NOTIFICATIONS.DIGEST_DAY,
                                 SENT_NOTIFICATIONS.STATUS,
                                 SENT_NOTIFICATIONS.ATTEMPT,
+                                SENT_NOTIFICATIONS.IN_DLQ,
                                 SENT_NOTIFICATIONS.CREATED_AT,
                                 SENT_NOTIFICATIONS.UPDATED_AT
                         )
                         .values(
                                 notificationId, subscriptionId, playerId, chatId,
-                                NotificationKind.DAILY_DIGEST.name(), null,
-                                SentNotificationStatus.PENDING.name(), 0,
+                                NotificationKind.DAILY_DIGEST.name(), null, digestDay,
+                                SentNotificationStatus.PENDING.name(), 0, false,
                                 now, now
                         )
                         .onConflict(SENT_NOTIFICATIONS.NOTIFICATION_ID)

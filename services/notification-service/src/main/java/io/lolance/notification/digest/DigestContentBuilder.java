@@ -68,7 +68,7 @@ public class DigestContentBuilder {
             for (var entry : portfolio.positions().entrySet()) {
                 String ticker = entry.getKey();
                 var pos = entry.getValue();
-                long totalQty = pos.quantity() + pos.reservedQuantity();
+                long totalQty = pos.quantity();
                 long currentPrice = lastPrices.getOrDefault(ticker, pos.avgPriceMinor());
                 long currentValue = totalQty * currentPrice;
                 long costBasis = totalQty * pos.avgPriceMinor();

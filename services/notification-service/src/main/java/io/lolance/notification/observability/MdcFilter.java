@@ -54,4 +54,28 @@ public class MdcFilter implements Filter {
             MDC.remove(SPAN_ID_KEY);
         }
     }
+
+    public static void syncTraceMdc(String traceparent) {
+        String traceId = MDC.get("traceId");
+        String spanId = MDC.get("spanId");
+        if ((traceId == null || traceId.isBlank() || spanId == null || spanId.isBlank())
+                && traceparent != null && !traceparent.isBlank()) {
+            String[] parts = traceparent.split("-");
+            if (parts.length >= 3) {
+                traceId = parts[1];
+                spanId = parts[2];
+            }
+        }
+        if (traceId != null && !traceId.isBlank()) {
+            MDC.put(TRACE_ID_KEY, traceId);
+        }
+        if (spanId != null && !spanId.isBlank()) {
+            MDC.put(SPAN_ID_KEY, spanId);
+        }
+    }
+
+    public static void clearTraceMdc() {
+        MDC.remove(TRACE_ID_KEY);
+        MDC.remove(SPAN_ID_KEY);
+    }
 }

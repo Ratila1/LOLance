@@ -7,8 +7,10 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -24,6 +26,7 @@ public class TelegramBotPoller {
     private final TelegramApiClient apiClient;
     private final TelegramCommandRouter commandRouter;
     private final NotificationProperties props;
+    private final Duration errorBackoff;
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(
             Thread.ofVirtual().name("telegram-poller-", 0).factory()
     );
@@ -31,10 +34,19 @@ public class TelegramBotPoller {
     private volatile int offset = 0;
     private volatile boolean running = false;
 
+    @Autowired
     public TelegramBotPoller(TelegramApiClient apiClient, TelegramCommandRouter commandRouter, NotificationProperties props) {
+        this(apiClient, commandRouter, props, Duration.ofSeconds(5));
+    }
+
+    TelegramBotPoller(TelegramApiClient apiClient,
+                      TelegramCommandRouter commandRouter,
+                      NotificationProperties props,
+                      Duration errorBackoff) {
         this.apiClient = apiClient;
         this.commandRouter = commandRouter;
         this.props = props;
+        this.errorBackoff = errorBackoff != null ? errorBackoff : Duration.ZERO;
     }
 
     @PostConstruct
@@ -45,13 +57,17 @@ public class TelegramBotPoller {
         }
 
         running = true;
-        executor.scheduleAtFixedRate(this::poll, 0, 1, TimeUnit.SECONDS);
+        executor.scheduleWithFixedDelay(this::poll, 0, 1, TimeUnit.SECONDS);
         log.info("Telegram bot poller started");
     }
 
     private void poll() {
         if (!running) return;
+        pollOnce();
+    }
 
+    @SuppressWarnings("unchecked")
+    void pollOnce() {
         try {
             var response = apiClient.getUpdates(offset, 100, 25);
             if (response.statusCode() != 200) {
@@ -63,13 +79,31 @@ public class TelegramBotPoller {
             if (result == null) return;
 
             for (var update : result) {
-                offset = ((Number) update.get("update_id")).intValue() + 1;
-                processUpdate(update);
+                int updateId = ((Number) update.get("update_id")).intValue();
+                try {
+                    processUpdate(update);
+                    offset = updateId + 1;
+                } catch (Exception e) {
+                    log.error("Failed processing Telegram update {}: {}", updateId, MASKER.mask(e.getMessage()));
+                    sleepBackoff();
+                    break;
+                }
             }
         } catch (Exception e) {
             log.error("Error polling Telegram updates: {}", MASKER.mask(e.getMessage()));
-            // Backoff on error
-            try { Thread.sleep(5000); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+            sleepBackoff();
+        }
+    }
+
+    private void sleepBackoff() {
+        long millis = errorBackoff.toMillis();
+        if (millis <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
         }
     }
 

@@ -71,4 +71,15 @@ class LogMaskerTest {
     void handlesEmptyInput() {
         assertThat(masker.mask("")).isEmpty();
     }
+
+    @Test
+    void masksNegativeChatIds() {
+        assertThat(masker.mask("chat_id=-1001234567890")).isEqualTo("chat_id=-****7890");
+        assertThat(masker.mask("chat_id=-900001")).isEqualTo("chat_id=-****0001");
+    }
+
+    @Test
+    void sanitizesLogValues() {
+        assertThat(LogMasker.sanitizeLogValue("abc\r\nFAKE_LOG=1")).isEqualTo("abc__FAKE_LOG=1");
+    }
 }

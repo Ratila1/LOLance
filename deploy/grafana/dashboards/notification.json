@@ -534,7 +534,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "Время обработки сообщений Kafka-листенером notification-service (метрика lag по партициям сейчас не экспортируется этим сервисом).",
+      "description": "Максимальный лаг консьюмеров Kafka notification-service по топикам.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -553,11 +553,11 @@
             "mode": "absolute",
             "steps": [
               { "color": "green", "value": null },
-              { "color": "yellow", "value": 0.5 },
-              { "color": "red", "value": 1 }
+              { "color": "yellow", "value": 100 },
+              { "color": "red", "value": 500 }
             ]
           },
-          "unit": "s"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -569,17 +569,12 @@
       },
       "targets": [
         {
-          "expr": "max by (messaging_source_name) (spring_kafka_listener_seconds_max{instance=\"notification:8084\"})",
-          "legendFormat": "Макс. {{messaging_source_name}}",
+          "expr": "max by (topic) (kafka_consumer_fetch_manager_records_lag_max{instance=~\"notification.*\"})",
+          "legendFormat": "Lag {{topic}}",
           "refId": "A"
-        },
-        {
-          "expr": "sum by (messaging_source_name) (rate(spring_kafka_listener_seconds_sum{instance=\"notification:8084\"}[5m])) / clamp_min(sum by (messaging_source_name) (rate(spring_kafka_listener_seconds_count{instance=\"notification:8084\"}[5m])), 1e-9)",
-          "legendFormat": "Средн. {{messaging_source_name}}",
-          "refId": "B"
         }
       ],
-      "title": "Время обработки сообщений Kafka (по топикам)",
+      "title": "Лаг консьюмеров Kafka (по топикам)",
       "type": "timeseries"
     },
     {

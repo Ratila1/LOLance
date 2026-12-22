@@ -21,12 +21,12 @@ spring:
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: io.lolance.contracts.events
         spring.json.use.type.headers: false
-      isolation-level: read_committed #for what
+      isolation-level: read_committed
     listener:
-      ack-mode: record #for what
-      concurrency: 10
+      ack-mode: record
+      concurrency: ${KAFKA_LISTENER_CONCURRENCY:6}
       observation-enabled: true
-  rabbitmq: #??????????
+  rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:lolance}
@@ -34,7 +34,7 @@ spring:
     virtual-host: /
     listener:
       simple:
-        concurrency: 10
+        concurrency: ${RABBITMQ_LISTENER_CONCURRENCY:6}
         max-concurrency: 30
         prefetch: 50
         default-requeue-rejected: false
@@ -77,6 +77,10 @@ management:
       export:
         otlp:
           endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
 
 logging:
   structured:
@@ -94,16 +98,16 @@ lolance:
       exchange-url: ${EXCHANGE_URL:http://localhost:8081}
       require: true
       cache-ttl: 60s
-    internal-token: ${INTERNAL_TOKEN:local-internal-token}
-    admin-token: ${ADMIN_TOKEN:local-admin-token}
+    internal-token: ${INTERNAL_TOKEN:}
+    admin-token: ${ADMIN_TOKEN:}
     cors:
-      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 
 notification:
   sender: ${NOTIFICATION_SENDER:log}
   exchange-url: ${EXCHANGE_URL:http://localhost:8081}
   market-data-url: ${MARKET_DATA_URL:http://localhost:8083}
-  internal-token: ${INTERNAL_TOKEN:local-internal-token}
+  internal-token: ${INTERNAL_TOKEN:}
   kafka:
     topics:
       trades: trades
@@ -129,6 +133,8 @@ notification:
     zone: ${NOTIFICATION_DIGEST_ZONE:Europe/Minsk}
     enqueue-cron: "0 55 18 * * *"
     delivery-time: "19:00"
+    portfolio-connect-timeout: ${NOTIFICATION_DIGEST_PORTFOLIO_CONNECT_TIMEOUT:2s}
+    portfolio-read-timeout: ${NOTIFICATION_DIGEST_PORTFOLIO_READ_TIMEOUT:10s}
   retry:
     intervals-ms: [5000, 15000, 45000, 120000, 300000]
   bus:
@@ -137,3 +143,6 @@ notification:
     retry-exchange: notify.retry.exchange
     dlq: notify.dlq
     digest-delay: notify.digest.delay
+  retention:
+    enabled: ${NOTIFICATION_RETENTION_ENABLED:true}
+    days: ${NOTIFICATION_RETENTION_DAYS:30}
