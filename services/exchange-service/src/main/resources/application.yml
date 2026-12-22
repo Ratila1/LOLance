@@ -13,6 +13,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    postgresql:
+      # Session-level advisory lock lets non-transactional migrations (V12 CREATE INDEX CONCURRENTLY)
+      # run without Flyway's transactional advisory lock timing out under lock_timeout.
+      transactional-lock: false
   data:
     redis:
       host: ${REDIS_HOST:localhost}

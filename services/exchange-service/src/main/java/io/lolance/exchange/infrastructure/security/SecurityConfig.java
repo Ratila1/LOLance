@@ -39,6 +39,10 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        // WebSocket handshake is a normal HTTP request and must pass the security chain.
+                        // Public handlers serve anonymous clients; /ws/orders and invalid presented tokens
+                        // are enforced by WebSocketAuthInterceptor and UserOrdersWebSocketHandler.
+                        .requestMatchers("/ws/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/instruments",
                                 "/api/instruments/*",

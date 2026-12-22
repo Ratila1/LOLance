@@ -117,9 +117,10 @@ public class AuthService {
         Optional<CredentialsRepository.CredentialsRecord> existing = credentialsRepository.findByEmail(email);
         if (existing.isPresent()) {
             // Anti-enumeration: keep the same success-shaped response, but notify the real owner.
+            // Never echo the existing player's id or verification state — those are an existence oracle.
             sendRegistrationAttemptNoticeAfterCommit(email);
             return new AuthDtos.RegisterResponse(REGISTER_MESSAGE,
-                    new AuthDtos.PlayerResponse(existing.get().playerId().toString(), email, displayName, existing.get().emailVerified()));
+                    new AuthDtos.PlayerResponse(UUID.randomUUID().toString(), email, displayName, false));
         }
 
         Instant now = Instant.now();

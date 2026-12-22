@@ -120,7 +120,7 @@ class ExchangeApiIntegrationTest {
         assertThat(me.status).isEqualTo(200);
         assertThat(me.map().get("email")).isEqualTo("flow@example.com");
 
-        // duplicate register: uniform non-409 success-shaped response
+        // duplicate register: uniform non-409 success-shaped response without enumerating the existing account
         Resp dupReg = postJson("/api/auth/register", Map.of(
                 "email", "flow@example.com",
                 "password", "password123",
@@ -128,6 +128,29 @@ class ExchangeApiIntegrationTest {
         ), Map.of());
         assertThat(dupReg.status).isEqualTo(200);
         assertThat(dupReg.map().get("message")).isEqualTo(body.get("message"));
+        Map<String, Object> dupPlayer = (Map<String, Object>) dupReg.map().get("player");
+        assertThat(dupPlayer.get("playerId")).isNotEqualTo(playerId);
+        assertThat(dupPlayer.get("emailVerified")).isEqualTo(false);
+    }
+
+    @Test
+    void publicTradesWebSocketHandshakeIsAllowedWithoutCredentials() throws Exception {
+        try (java.net.Socket socket = new java.net.Socket()) {
+            socket.connect(new java.net.InetSocketAddress("localhost", port), 5000);
+            socket.setSoTimeout(5000);
+            String request = "GET /ws/trades/PEPE HTTP/1.1\r\n"
+                    + "Host: localhost:" + port + "\r\n"
+                    + "Connection: Upgrade\r\n"
+                    + "Upgrade: websocket\r\n"
+                    + "Sec-WebSocket-Version: 13\r\n"
+                    + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                    + "\r\n";
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            String statusLine = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII)).readLine();
+            assertThat(statusLine).contains("101");
+        }
     }
 
     @Test

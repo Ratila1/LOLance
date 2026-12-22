@@ -130,7 +130,9 @@ class AuthServiceTest {
         var response = service.register(new AuthDtos.RegisterRequest("dup@example.com", "password123", "Dup User"));
 
         assertThat(response.message()).isEqualTo(AuthService.REGISTER_MESSAGE);
-        assertThat(response.player().playerId()).isEqualTo(existingId.toString());
+        assertThat(response.player().playerId()).isNotEqualTo(existingId.toString());
+        assertThat(UUID.fromString(response.player().playerId())).isNotNull();
+        assertThat(response.player().emailVerified()).isFalse();
         verify(playerRepository, never()).insert(any());
         verify(exchangeCoreService, never()).createAccount(any(), anyLong());
         verify(mailService).sendRegistrationAttemptNotice("dup@example.com");
