@@ -85,12 +85,19 @@ exchange:
     enabled: ${EXCHANGE_KAFKA_ENABLED:true}
     memes-topic: ${EXCHANGE_MEMES_TOPIC:MEME_PUBLISH}
   outbox:
-    # Debezium streams inserts to Kafka; it never sets published_at. Delete delivered rows
-    # by age so the table does not grow without bound (~1200 rows/min from bots).
+    # In-app relay publishes outbox rows to Kafka (at-least-once) and marks them
+    # published_at/dead_at. Cleanup removes only terminal rows older than retention.
     retention-hours: ${EXCHANGE_OUTBOX_RETENTION_HOURS:1}
     cleanup:
       interval-ms: ${EXCHANGE_OUTBOX_CLEANUP_INTERVAL_MS:300000}
       batch-size: ${EXCHANGE_OUTBOX_CLEANUP_BATCH_SIZE:1000}
+    publisher:
+      enabled: ${OUTBOX_PUBLISHER_ENABLED:true}
+      batch-size: ${OUTBOX_PUBLISHER_BATCH_SIZE:20}
+      lease-seconds: ${OUTBOX_PUBLISHER_LEASE_SECONDS:120}
+      max-attempts: ${OUTBOX_PUBLISHER_MAX_ATTEMPTS:5}
+      send-timeout-seconds: ${OUTBOX_PUBLISHER_SEND_TIMEOUT_SECONDS:5}
+      poll-interval-ms: ${OUTBOX_PUBLISHER_POLL_INTERVAL_MS:1000}
   security:
     internal-token: ${INTERNAL_TOKEN}
     admin-token: ${ADMIN_TOKEN}

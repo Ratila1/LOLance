@@ -10,9 +10,9 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * Debezium streams outbox inserts to Kafka but never updates {@code published_at}.
- * Without a retention policy the outbox table grows forever, so delete rows after
- * a short grace period (the WAL/slot still carries the change if Debezium is down).
+ * Retention cleanup for terminal outbox rows (published or dead).
+ * Rows that are still pending are never deleted, even if older than retention:
+ * during a long Kafka outage they are the durable backlog that must be delivered.
  */
 @Component
 public class OutboxCleanupScheduler {

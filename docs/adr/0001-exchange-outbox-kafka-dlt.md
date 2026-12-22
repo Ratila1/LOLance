@@ -1,6 +1,6 @@
 ﻿# ADR-0001: Exchange Kafka outbox, DLT и контракт событий
 
-- Статус: Accepted (реализация в `feature/exchange`)
+- Статус: Accepted (реализация в `feature/exchange`; 2026-12-22: in-app publisher `OutboxKafkaPublisher` восстановлен вместо Debezium-коннектора для exchange, чтобы метрики/алерты/DLT соответствовали ADR и исключить двойную публикацию; cleanup удаляет только терминальные строки `published_at`/`dead_at`)
 - Дата: 2026-12-14
 - Зона: `exchange-service`, `contracts`
 

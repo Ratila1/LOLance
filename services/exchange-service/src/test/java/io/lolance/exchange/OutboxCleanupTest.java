@@ -36,7 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "spring.mail.host=localhost",
                 "spring.mail.port=1025",
                 "exchange.outbox.retention-hours=1",
-                "exchange.outbox.cleanup.interval-ms=3600000"
+                "exchange.outbox.cleanup.interval-ms=3600000",
+                "exchange.outbox.publisher.enabled=false"
         })
 class OutboxCleanupTest {
 
@@ -57,21 +58,28 @@ class OutboxCleanupTest {
     DSLContext dsl;
 
     @Test
-    void cleanupDeletesOnlyRowsOlderThanRetention() {
+    void cleanupDeletesOnlyOldTerminalRowsAndKeepsPendingBacklog() {
         Instant now = Instant.now();
-        OutboxMessage old = OutboxMessage.pending(UUID.randomUUID(), "trades", "OLD",
+        OutboxMessage oldPublished = OutboxMessage.pending(UUID.randomUUID(), "trades", "OLD-PUBLISHED",
+                "TradeExecuted", "{\"eventType\":\"TradeExecuted\"}", null, now.minus(Duration.ofHours(2)));
+        OutboxMessage oldPending = OutboxMessage.pending(UUID.randomUUID(), "trades", "OLD-PENDING",
                 "TradeExecuted", "{\"eventType\":\"TradeExecuted\"}", null, now.minus(Duration.ofHours(2)));
         OutboxMessage fresh = OutboxMessage.pending(UUID.randomUUID(), "trades", "NEW",
                 "TradeExecuted", "{\"eventType\":\"TradeExecuted\"}", null, now);
-        outboxRepository.insert(old);
+        outboxRepository.insert(oldPublished);
+        outboxRepository.insert(oldPending);
         outboxRepository.insert(fresh);
 
-        dsl.execute("update outbox set created_at = ?::timestamptz, available_at = ?::timestamptz where id = ?",
-                OffsetDateTime.now().minus(Duration.ofHours(2)), OffsetDateTime.now().minus(Duration.ofHours(2)), old.id());
+        dsl.execute("update outbox set created_at = ?::timestamptz, available_at = ?::timestamptz where id in (?, ?)",
+                OffsetDateTime.now().minus(Duration.ofHours(2)), OffsetDateTime.now().minus(Duration.ofHours(2)),
+                oldPublished.id(), oldPending.id());
+        dsl.execute("update outbox set published_at = ?::timestamptz where id = ?",
+                OffsetDateTime.now().minus(Duration.ofHours(2)), oldPublished.id());
 
         cleanupScheduler.cleanupOutbox();
 
-        assertThat(outboxExists(old.id())).isFalse();
+        assertThat(outboxExists(oldPublished.id())).isFalse();
+        assertThat(outboxExists(oldPending.id())).as("unpublished backlog must survive cleanup").isTrue();
         assertThat(outboxExists(fresh.id())).isTrue();
 
         Counter counter = meterRegistry.find("exchange_outbox_cleaned_up_total").counter();
