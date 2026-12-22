@@ -70,8 +70,8 @@ services:
   exchange:
     container_name: exchange-service
     build:
-      context: ../services/exchange-service
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: services/exchange-service/Dockerfile
     image: meme-exchange-exchange:latest
     environment:
       DB_URL: jdbc:postgresql://exchange-postgres:5432/${EXCHANGE_DB_NAME:-exchange}
