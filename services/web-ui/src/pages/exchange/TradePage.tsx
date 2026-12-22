@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { fetchOrderBook, type OrderBookDto } from '@/api/exchange'
+import { fetchOrderBook, fetchTickerLive, type OrderBookDto } from '@/api/exchange'
 import { CardLabel, ExchangeShell, InfoCard } from '@/components/exchange/parts'
 import { MemeTile } from '@/components/ui/MemeTile'
 import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
@@ -51,14 +51,27 @@ function TradeOrderBook({ ticker, refreshKey }: { ticker: string; refreshKey: nu
     const controller = new AbortController()
     setLoading(true)
     setError(null)
-    fetchOrderBook(ticker, 8, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) setBook(res)
-      })
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(err instanceof Error ? err.message : 'Не удалось загрузить стакан.')
+    fetchTickerLive(ticker, { depth: 8, tradeSize: 10, signal: controller.signal })
+      .then((live) => {
+        if (controller.signal.aborted) return
+        if (live.orderBook) {
+          setBook(live.orderBook)
+        } else {
+          setBook(null)
         }
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        // Фолбэк для старого BFF без единого tickerLive.
+        return fetchOrderBook(ticker, 8, controller.signal)
+          .then((res) => {
+            if (!controller.signal.aborted) setBook(res)
+          })
+          .catch((err: unknown) => {
+            if (!controller.signal.aborted) {
+              setError(err instanceof Error ? err.message : 'Не удалось загрузить стакан.')
+            }
+          })
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)

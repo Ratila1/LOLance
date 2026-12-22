@@ -107,7 +107,10 @@ class ExchangeClientWireMockTest {
                 maxBackoffSeconds,
                 1000,
                 60,
-                0.0);
+                0.0,
+                5,
+                60_000,
+                30_000);
     }
 
     private static ExchangeClient client(MarketMakerProperties properties) {
@@ -161,7 +164,7 @@ class ExchangeClientWireMockTest {
 
     @Test
     void honorsRetryAfterAndDoesNotRetryImmediately() {
-        EXCHANGE.stubFor(get(urlEqualTo("/api/orderbook/STONKS")).willReturn(
+        EXCHANGE.stubFor(get(urlEqualTo("/api/instruments")).willReturn(
                 aResponse().withStatus(429)
                         .withHeader("Content-Type", "application/problem+json")
                         .withHeader("Retry-After", "2")
@@ -174,20 +177,20 @@ class ExchangeClientWireMockTest {
 
         ExchangeClient client = client();
 
-        assertThatThrownBy(() -> client.getOrderbook("STONKS", deadline()))
+        assertThatThrownBy(() -> client.listInstruments(deadline()))
                 .isInstanceOfSatisfying(ExchangeApiException.RateLimited.class,
                         e -> assertThat(e.retryAfterSeconds()).isEqualTo(2));
 
         // While the backoff window is open the client fails fast without touching the network.
-        assertThatThrownBy(() -> client.getOrderbook("STONKS", deadline()))
+        assertThatThrownBy(() -> client.listInstruments(deadline()))
                 .isInstanceOf(ExchangeApiException.RateLimited.class);
 
-        EXCHANGE.verify(1, getRequestedFor(urlEqualTo("/api/orderbook/STONKS")));
+        EXCHANGE.verify(1, getRequestedFor(urlEqualTo("/api/instruments")));
     }
 
     @Test
     void capsRetryAfterAtConfiguredMaximum() {
-        EXCHANGE.stubFor(get(urlEqualTo("/api/orderbook/STONKS")).willReturn(
+        EXCHANGE.stubFor(get(urlEqualTo("/api/instruments")).willReturn(
                 aResponse().withStatus(429)
                         .withHeader("Content-Type", "application/problem+json")
                         .withHeader("Retry-After", "9999")
@@ -195,7 +198,7 @@ class ExchangeClientWireMockTest {
 
         ExchangeClient capped = client(properties(EXCHANGE.getRuntimeInfo().getHttpBaseUrl(), 30));
 
-        assertThatThrownBy(() -> capped.getOrderbook("STONKS", deadline()))
+        assertThatThrownBy(() -> capped.listInstruments(deadline()))
                 .isInstanceOfSatisfying(ExchangeApiException.RateLimited.class,
                         e -> assertThat(e.retryAfterSeconds()).isEqualTo(30));
     }
@@ -204,13 +207,13 @@ class ExchangeClientWireMockTest {
     void retryAfterAcceptsAnHttpDate() {
         String httpDate = DateTimeFormatter.RFC_1123_DATE_TIME
                 .format(ZonedDateTime.now(ZoneOffset.UTC).plusSeconds(20));
-        EXCHANGE.stubFor(get(urlEqualTo("/api/orderbook/STONKS")).willReturn(
+        EXCHANGE.stubFor(get(urlEqualTo("/api/instruments")).willReturn(
                 aResponse().withStatus(429)
                         .withHeader("Content-Type", "application/problem+json")
                         .withHeader("Retry-After", httpDate)
                         .withBody("{\"code\":\"RATE_LIMITED\"}")));
 
-        assertThatThrownBy(() -> client().getOrderbook("STONKS", deadline()))
+        assertThatThrownBy(() -> client().listInstruments(deadline()))
                 .isInstanceOfSatisfying(ExchangeApiException.RateLimited.class,
                         // An HTTP-date is not a delta-second; without parsing it the client would
                         // wait one second instead of the twenty the exchange asked for.
@@ -295,7 +298,7 @@ class ExchangeClientWireMockTest {
 
     @Test
     void unknownTickerIsATypedNotFoundFailure() {
-        EXCHANGE.stubFor(get(urlEqualTo("/api/orderbook/NOPE")).willReturn(
+        EXCHANGE.stubFor(get(urlEqualTo("/api/instruments")).willReturn(
                 aResponse().withStatus(404)
                         .withHeader("Content-Type", "application/problem+json")
                         .withBody("""
@@ -303,7 +306,7 @@ class ExchangeClientWireMockTest {
                                  "detail":"Unknown ticker: NOPE","code":"UNKNOWN_TICKER"}
                                 """)));
 
-        assertThatThrownBy(() -> client().getOrderbook("NOPE", deadline()))
+        assertThatThrownBy(() -> client().listInstruments(deadline()))
                 .isInstanceOfSatisfying(ExchangeApiException.NotFound.class,
                         e -> assertThat(e.code()).isEqualTo("UNKNOWN_TICKER"));
     }

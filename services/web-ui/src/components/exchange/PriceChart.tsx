@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent,
 } from 'react'
-import { fetchCandlesCached, fetchQuoteSeriesCached, type CandleDto } from '@/api/marketData'
+import { fetchMarketSeriesCached, type CandleDto } from '@/api/marketData'
 import { useExchange, type MarketInstrument } from '@/store/ExchangeContext'
 import type { Meme } from '@/data/memes'
 import { axisTicks, makeSeries } from '@/data/series'
@@ -255,15 +255,9 @@ async function loadSeriesForRange(
   signal: AbortSignal | undefined,
   force: boolean,
 ): Promise<{ candles: CandleDto[]; indicative: boolean }> {
-  const real = await fetchCandlesCached(ticker, interval, limit, signal, { force })
-  if (Array.isArray(real) && real.length > 0) {
-    return { candles: real, indicative: false }
-  }
-  const indicative = await fetchQuoteSeriesCached(ticker, interval, limit, signal, { force }).catch(() => [])
-  if (Array.isArray(indicative) && indicative.length > 0) {
-    return { candles: indicative, indicative: true }
-  }
-  return { candles: [], indicative: false }
+  const series = await fetchMarketSeriesCached(ticker, interval, limit, signal, { force })
+  const candles = Array.isArray(series.candles) ? series.candles : []
+  return { candles, indicative: Boolean(series.indicative) && candles.length > 0 }
 }
 
 export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {

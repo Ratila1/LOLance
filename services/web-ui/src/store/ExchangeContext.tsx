@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   cancelOrderBff,
+  fetchAccountSummary,
   fetchInstruments,
   fetchMemesBatch,
   fetchMyOrders,
@@ -12,12 +13,14 @@ import {
   type TradeDto,
 } from '@/api/exchange'
 import {
-  fetchCandlesCached,
   fetchMarketQuotes,
-  fetchQuoteSeriesCached,
+  fetchMarketSeriesBatch,
+  fetchMarketSeriesCached,
   subscribeQuotesStream,
   type MarketQuoteDto,
+  type MarketSeriesDto,
 } from '@/api/marketData'
+import type { MemeApiItem } from '@/api/memes'
 import { MEMES, MEME_ABOUT, MEME_IMAGES, getMeme, type MemeId } from '@/data/memes'
 import { normalizeImageUrl } from '@/utils/images'
 import { useAuth } from '@/store/AuthContext'
@@ -300,20 +303,6 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results = new Array<R>(items.length)
-  let next = 0
-  const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
-    for (;;) {
-      const index = next++
-      if (index >= items.length) return
-      results[index] = await fn(items[index])
-    }
-  })
-  await Promise.all(workers)
-  return results
-}
-
 function toOrderItem(o: OrderDto): ExchangeOrderItem {
   return {
     id: o.orderId,
@@ -408,27 +397,36 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       setSeriesLoading(true)
 
       const results = new Map<string, number[]>()
+      const itemByTicker = new Map(items.map((item) => [item.ticker.toUpperCase(), item]))
       try {
-        await mapLimit(items, 4, async (item) => {
-          const ticker = item.ticker.toUpperCase()
-          const key = `${timeframe}:${ticker}`
-          try {
-            const candles = await fetchCandlesCached(ticker, cfg.interval, cfg.limit, undefined, {
-              force: options.force,
-            })
-            if (!Array.isArray(candles)) return
-            let sourceCandles = candles
-            let indicative = false
-            if (sourceCandles.length === 0) {
-              const fairCandles = await fetchQuoteSeriesCached(ticker, cfg.interval, cfg.limit, undefined, {
+        let seriesList: MarketSeriesDto[] = []
+        try {
+          seriesList = await fetchMarketSeriesBatch(
+            items.map((item) => item.ticker),
+            cfg.interval,
+            cfg.limit,
+          )
+        } catch {
+          // Если batch-запрос недоступен, пробуем получить серии по тикерам.
+          const settled = await Promise.allSettled(
+            items.map(async (item) => {
+              const series = await fetchMarketSeriesCached(item.ticker, cfg.interval, cfg.limit, undefined, {
                 force: options.force,
-              }).catch(() => [])
-              if (Array.isArray(fairCandles) && fairCandles.length > 0) {
-                sourceCandles = fairCandles
-                indicative = true
-              }
-            }
-            const sliced = sourceCandles.slice(-cfg.limit)
+              })
+              return { ticker: item.ticker, series }
+            }),
+          )
+          seriesList = settled.flatMap((result) =>
+            result.status === 'fulfilled' ? [result.value.series] : [],
+          )
+        }
+        for (const series of seriesList) {
+          const item = itemByTicker.get(series.ticker.toUpperCase())
+          if (!item) continue
+          const ticker = item.ticker
+          try {
+            const sliced = (series.candles ?? []).slice(-cfg.limit)
+            const indicative = Boolean(series.indicative)
             const prepared = indicative && sliced.length >= 2
               ? sliced
               : withListingBaseline(sliced, item, {
@@ -439,14 +437,11 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
               .map((candle) => candle.close / 100)
               .filter((value) => Number.isFinite(value))
             if (values.length >= 2) results.set(ticker, values)
-            seriesRequestedAtRef.current.set(key, Date.now())
+            seriesRequestedAtRef.current.set(`${timeframe}:${ticker}`, Date.now())
           } catch {
             // Ошибка одного тикера не валит остальные: строка покажет «нет данных».
-            // Тикер не помечаем загруженным, чтобы следующий запрос мог повторить попытку.
-          } finally {
-            seriesInFlightRef.current.delete(key)
           }
-        })
+        }
         if (results.size > 0 && generation === seriesGenerationRef.current) {
           setSeriesByTimeframe((prev) => {
             const nextBucket = { ...prev[timeframe] }
@@ -454,7 +449,10 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
             return { ...prev, [timeframe]: nextBucket }
           })
         }
+      } catch {
+        // Полный сбой загрузки серий: тикеры не помечаем загруженными до следующей попытки.
       } finally {
+        for (const item of items) seriesInFlightRef.current.delete(`${timeframe}:${item.ticker}`)
         seriesPendingRef.current = Math.max(0, seriesPendingRef.current - 1)
         if (seriesPendingRef.current === 0) setSeriesLoading(false)
       }
@@ -500,19 +498,29 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
         if (signal.aborted) break
 
         try {
-          const [insts, quotes] = await Promise.all([
-            fetchInstruments(signal),
-            fetchMarketQuotes(signal).catch(() => []),
-          ])
+          const insts = await fetchInstruments(signal)
           if (signal.aborted) break
           if (!Array.isArray(insts) || insts.length === 0) {
             throw new Error('На бирже пока нет мемов.')
           }
 
-          const memes = await fetchMemesBatch(insts.map((i) => i.ticker), signal)
+          const needsMemeFallback = insts.some((inst) => inst.meme === undefined)
+          const needsQuoteFallback = insts.some((inst) => inst.marketQuote === undefined)
+          const [fallbackMemes, fallbackQuotes] = await Promise.all([
+            needsMemeFallback ? fetchMemesBatch(insts.map((i) => i.ticker), signal) : Promise.resolve([]),
+            needsQuoteFallback ? fetchMarketQuotes(signal).catch(() => []) : Promise.resolve([]),
+          ])
           if (signal.aborted) break
-          const memeByTicker = new Map(memes.map((m) => [m.ticker.toUpperCase(), m]))
-          const quoteByTicker = new Map(quotes.map((quote) => [quote.ticker.toUpperCase(), quote]))
+
+          const memeByTicker = new Map<string, MemeApiItem>()
+          const quoteByTicker = new Map<string, MarketQuoteDto>()
+          for (const inst of insts) {
+            const tickerUpper = inst.ticker.toUpperCase()
+            if (inst.meme) memeByTicker.set(tickerUpper, inst.meme)
+            if (inst.marketQuote) quoteByTicker.set(tickerUpper, inst.marketQuote)
+          }
+          for (const meme of fallbackMemes) memeByTicker.set(meme.ticker.toUpperCase(), meme)
+          for (const quote of fallbackQuotes) quoteByTicker.set(quote.ticker.toUpperCase(), quote)
 
           const mapped: MarketInstrument[] = insts.map((inst) => {
             const tickerUpper = inst.ticker.toUpperCase()
@@ -615,6 +623,22 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
     }
     setAccountLoading(true)
     try {
+      try {
+        const summary = await fetchAccountSummary({
+          ordersStatus: 'ALL',
+          ordersSize: 100,
+          tradesSize: 50,
+        })
+        if (summary.portfolio) setPortfolio(summary.portfolio)
+        setLiveOrders(summary.orders)
+        setLiveTrades(summary.trades)
+        setCreatedOrders([])
+        setAccountError(null)
+        return Boolean(summary.portfolio)
+      } catch {
+        // Старый BFF без accountSummary: откатываемся на отдельные запросы.
+      }
+
       const [portfolioResult, ordersResult, tradesResult] = await Promise.allSettled([
         fetchPortfolio(),
         fetchMyOrders({ status: 'ALL', size: 100 }),

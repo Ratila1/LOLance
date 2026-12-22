@@ -133,19 +133,121 @@ function installMock(options: MockOptions = {}) {
     if (url === '/api/quotes') return json([])
 
     if (url === '/graphql') {
+      const knownMemes = options.memes ?? MEMES
+      const holdings = options.portfolio ?? { balanceMinor: 100000, reservedMinor: 0, positions: [] }
+      const portfolio = {
+        playerId: 'player-1',
+        displayName: 'Тестер',
+        balanceMinor: holdings.balanceMinor,
+        reservedMinor: holdings.reservedMinor,
+        positions: holdings.positions ?? [],
+      }
+      const orderBook = {
+        ticker: 'AAA',
+        lastPriceMinor: 15000,
+        bids: [],
+        asks: [],
+        asOf: '2026-12-17T10:00:00Z',
+      }
       if (query.includes('GetInstruments')) {
         state.instrumentCalls += 1
         if (options.holdInstruments) return new Promise<Response>(() => {})
         if (state.instrumentCalls <= (options.failInstruments ?? 0)) {
           return new Response('{}', { status: 500 })
         }
-        return json({ data: { instruments: options.instruments ?? INSTRUMENTS } })
+        const instruments = (options.instruments ?? INSTRUMENTS).map((instrument) => ({
+          ...instrument,
+          meme: knownMemes.find((meme) => meme.ticker === instrument.ticker || meme.id === instrument.memeId) ?? null,
+          marketQuote: {
+            ticker: instrument.ticker,
+            lastPriceMinor: instrument.lastPriceMinor,
+            change1mPct: 0,
+            change15mPct: 0,
+            change24hPct: 0,
+            volume15m: 0,
+            asOf: '2026-12-17T10:00:00Z',
+            fairPriceMinor: null,
+            fairChange1mPct: null,
+            fairChange15mPct: null,
+            fairChange24hPct: null,
+            hasTrades: false,
+            initialPriceMinor: instrument.lastPriceMinor,
+          },
+        }))
+        return json({ data: { instruments } })
+      }
+      if (query.includes('GetMarketQuotes')) {
+        return json({ data: { marketQuotes: [] } })
       }
       if (query.includes('GetMemesBatch')) {
         const requested = Array.isArray(variables.tickers) ? (variables.tickers as string[]) : []
-        const known = options.memes ?? MEMES
-        const memes = requested.length ? known.filter((m) => requested.includes(m.ticker)) : known
+        const memes = requested.length ? knownMemes.filter((m) => requested.includes(m.ticker)) : knownMemes
         return json({ data: { memesBatch: memes } })
+      }
+      if (query.includes('GetMarketSeriesBatch')) {
+        const tickers = Array.isArray(variables.tickers) ? (variables.tickers as string[]) : []
+        const interval = String(variables.interval ?? '1m')
+        const byTicker = options.candlesByTicker ?? CANDLES
+        const failedTicker = tickers.find((ticker) => {
+          const key = `${ticker}:${interval}`
+          const call = (state.candleCalls.get(key) ?? 0) + 1
+          return options.failCandle?.(ticker, interval, call) ?? false
+        })
+        if (failedTicker) {
+          return json({
+            errors: [{ message: 'Candles request failed (500)', extensions: { status: 500 } }],
+          })
+        }
+        const series = tickers.map((ticker) => {
+          const key = `${ticker}:${interval}`
+          state.candleCalls.set(key, (state.candleCalls.get(key) ?? 0) + 1)
+          return { ticker, interval, indicative: false, candles: byTicker[ticker] ?? [] }
+        })
+        return json({ data: { marketSeriesBatch: series } })
+      }
+      if (query.includes('GetMarketSeries')) {
+        const ticker = String(variables.ticker ?? '')
+        const interval = String(variables.interval ?? '1m')
+        const key = `${ticker}:${interval}`
+        const call = (state.candleCalls.get(key) ?? 0) + 1
+        state.candleCalls.set(key, call)
+        if (options.failCandle?.(ticker, interval, call)) {
+          return json({
+            errors: [{ message: 'Candles request failed (500)', extensions: { status: 500 } }],
+          })
+        }
+        return json({
+          data: {
+            marketSeries: {
+              ticker,
+              interval,
+              indicative: false,
+              candles: (options.candlesByTicker ?? CANDLES)[ticker] ?? [],
+            },
+          },
+        })
+      }
+      if (query.includes('GetAccountSummary')) {
+        return json({
+          data: {
+            accountSummary: {
+              portfolio,
+              orders: state.orders,
+              trades: [],
+            },
+          },
+        })
+      }
+      if (query.includes('GetTickerLive')) {
+        return json({
+          data: {
+            tickerLive: {
+              ticker: String(variables.ticker ?? 'AAA'),
+              orderBook,
+              trades: [],
+            },
+          },
+        })
       }
       if (query.includes('GetMyOrders')) {
         return json({ data: { myOrders: state.orders } })
@@ -154,25 +256,10 @@ function installMock(options: MockOptions = {}) {
         return json({ data: { trades: [] } })
       }
       if (query.includes('GetPortfolio')) {
-        const holdings = options.portfolio ?? { balanceMinor: 100000, reservedMinor: 0, positions: [] }
-        return json({
-          data: {
-            portfolio: {
-              playerId: 'player-1',
-              displayName: 'Тестер',
-              balanceMinor: holdings.balanceMinor,
-              reservedMinor: holdings.reservedMinor,
-              positions: holdings.positions ?? [],
-            },
-          },
-        })
+        return json({ data: { portfolio } })
       }
       if (query.includes('GetOrderBook')) {
-        return json({
-          data: {
-            orderBook: { ticker: 'AAA', lastPriceMinor: 15000, bids: [], asks: [], asOf: '2026-12-17T10:00:00Z' },
-          },
-        })
+        return json({ data: { orderBook } })
       }
       if (query.includes('PlaceOrder')) {
         state.placeCalls += 1

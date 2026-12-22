@@ -44,6 +44,9 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 | `MM_MAX_BACKOFF_SECONDS` | `30` | cap applied to `Retry-After` and to the retry backoff |
 | `MM_MAX_REQUESTS_PER_SECOND` | `40` | client-side request pacing, below the exchange's 50 rps limit for `MARKET_MAKER` |
 | `MM_FAILURE_BACKOFF_MAX_SECONDS` | `60` | cap of the per-ticker exponential backoff after a failed reprice |
+| `MM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `5` | consecutive failures within the window that trip the circuit breaker open |
+| `MM_CIRCUIT_BREAKER_WINDOW_MS` | `60000` | time window (ms) for counting failures toward the circuit breaker threshold |
+| `MM_CIRCUIT_BREAKER_COOLDOWN_MS` | `30000` | how long (ms) the circuit stays open before allowing a trial call |
 | `SERVER_PORT` | `8093` | HTTP port (actuator only) |
 | `MM_LOG_LEVEL` | `INFO` | logger level for `io.lolance.marketmaker` |
 
@@ -127,6 +130,11 @@ One cycle (all calls share one budget, `MM_CYCLE_BUDGET_MS`):
   every refresh.
 - 429 — `Retry-After` (delta-seconds or HTTP-date) is clamped to `MM_MAX_BACKOFF_SECONDS`, the whole
   client enters a backoff window and the cycle is deferred; the rejected call is never retried inline.
+- Circuit breaker — after `MM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` failures within
+  `MM_CIRCUIT_BREAKER_WINDOW_MS`, the whole client opens for `MM_CIRCUIT_BREAKER_COOLDOWN_MS` and all
+  calls fail fast without I/O. After cooldown, a single trial call is allowed: success closes the
+  circuit, failure reopens it. This prevents a repeatedly failing exchange from being hammered every
+  cycle.
 - 502/503/504 and transport errors — retried once with the exact same `HttpRequest`, so an order
   retry reuses its `Idempotency-Key`, after a jittered exponential delay that respects `Retry-After`.
 - Requests are paced client-side to `MM_MAX_REQUESTS_PER_SECOND`; pacing and every call take their

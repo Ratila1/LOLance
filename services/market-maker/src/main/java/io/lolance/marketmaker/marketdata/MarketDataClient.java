@@ -1,6 +1,5 @@
 package io.lolance.marketmaker.marketdata;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.lolance.marketmaker.config.MarketMakerProperties;
 import io.lolance.marketmaker.http.Deadline;
 import io.lolance.marketmaker.http.HttpSupport;
@@ -179,11 +178,9 @@ public class MarketDataClient {
     private record HypeSample(double index, double velocity, Instant computedAt) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
     record HypeBatch(List<HypeItem> items) {
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
     record HypeItem(
             String ticker,
             Double index,

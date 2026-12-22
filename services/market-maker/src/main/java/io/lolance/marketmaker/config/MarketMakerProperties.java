@@ -38,7 +38,10 @@ public record MarketMakerProperties(
         long maxBackoffSeconds,
         int maxRequestsPerSecond,
         long failureBackoffMaxSeconds,
-        double repriceRelativeThreshold
+        double repriceRelativeThreshold,
+        int circuitBreakerFailureThreshold,
+        long circuitBreakerWindowMs,
+        long circuitBreakerCooldownMs
 ) {
 
     public MarketMakerProperties {
@@ -112,6 +115,18 @@ public record MarketMakerProperties(
             throw new IllegalArgumentException(
                     "mm.failure-backoff-max-seconds must be >= 1, got " + failureBackoffMaxSeconds);
         }
+        if (circuitBreakerFailureThreshold < 1) {
+            throw new IllegalArgumentException(
+                    "mm.circuit-breaker-failure-threshold must be >= 1, got " + circuitBreakerFailureThreshold);
+        }
+        if (circuitBreakerWindowMs < 100) {
+            throw new IllegalArgumentException(
+                    "mm.circuit-breaker-window-ms must be >= 100, got " + circuitBreakerWindowMs);
+        }
+        if (circuitBreakerCooldownMs < 1000) {
+            throw new IllegalArgumentException(
+                    "mm.circuit-breaker-cooldown-ms must be >= 1000, got " + circuitBreakerCooldownMs);
+        }
     }
 
     /** The API key must never reach a log line, so the generated record {@code toString} is masked. */
@@ -141,6 +156,9 @@ public record MarketMakerProperties(
                 + ", maxBackoffSeconds=" + maxBackoffSeconds
                 + ", maxRequestsPerSecond=" + maxRequestsPerSecond
                 + ", failureBackoffMaxSeconds=" + failureBackoffMaxSeconds
-                + ", repriceRelativeThreshold=" + repriceRelativeThreshold + "]";
+                + ", repriceRelativeThreshold=" + repriceRelativeThreshold
+                + ", circuitBreakerFailureThreshold=" + circuitBreakerFailureThreshold
+                + ", circuitBreakerWindowMs=" + circuitBreakerWindowMs
+                + ", circuitBreakerCooldownMs=" + circuitBreakerCooldownMs + "]";
     }
 }

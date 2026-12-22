@@ -56,6 +56,7 @@ function installMock({
     const url = String(input)
     const body = init?.body ? JSON.parse(String(init.body)) : {}
     const query = String(body.query ?? '')
+    const variables = (body.variables ?? {}) as Record<string, unknown>
 
     if (url.includes('/api/candles/')) {
       return Promise.resolve(failCandles ? new Response('{}', { status: 500 }) : Response.json(candles))
@@ -66,9 +67,106 @@ function installMock({
         if (failInstruments && !allowInstruments()) {
           return Promise.resolve(new Response('{}', { status: 500 }))
         }
-        return json({ data: { instruments: [pepeInstrument] } })
+        return json({
+          data: {
+            instruments: [
+              {
+                ...pepeInstrument,
+                meme: pepeMeme,
+                marketQuote: {
+                  ticker: 'PEPE',
+                  lastPriceMinor: 15000,
+                  change1mPct: 0,
+                  change15mPct: 0,
+                  change24hPct: 0,
+                  volume15m: 0,
+                  asOf: '2026-12-17T10:00:00Z',
+                  fairPriceMinor: null,
+                  fairChange1mPct: null,
+                  fairChange15mPct: null,
+                  fairChange24hPct: null,
+                  hasTrades: false,
+                  initialPriceMinor: 15000,
+                },
+              },
+            ],
+          },
+        })
       }
+      if (query.includes('GetMarketQuotes')) return json({ data: { marketQuotes: [] } })
       if (query.includes('GetMemesBatch')) return json({ data: { memesBatch: [pepeMeme] } })
+      if (query.includes('GetMarketSeriesBatch')) {
+        const tickers = Array.isArray(variables.tickers) ? (variables.tickers as string[]) : []
+        const interval = String(variables.interval ?? '1m')
+        if (failCandles) {
+          return json({
+            errors: [{ message: 'Candles request failed (500)', extensions: { status: 500 } }],
+          })
+        }
+        return json({
+          data: {
+            marketSeriesBatch: tickers.map((ticker) => ({
+              ticker,
+              interval,
+              indicative: false,
+              candles,
+            })),
+          },
+        })
+      }
+      if (query.includes('GetMarketSeries')) {
+        const ticker = String(variables.ticker ?? 'PEPE')
+        const interval = String(variables.interval ?? '1m')
+        if (failCandles) {
+          return json({
+            errors: [{ message: 'Candles request failed (500)', extensions: { status: 500 } }],
+          })
+        }
+        return json({
+          data: {
+            marketSeries: {
+              ticker,
+              interval,
+              indicative: false,
+              candles,
+            },
+          },
+        })
+      }
+      if (query.includes('GetAccountSummary')) {
+        return json({
+          data: {
+            accountSummary: {
+              portfolio: {
+                playerId: 'player-1',
+                displayName: 'Тестер',
+                balanceMinor: 100000,
+                reservedMinor: 0,
+                positions: [],
+              },
+              orders: [],
+              trades: [],
+            },
+          },
+        })
+      }
+      if (query.includes('GetTickerLive')) {
+        return json({
+          data: {
+            tickerLive: {
+              ticker: 'PEPE',
+              orderBook: {
+                ticker: 'PEPE',
+                lastPriceMinor: 15000,
+                bids: [],
+                asks: [],
+                asOf: '2026-12-17T10:00:00Z',
+              },
+              trades: [],
+            },
+          },
+        })
+      }
       if (query.includes('GetOrderBook')) {
         return json({
           data: {
