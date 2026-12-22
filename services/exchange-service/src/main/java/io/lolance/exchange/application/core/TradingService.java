@@ -1,5 +1,6 @@
 package io.lolance.exchange.application.core;
 
+import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import io.lolance.exchange.api.dto.ExchangeDtos;
@@ -330,6 +331,22 @@ public class TradingService {
             int pageSize = 500;
             for (int offset = 0; ; offset += pageSize) {
                 var page = accountRepository.findReconcilePage(pageSize, offset);
+                List<UUID> playerIds = page.stream()
+                        .filter(row -> row.displayName() != null && row.kind() != null)
+                        .map(AccountRepository.ReconcileRow::playerId)
+                        .toList();
+                Map<UUID, List<ExchangeDtos.PositionResponse>> positionsByPlayer = positionRepository
+                        .findNonZeroByPlayerIds(playerIds)
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                Position::playerId,
+                                Collectors.mapping(
+                                        p -> new ExchangeDtos.PositionResponse(
+                                                p.ticker(), p.quantity(), p.reservedQuantity(), p.avgPriceMinor()),
+                                        Collectors.toList()
+                                )
+                        ));
+
                 for (var row : page) {
                     if (row.displayName() == null || row.kind() == null) {
                         log.warn("reconcile: account {} has no player row, skipping", row.playerId());
@@ -337,7 +354,8 @@ public class TradingService {
                     }
                     entries.add(new ExchangeDtos.PortfolioReconcileEntry(
                             row.playerId(), row.displayName(), row.kind(),
-                            row.balanceMinor(), row.reservedMinor()
+                            row.balanceMinor(), row.reservedMinor(),
+                            positionsByPlayer.getOrDefault(row.playerId(), List.of())
                     ));
                 }
                 if (page.size() < pageSize) {

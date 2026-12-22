@@ -12,7 +12,15 @@
         "displayName": "Alice",
         "kind": "HUMAN",
         "balanceMinor": 987000,
-        "reservedMinor": 13000
+        "reservedMinor": 13000,
+        "positions": [
+          {
+            "ticker": "STONKS",
+            "quantity": 10,
+            "reservedQuantity": 2,
+            "avgPriceMinor": 1200
+          }
+        ]
       }
     ]
   }

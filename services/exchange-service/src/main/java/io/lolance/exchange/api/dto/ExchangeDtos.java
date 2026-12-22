@@ -158,8 +158,18 @@ public final class ExchangeDtos {
             String displayName,
             String kind,
             long balanceMinor,
-            long reservedMinor
+            long reservedMinor,
+            List<PositionResponse> positions
     ) {
+        public PortfolioReconcileEntry(
+                UUID playerId,
+                String displayName,
+                String kind,
+                long balanceMinor,
+                long reservedMinor
+        ) {
+            this(playerId, displayName, kind, balanceMinor, reservedMinor, List.of());
+        }
     }
 
     @Schema(name = "PlayerMe")

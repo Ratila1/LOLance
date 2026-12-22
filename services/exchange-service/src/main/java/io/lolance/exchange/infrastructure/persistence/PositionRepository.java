@@ -6,6 +6,7 @@ import org.jooq.Field;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -63,6 +64,18 @@ public class PositionRepository {
                 .from(POSITIONS)
                 .where(POSITIONS.PLAYER_ID.eq(playerId))
                 .orderBy(POSITIONS.TICKER.asc())
+                .fetch(this::map);
+    }
+
+    public List<Position> findNonZeroByPlayerIds(Collection<UUID> playerIds) {
+        if (playerIds == null || playerIds.isEmpty()) {
+            return List.of();
+        }
+        return dsl.select(POSITIONS.PLAYER_ID, POSITIONS.TICKER, POSITIONS.QUANTITY,
+                        POSITIONS.RESERVED_QUANTITY, POSITIONS.AVG_PRICE_MINOR, COST_MINOR)
+                .from(POSITIONS)
+                .where(POSITIONS.PLAYER_ID.in(playerIds).and(POSITIONS.QUANTITY.gt(0L)))
+                .orderBy(POSITIONS.PLAYER_ID.asc(), POSITIONS.TICKER.asc())
                 .fetch(this::map);
     }
 

@@ -95,6 +95,20 @@ class ExchangeApiEdgeCasesIT {
 
         Resp rec = get("/internal/reconcile/portfolios", Map.of("X-Internal-Token", "test-internal-token-test-token-123456789"));
         assertThat(rec.status).isEqualTo(200);
+        List<Map<String, Object>> reconcileEntries = rec.list().stream()
+                .map(o -> (Map<String, Object>) o)
+                .toList();
+        Map<String, Object> mmEntry = reconcileEntries.stream()
+                .filter(e -> mmId.equals(e.get("playerId")))
+                .findFirst()
+                .orElseThrow();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> mmPositions = (List<Map<String, Object>>) mmEntry.get("positions");
+        assertThat(mmPositions).hasSize(1);
+        assertThat(mmPositions.get(0)).containsEntry("ticker", "ABC");
+        assertThat(((Number) mmPositions.get(0).get("quantity")).longValue()).isEqualTo(100L);
+        assertThat(((Number) mmPositions.get(0).get("reservedQuantity")).longValue()).isEqualTo(0L);
+        assertThat(((Number) mmPositions.get(0).get("avgPriceMinor")).longValue()).isEqualTo(100L);
         // Old path is not in the contract: must not be routed (404/401).
         Resp oldPath = get("/api/internal/reconcile/portfolios", Map.of("X-Internal-Token", "test-internal-token-test-token-123456789"));
         assertThat(oldPath.status).isIn(401, 404);
