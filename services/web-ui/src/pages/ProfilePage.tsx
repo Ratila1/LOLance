@@ -6,6 +6,7 @@ import { Ticker } from '@/components/layout/Ticker'
 import { SubscriptionForm } from '@/components/notifications/SubscriptionForm'
 import { SubscriptionsList } from '@/components/notifications/SubscriptionsList'
 import { TelegramLinkCard } from '@/components/notifications/TelegramLinkCard'
+import { MiniGamesHub } from '@/components/minigames/MiniGamesHub'
 import { DemoTradingGameModal } from '@/components/profile/DemoTradingGameModal'
 import { ButtonLink } from '@/components/ui/Button'
 import { BellIcon } from '@/components/ui/icons'
@@ -16,10 +17,10 @@ import { useNotifications } from '@/store/NotificationsContext'
 import { formatInt, formatPrice } from '@/utils/format'
 
 const FOLLOWING_STORAGE_KEY = 'lolance_social_following'
-type ProfileTab = 'overview' | 'subscribe' | 'subscriptions'
+type ProfileTab = 'overview' | 'subscribe' | 'subscriptions' | 'minigames'
 
 function resolveTab(raw: string | null): ProfileTab {
-  if (raw === 'subscribe' || raw === 'subscriptions') return raw
+  if (raw === 'subscribe' || raw === 'subscriptions' || raw === 'minigames') return raw
   return 'overview'
 }
 
@@ -215,12 +216,25 @@ export default function ProfilePage() {
               </button>
               <button
                 type="button"
-                className="btn btn--primary btn--sm"
-                style={{ marginLeft: 'auto' }}
-                onClick={() => setDemoGameOpen(true)}
+                role="tab"
+                className="tab"
+                aria-selected={activeTab === 'minigames'}
+                onClick={() => setTab('minigames')}
               >
-                Демо счёт
+                Мини игры
               </button>
+              <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Link className="btn btn--sm" to="/minigames">
+                  Лудка
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => setDemoGameOpen(true)}
+                >
+                  Демо счёт
+                </button>
+              </div>
             </div>
 
             {activeTab === 'overview' && (
@@ -479,6 +493,10 @@ export default function ProfilePage() {
 
             {activeTab === 'subscriptions' && (
               <SubscriptionsList onCreateClick={() => setTab('subscribe')} />
+            )}
+
+            {activeTab === 'minigames' && (
+              <MiniGamesHub />
             )}
           </div>
         )}
