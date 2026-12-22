@@ -81,6 +81,7 @@ services:
       REDIS_PORT: "6379"
       KAFKA_BOOTSTRAP: kafka:29092
       EXCHANGE_MEMES_TOPIC: "${EXCHANGE_MEMES_TOPIC:-MEME_PUBLISH}"
+      EXCHANGE_OUTBOX_RETENTION_HOURS: "${EXCHANGE_OUTBOX_RETENTION_HOURS:-1}"
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}
       ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in deploy/.env}
@@ -540,8 +541,8 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:${DEBEZIUM_PORT:-8086}:8083"
     environment:
       BOOTSTRAP_SERVERS: "kafka:29092"
-      CONFIG_PROVIDERS: env
-      CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
       GROUP_ID: "debezium-connect-cluster"
       CONFIG_STORAGE_TOPIC: "connect_configs"
       OFFSET_STORAGE_TOPIC: "connect_offsets"
@@ -618,13 +619,56 @@ services:
           name="$$1"
           file="$$2"
           echo "Registering Debezium connector: $$name from $$file"
-          payload="$$(awk 'BEGIN{p=0} /"config": \{/{print "{"; p=1; next} p{if ($$0 ~ /^  \}/) {print "}"; p=0} else print}' "$$file")"
-          curl -sf -X PUT -H "Content-Type: application/json" \
-            --data-binary "$$payload" \
-            "$$CONNECT_URL/connectors/$$name/config" >/dev/null
+          payload="$$(tr -d '\r' < "$$file" | awk 'BEGIN{p=0} /"config": \{/{print "{"; p=1; next} p{if ($$0 ~ /^  \}/) {print "}"; p=0} else print}')"
+          attempt=1
+          while [ "$$attempt" -le 10 ]; do
+            response_file="/tmp/$$name.register.response"
+            code="$$(curl -sS -o "$$response_file" -w '%{http_code}' -X PUT \
+              -H "Content-Type: application/json" \
+              --data-binary "$$payload" \
+              "$$CONNECT_URL/connectors/$$name/config" || true)"
+            if [ "$$code" = "200" ] || [ "$$code" = "201" ]; then
+              echo "Registered connector $$name (HTTP $$code)"
+              return 0
+            fi
+            echo "Registration of $$name failed (attempt $$attempt, HTTP $$code):" >&2
+            cat "$$response_file" >&2 || true
+            echo "" >&2
+            if [ "$$attempt" -eq 10 ]; then
+              echo "Unable to register Debezium connector $$name" >&2
+              return 1
+            fi
+            attempt=$$((attempt + 1))
+            sleep 3
+          done
+        }
+        wait_running() {
+          name="$$1"
+          attempt=1
+          while [ "$$attempt" -le 30 ]; do
+            status_file="/tmp/$$name.status"
+            if curl -sf -o "$$status_file" "$$CONNECT_URL/connectors/$$name/status"; then
+              status="$$(tr -d '\n\r' < "$$status_file")"
+              if echo "$$status" | grep -q '"state":"FAILED"'; then
+                echo "Connector $$name has a FAILED task: $$status" >&2
+                return 1
+              fi
+              running="$$(echo "$$status" | grep -o '"state":"RUNNING"' | wc -l | tr -d ' ')"
+              if [ "$$running" -ge 2 ]; then
+                echo "Connector $$name is RUNNING"
+                return 0
+              fi
+            fi
+            attempt=$$((attempt + 1))
+            sleep 2
+          done
+          echo "Connector $$name did not reach RUNNING: $$(cat "$$status_file" 2>/dev/null || true)" >&2
+          return 1
         }
         register "$$DEBEZIUM_CONNECTOR_NAME" /configs/memeservice.json
         register "$$EXCHANGE_DEBEZIUM_CONNECTOR_NAME" /configs/exchange.json
+        wait_running "$$DEBEZIUM_CONNECTOR_NAME"
+        wait_running "$$EXCHANGE_DEBEZIUM_CONNECTOR_NAME"
         echo "Active connectors:"
         curl -sf "$$CONNECT_URL/connectors"
         echo ""

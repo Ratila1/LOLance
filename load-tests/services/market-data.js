@@ -28,7 +28,7 @@ const rate = envInt('RATE', 50);
 
 export const options = {
   scenarios: {
-    market_data_read: arrivalScenario('marketDataRead', rate),
+    market_data_read: arrivalScenario('default', rate),
   },
   setupTimeout: '180s',
   thresholds: serviceThresholds({

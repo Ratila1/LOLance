@@ -4,9 +4,6 @@
     "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
     "tasks.max": "${env:DEBEZIUM_TASKS_MAX}",
 
-    "config.providers": "env",
-    "config.providers.env.class": "org.apache.kafka.common.config.provider.EnvVarConfigProvider",
-
     "key.converter": "org.apache.kafka.connect.storage.StringConverter",
     "value.converter": "org.apache.kafka.connect.storage.StringConverter",
 

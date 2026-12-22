@@ -17,7 +17,7 @@ const rate = envInt('RATE', 20);
 
 export const options = {
   scenarios: {
-    market_maker_actuator: arrivalScenario('marketMakerActuator', rate),
+    market_maker_actuator: arrivalScenario('default', rate),
   },
   setupTimeout: '60s',
   thresholds: serviceThresholds({

@@ -20,7 +20,7 @@ const http429 = new Counter('http_429_total');
 
 export const options = {
   scenarios: {
-    exchange_mixed: arrivalScenario('exchangeMixed', rate),
+    exchange_mixed: arrivalScenario('default', rate),
   },
   setupTimeout: '180s',
   thresholds: serviceThresholds({
