@@ -3,7 +3,6 @@ package io.lolance.marketmaker.exchange;
 import io.lolance.marketmaker.config.MarketMakerProperties;
 import io.lolance.marketmaker.exchange.model.Instrument;
 import io.lolance.marketmaker.exchange.model.Order;
-import io.lolance.marketmaker.exchange.model.OrderBook;
 import io.lolance.marketmaker.exchange.model.PlaceOrderRequest;
 import io.lolance.marketmaker.exchange.model.Portfolio;
 import io.lolance.marketmaker.http.Deadline;
@@ -32,8 +31,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -81,6 +82,15 @@ public class ExchangeClient {
     private final Duration maxBackoff;
     private final AtomicLong backoffUntilNanos = new AtomicLong(0L);
 
+    /** Circuit breaker: guards against hammering a repeatedly failing exchange. */
+    private enum CircuitState { CLOSED, OPEN, HALF_OPEN }
+    private final int circuitBreakerFailureThreshold;
+    private final long circuitBreakerWindowNanos;
+    private final long circuitBreakerCooldownNanos;
+    private final AtomicReference<CircuitState> circuitState = new AtomicReference<>(CircuitState.CLOSED);
+    private final ConcurrentLinkedDeque<Long> failureTimestamps = new ConcurrentLinkedDeque<>();
+    private final AtomicLong circuitOpenedAtNanos = new AtomicLong(0L);
+
     public ExchangeClient(MarketMakerProperties properties, HttpTransport transport, RequestPacer pacer,
                           TimeSource time) {
         this.transport = transport;
@@ -90,17 +100,15 @@ public class ExchangeClient {
         this.apiKey = properties.apiKey();
         this.requestTimeout = Duration.ofMillis(properties.requestTimeoutMs());
         this.maxBackoff = Duration.ofSeconds(properties.maxBackoffSeconds());
+        this.circuitBreakerFailureThreshold = properties.circuitBreakerFailureThreshold();
+        this.circuitBreakerWindowNanos = properties.circuitBreakerWindowMs() * 1_000_000L;
+        this.circuitBreakerCooldownNanos = properties.circuitBreakerCooldownMs() * 1_000_000L;
     }
 
     public List<Instrument> listInstruments(Deadline deadline) {
         Instrument[] instruments = parse(execute("GET", "/api/instruments", null, null, deadline),
                 Instrument[].class, "instruments");
         return java.util.Arrays.stream(instruments).filter(Objects::nonNull).toList();
-    }
-
-    public OrderBook getOrderbook(String ticker, Deadline deadline) {
-        return parse(execute("GET", "/api/orderbook/" + HttpSupport.encodePath(ticker), null, null, deadline),
-                OrderBook.class, "orderbook");
     }
 
     /**
@@ -153,6 +161,7 @@ public class ExchangeClient {
                                 Deadline deadline, int... okStatuses) {
         int[] accepted = okStatuses.length == 0 ? new int[]{200} : okStatuses;
         for (int attempt = 1; ; attempt++) {
+            checkCircuit();
             failFastDuringBackoff();
             pacer.await(deadline);
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl + pathAndQuery))
@@ -174,6 +183,7 @@ public class ExchangeClient {
             try {
                 response = transport.send(builder, requestTimeout, deadline);
             } catch (TransportException e) {
+                recordFailure();
                 if (!e.retryable() || attempt >= MAX_ATTEMPTS) {
                     throw ExchangeApiException.Unavailable.protocol(e.code(), "exchange transport failure: " + e.code());
                 }
@@ -182,16 +192,20 @@ public class ExchangeClient {
                 continue;
             }
             if (isAccepted(response.status(), accepted)) {
+                recordSuccess();
                 return response;
             }
             if (response.status() == 429) {
+                recordFailure();
                 throw applyBackoff(response);
             }
             if (RETRYABLE_STATUS.contains(response.status()) && attempt < MAX_ATTEMPTS) {
+                recordFailure();
                 log.debug("reason=retryable_status status={} attempt={}", response.status(), attempt);
                 sleepBackoff(attempt, retryAfter(response), deadline);
                 continue;
             }
+            recordFailure();
             throw mapStatus(response);
         }
     }
@@ -204,6 +218,68 @@ public class ExchangeClient {
             throw new ExchangeApiException.RateLimited(
                     "RATE_LIMITED", seconds, "exchange backoff window is still active");
         }
+    }
+
+    /**
+     * Circuit breaker guard: rejects calls outright when the exchange has been failing repeatedly,
+     * instead of letting every cycle hammer a broken upstream. States:
+     * <ul>
+     *   <li>CLOSED — calls pass through; failures are counted.</li>
+     *   <li>OPEN — all calls fail fast until the cooldown elapses.</li>
+     *   <li>HALF_OPEN — one trial call is allowed; success closes the circuit, failure reopens it.</li>
+     * </ul>
+     */
+    private void checkCircuit() {
+        CircuitState state = circuitState.get();
+        long now = time.nanoTime();
+        if (state == CircuitState.OPEN) {
+            if (now - circuitOpenedAtNanos.get() >= circuitBreakerCooldownNanos) {
+                circuitState.compareAndSet(CircuitState.OPEN, CircuitState.HALF_OPEN);
+            } else {
+                long remainingMs = (circuitOpenedAtNanos.get() + circuitBreakerCooldownNanos - now + 999_999L) / 1_000_000L;
+                throw ExchangeApiException.Unavailable.protocol(
+                        "CIRCUIT_OPEN", "exchange circuit breaker is open, retry in ~" + remainingMs + " ms");
+            }
+        }
+        pruneFailures(now);
+    }
+
+    private void recordSuccess() {
+        if (circuitState.compareAndSet(CircuitState.HALF_OPEN, CircuitState.CLOSED)) {
+            log.info("reason=circuit_breaker_closed action=exchange_recovered");
+        }
+    }
+
+    private void recordFailure() {
+        failureTimestamps.addLast(time.nanoTime());
+        pruneFailures(time.nanoTime());
+        if (circuitState.get() == CircuitState.HALF_OPEN) {
+            openCircuit();
+            return;
+        }
+        if (circuitState.get() == CircuitState.CLOSED && failureCount() >= circuitBreakerFailureThreshold) {
+            openCircuit();
+        }
+    }
+
+    private void openCircuit() {
+        if (circuitState.compareAndSet(CircuitState.CLOSED, CircuitState.OPEN)
+                || circuitState.compareAndSet(CircuitState.HALF_OPEN, CircuitState.OPEN)) {
+            circuitOpenedAtNanos.set(time.nanoTime());
+            failureTimestamps.clear();
+            log.warn("reason=circuit_breaker_opened threshold={} window_ms={} cooldown_ms={}",
+                    circuitBreakerFailureThreshold, circuitBreakerWindowNanos / 1_000_000L,
+                    circuitBreakerCooldownNanos / 1_000_000L);
+        }
+    }
+
+    private void pruneFailures(long now) {
+        long cutoff = now - circuitBreakerWindowNanos;
+        failureTimestamps.removeIf(ts -> ts < cutoff);
+    }
+
+    private long failureCount() {
+        return failureTimestamps.size();
     }
 
     private ExchangeApiException.RateLimited applyBackoff(RawResponse response) {
