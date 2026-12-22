@@ -19,14 +19,14 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `EXCHANGE_URL` | `http://localhost:8081` | exchange-service base URL |
-| `MARKET_DATA_URL` | `http://localhost:8083` | market-data-service base URL |
+| `EXCHANGE_URL` | `http://localhost:8081` | exchange-service base URL; must be an absolute `http(s)` URL (validated at startup) |
+| `MARKET_DATA_URL` | `http://localhost:8083` | market-data-service base URL; must be an absolute `http(s)` URL (validated at startup) |
 | `MM_API_KEY` | empty | market-maker API key, must equal exchange `BOOTSTRAP_MM_API_KEY`. Empty key is logged as a warning at startup, all authenticated calls then fail with 401 |
 | `MM_REFRESH_MS` | `5000` | refresh loop period (fixed delay) |
 | `MM_INITIAL_DELAY_MS` | `1000` | delay before the first cycle |
 | `MM_SPREAD_MINOR` | `1` | distance between levels, minor units |
 | `MM_LEVELS` | `3` | BUY levels and SELL levels per ticker |
-| `MM_LEVEL_SIZE` | `100` | quantity of each level |
+| `MM_LEVEL_SIZE` | `100` | quantity of each level, `1..10000` (the exchange rejects an order larger than 10000) |
 | `MM_FAIR_K` | `2.0` | fair-price formula `k` (elasticity of the hype level) |
 | `MM_FAIR_H0` | `40000` | fair-price formula `h0`: upper-tail 1-minute index scale (p95 of the live feed); ordinary demand (~1400) stays near base |
 | `MM_FAIR_MOMENTUM_WEIGHT` | `0.4` | weight of the momentum term in the fair-price multiplier |
@@ -36,7 +36,7 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 | `MM_REPRICE_RELATIVE_THRESHOLD` | `0.01` | extra relative deadband: reprice only if fair price moved >= 1% from the last quoted price (`0` disables it) |
 | `MM_SKEW_STRENGTH` | `0.2` | maximum relative fair-price shift caused by inventory, `0..1` (0 disables the skew) |
 | `MM_MAX_POSITION_PER_TICKER` | `20000` | position limit per ticker, shares; the side that would grow the position past it is not quoted (`0` = unlimited) |
-| `MM_HYPE_WINDOW` | `1m` | hype window passed to market-data (current minute, so fades and spikes react immediately) |
+| `MM_HYPE_WINDOW` | `1m` | hype window passed to market-data; one of `1m`, `5m`, `15m`, `1h` (the windows market-data supports) |
 | `MM_HYPE_MAX_AGE_SECONDS` | `600` | hype samples older than this are ignored (quoted at the base price) |
 | `MM_CYCLE_BUDGET_MS` | `2000` | wall-clock budget for one whole cycle |
 | `MM_CONNECT_TIMEOUT_MS` | `1000` | HTTP connect timeout |
@@ -64,8 +64,8 @@ multiplier = clamp(1 + k * level + momentumWeight * momentum,
                    minMultiplier, maxMultiplier)
 fair = base * multiplier                                    // rounded to minor units, min 1
 fair = fair - round(fair * skew * position / maxPosition)   // inventory skew, clamped to ±skew
-bids = fair - spread * (i + 1), i = 0..N-1         // skipped when price <= 0 or position at +cap
-asks = fair + spread * (i + 1), i = 0..N-1         // skipped when price <= 0 or position at -cap
+bids = fair - spread * (i + 1), i = 0..N-1         // skipped when price <= 0; total qty capped by remaining position room
+asks = fair + spread * (i + 1), i = 0..N-1         // skipped when price <= 0; total qty capped by sellable shares (long-only exchange)
 ```
 
 `hype` is the 1-minute index (`views*1 + likes*5 + reposts*20`, decayed with the configured half-life)
@@ -93,25 +93,34 @@ One cycle (all calls share one budget, `MM_CYCLE_BUDGET_MS`):
 
 1. `GET /api/instruments`; only `TRADING` instruments with a usable base price are quoted.
 2. `GET /api/orders` is paged (`status=OPEN` and `status=PARTIALLY_FILLED`, `size=100`, `page=0,1,…`)
-   until a short page comes back. A single page is not enough: the exchange caps `size` at 100 and
-   returns no total, so with 17+ quoted tickers one page hides part of the book and the bot would
-   place duplicate orders next to the invisible ones.
-3. `GET /api/portfolio` supplies the position per ticker. It is the only inventory source; when it is
-   unavailable the previous values are kept (the inventory gauges then go stale on purpose, and
-   `mm_inventory_unavailable_total` counts it) instead of being replaced by a net-filled
-   approximation that is off by orders of magnitude.
+   until a short page comes back, bounded by the cycle deadline rather than a fixed page cap. A
+   single page is not enough: the exchange caps `size` at 100 and returns no total, so with 17+
+   quoted tickers one page hides part of the book and the bot would place duplicate orders next to
+   the invisible ones. A misbehaving exchange that keeps returning full pages fails the cycle at
+   the deadline instead of silently truncating the list.
+3. `GET /api/portfolio` supplies the position per ticker. It is the only inventory source; after a
+   first successful load, an unavailable portfolio keeps the previous values (the inventory gauges
+   then go stale on purpose, and `mm_inventory_unavailable_total` counts it) instead of being
+   replaced by a net-filled approximation. On a cold start there are no previous values, so quoting
+   is skipped until the first portfolio snapshot arrives; no orders are placed against a fabricated
+   zero position.
 4. Hype for all quoted tickers in one batch request. Samples older than `MM_HYPE_MAX_AGE_SECONDS` are
    dropped and logged per ticker, as is a ticker missing from the response. If market-data fails,
    `hype = 0` (`fair = base`) and one `WARN reason=hype_unavailable` is logged per cycle.
-5. Tickers that disappeared or became non-`TRADING` are dropped: their own open orders are cancelled,
-   their fair-price gauge is removed, quoting stops. This also works after a restart, because the
-   cancellation set is derived from the bot's own resting orders, not only from in-memory state.
-6. A resting level is considered in sync only when it is **unfilled** and its quantity equals
-   `MM_LEVEL_SIZE`, so a partial fill is topped up and a changed level size is applied. Otherwise the
+5. Tickers that disappeared, became non-`TRADING`, or lost a usable base price (`basePriceMinor <= 0`)
+   are dropped: their own open orders are cancelled, their fair-price gauge is removed, quoting
+   stops. This also works after a restart, because the cancellation set is derived from the bot's
+   own resting orders, not only from in-memory state.
+6. A resting level is considered in sync only when it is **unfilled** and its quantity matches the
+   plan exactly, so a partial fill is topped up and a changed level size is applied. Otherwise the
    ticker's own orders are cancelled and the plan is placed: `N` LIMIT BUY below fair and `N` LIMIT
    SELL above fair, one fresh `Idempotency-Key` (UUID) per new order, stopping at the first error and
    recording what actually rests. An unchanged fair with matching resting orders causes no
-   `POST`/`DELETE` traffic at all.
+   `POST`/`DELETE` traffic at all. Ask quantities are capped by the sellable share count and bid
+   quantities by the remaining position room, so no side can cross its limit or sell shares the
+   bot does not hold; the exchange is long-only. If cancelling any old quote fails (other than
+   404/409 "already gone"), placement is skipped and the ticker backs off, so replacement orders are
+   never stacked next to surviving old ones.
 7. Each cycle starts at a different ticker (round-robin offset), so a cycle that runs out of budget or
    rate limit does not starve the same tail of the ticker list every time.
 8. Each ticker has its own `ReentrantLock` (one cycle holds the loop lock), so orders for one book are
@@ -119,7 +128,9 @@ One cycle (all calls share one budget, `MM_CYCLE_BUDGET_MS`):
 
 ### Failure handling
 
-- 401 — typed `Unauthorized`, cycle aborted, `reason=unauthorized hint=check_MM_API_KEY`, no key logged.
+- 401 — typed `Unauthorized`; any read, portfolio, cancel or placement path propagates it, the
+  cycle is aborted with `WARN reason=unauthorized hint=check_MM_API_KEY` (never the key itself),
+  `result=unauthorized`, and no further orders are placed in that cycle.
 - 404 / 409 — typed `NotFound` / `Conflict`; the ticker is skipped for the cycle. When cancelling,
   404/409 mean "already gone" and are ignored. (The exchange never answers 409 for a self-crossing
   order — it simply skips the bot's own resting orders — so 409 on `POST` means `INSTRUMENT_DELISTED`
@@ -130,11 +141,13 @@ One cycle (all calls share one budget, `MM_CYCLE_BUDGET_MS`):
   every refresh.
 - 429 — `Retry-After` (delta-seconds or HTTP-date) is clamped to `MM_MAX_BACKOFF_SECONDS`, the whole
   client enters a backoff window and the cycle is deferred; the rejected call is never retried inline.
-- Circuit breaker — after `MM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` failures within
-  `MM_CIRCUIT_BREAKER_WINDOW_MS`, the whole client opens for `MM_CIRCUIT_BREAKER_COOLDOWN_MS` and all
-  calls fail fast without I/O. After cooldown, a single trial call is allowed: success closes the
-  circuit, failure reopens it. This prevents a repeatedly failing exchange from being hammered every
-  cycle.
+  429 counts as reachability, not as a circuit-breaker failure.
+- Circuit breaker — after `MM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` consecutive failed logical calls
+  within `MM_CIRCUIT_BREAKER_WINDOW_MS` (a successful call resets the streak; one logical call counts
+  at most once, however many transport retries it used), the whole client opens for
+  `MM_CIRCUIT_BREAKER_COOLDOWN_MS` and all calls fail fast without I/O. After cooldown, one trial
+  call is allowed (concurrent calls fail fast while it is in flight): success closes the circuit,
+  failure reopens it. This prevents a repeatedly failing exchange from being hammered every cycle.
 - 502/503/504 and transport errors — retried once with the exact same `HttpRequest`, so an order
   retry reuses its `Idempotency-Key`, after a jittered exponential delay that respects `Retry-After`.
 - Requests are paced client-side to `MM_MAX_REQUESTS_PER_SECOND`; pacing and every call take their
@@ -142,7 +155,9 @@ One cycle (all calls share one budget, `MM_CYCLE_BUDGET_MS`):
 - Two replicas quoting with the same key are detected (`foreign_quotes_detected`): the affected ticker
   is skipped and an `ERROR` is logged rather than fighting over the book.
 - One `HttpClient` is created per client at startup with connect and per-request timeouts and a
-  virtual-thread executor; response bodies are read through a 4 MB limit.
+  virtual-thread executor; response bodies are read by a bounded subscriber through a 4 MB limit and
+  the whole response including the body is bounded by the cycle deadline (a stalled body times out
+  and is cancelled instead of blocking the scheduler).
 
 ## Metrics
 
@@ -151,7 +166,7 @@ One cycle (all calls share one budget, `MM_CYCLE_BUDGET_MS`):
 | `mm_orders_placed_total` | counter | `side`, `result` (`success`/`error`) | every order placement attempt |
 | `mm_fair_price` | gauge | `ticker` | last computed fair price |
 | `mm_inventory` | gauge | `ticker` | shares held, from `GET /api/portfolio` |
-| `mm_cycle_finished_total` | counter | `result` (`ok`/`rate_limited`/`budget_exhausted`/`failed`) | cycle outcomes |
+| `mm_cycle_finished_total` | counter | `result` (`ok`/`rate_limited`/`budget_exhausted`/`unauthorized`/`failed`) | cycle outcomes |
 | `mm_quote_failures_total` | counter | `code` | quoting failures by exchange error code |
 | `mm_inventory_unavailable_total` | counter | — | portfolio reads that failed |
 | `mm_foreign_quotes_total` | counter | — | open orders this instance did not place |
@@ -173,7 +188,8 @@ before the second replica may start the cycle.
 1. **Refilling after fills.** Cancel/replace is triggered by a fair move above the threshold *or* by a
    resting-level mismatch (an order was filled/cancelled/partially filled, or the level size changed).
 2. **Empty API key** does not fail startup (per requirements); it logs a warning and the exchange
-   answers 401, which is logged once per cycle.
+   answers 401, which aborts the cycle with `reason=unauthorized` (WARN, no stack trace) once per
+   cycle.
 3. **Structured logging**: ECS JSON on stdout via `logging.structured.format.console=ecs`.
 
 ## Build, test, run

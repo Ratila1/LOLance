@@ -77,8 +77,8 @@ public final class QuotingStrategy {
         if (levels < 1) {
             throw new IllegalArgumentException("levels must be >= 1");
         }
-        if (levelSize < 1) {
-            throw new IllegalArgumentException("levelSize must be >= 1");
+        if (levelSize < 1 || levelSize > 10_000) {
+            throw new IllegalArgumentException("levelSize must be in [1, 10000]");
         }
         if (!Double.isFinite(k) || k < 0) {
             throw new IllegalArgumentException("k must be finite and >= 0");
@@ -178,30 +178,75 @@ public final class QuotingStrategy {
      */
     public QuotePlan plan(String ticker, long listingPriceMinor, double hype, double velocity,
                           long position, long maxPosition) {
+        return plan(ticker, listingPriceMinor, hype, velocity, position,
+                Math.max(0L, position), maxPosition);
+    }
+
+    /**
+     * Builds the quote plan capped by the shares that can back the ask side and by the remaining
+     * position room on both sides.
+     *
+     * @param position        the bot's long position in this ticker (shares)
+     * @param sellableShares  shares available to back asks (free plus reservations that will be
+     *                        released before replacement); capped by {@code max(0, position)}
+     * @param maxPosition     cap per ticker; {@code 0} disables the cap and the skew
+     */
+    public QuotePlan plan(String ticker, long listingPriceMinor, double hype, double velocity,
+                          long position, long sellableShares, long maxPosition) {
         long fair = withInventorySkew(fairPriceMinor(listingPriceMinor, hype, velocity), position, maxPosition);
         if (fair <= 0) {
             return new QuotePlan(ticker, 0L, List.of(), List.of());
         }
-        boolean bidsAllowed = maxPosition <= 0 || position < maxPosition;
-        boolean asksAllowed = maxPosition <= 0 || position > -maxPosition;
+        long fullSide = (long) levels * levelSize;
+        long remainingBids = buyCapacity(position, maxPosition, fullSide);
+        long remainingAsks = sellCapacity(position, sellableShares, maxPosition, fullSide);
         List<QuoteLevel> bids = new ArrayList<>(levels);
         List<QuoteLevel> asks = new ArrayList<>(levels);
         for (int i = 1; i <= levels; i++) {
             long offset = spreadMinor * i;
-            if (bidsAllowed) {
+            if (remainingBids > 0) {
                 long bidPrice = fair - offset;
                 if (bidPrice > 0) {
-                    bids.add(new QuoteLevel(bidPrice, levelSize));
+                    long quantity = Math.min(levelSize, remainingBids);
+                    bids.add(new QuoteLevel(bidPrice, quantity));
+                    remainingBids -= quantity;
                 }
             }
-            if (asksAllowed) {
+            if (remainingAsks > 0) {
                 long askPrice = fair + offset;
                 if (askPrice > 0) {
-                    asks.add(new QuoteLevel(askPrice, levelSize));
+                    long quantity = Math.min(levelSize, remainingAsks);
+                    asks.add(new QuoteLevel(askPrice, quantity));
+                    remainingAsks -= quantity;
                 }
             }
         }
         return new QuotePlan(ticker, fair, List.copyOf(bids), List.copyOf(asks));
+    }
+
+    private static long buyCapacity(long position, long maxPosition, long fullSide) {
+        if (maxPosition <= 0) {
+            return fullSide;
+        }
+        if (position >= maxPosition) {
+            return 0L;
+        }
+        long room = maxPosition - position;
+        return room <= 0 ? fullSide : Math.min(fullSide, room);
+    }
+
+    private static long sellCapacity(long position, long sellableShares, long maxPosition, long fullSide) {
+        if (position <= 0 || sellableShares <= 0) {
+            return 0L;
+        }
+        long shares = Math.min(fullSide, Math.min(position, sellableShares));
+        if (maxPosition <= 0) {
+            return shares;
+        }
+        long room = position > Long.MAX_VALUE - maxPosition
+                ? Long.MAX_VALUE
+                : maxPosition + position;
+        return Math.min(shares, room);
     }
 
     private long withInventorySkew(long fair, long position, long maxPosition) {

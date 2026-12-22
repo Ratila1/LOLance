@@ -2,7 +2,9 @@ package io.lolance.marketmaker.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.net.URI;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Market-maker settings, bound from {@code mm.*} (application.yml) which maps the {@code MM_*}
@@ -47,8 +49,14 @@ public record MarketMakerProperties(
     public MarketMakerProperties {
         Objects.requireNonNull(exchangeUrl, "mm.exchange-url must be set");
         Objects.requireNonNull(marketDataUrl, "mm.market-data-url must be set");
+        requireHttpUrl("mm.exchange-url", exchangeUrl);
+        requireHttpUrl("mm.market-data-url", marketDataUrl);
         apiKey = apiKey == null ? "" : apiKey;
         hypeWindow = (hypeWindow == null || hypeWindow.isBlank()) ? "1m" : hypeWindow;
+        if (!Set.of("1m", "5m", "15m", "1h").contains(hypeWindow)) {
+            throw new IllegalArgumentException(
+                    "mm.hype-window must be one of [1m, 5m, 15m, 1h], got " + hypeWindow);
+        }
         if (refreshMs < 100) {
             throw new IllegalArgumentException("mm.refresh-ms must be >= 100, got " + refreshMs);
         }
@@ -61,8 +69,8 @@ public record MarketMakerProperties(
         if (levels < 1 || levels > 50) {
             throw new IllegalArgumentException("mm.levels must be in [1, 50], got " + levels);
         }
-        if (levelSize < 1) {
-            throw new IllegalArgumentException("mm.level-size must be >= 1, got " + levelSize);
+        if (levelSize < 1 || levelSize > 10_000) {
+            throw new IllegalArgumentException("mm.level-size must be in [1, 10000], got " + levelSize);
         }
         if (!Double.isFinite(fairK) || fairK < 0) {
             throw new IllegalArgumentException("mm.fair-k must be finite and >= 0, got " + fairK);
@@ -126,6 +134,23 @@ public record MarketMakerProperties(
         if (circuitBreakerCooldownMs < 1000) {
             throw new IllegalArgumentException(
                     "mm.circuit-breaker-cooldown-ms must be >= 1000, got " + circuitBreakerCooldownMs);
+        }
+    }
+
+    private static void requireHttpUrl(String name, String value) {
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(name + " must not be blank");
+        }
+        URI uri;
+        try {
+            uri = URI.create(value);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(name + " must be a valid URL, got " + value, e);
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                || uri.getHost() == null || uri.getHost().isBlank()) {
+            throw new IllegalArgumentException(name + " must be an absolute http(s) URL, got " + value);
         }
     }
 

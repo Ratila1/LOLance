@@ -66,8 +66,6 @@ public class ExchangeClient {
 
     /** The exchange clamps {@code size} to 100, so a page is always this big. */
     static final int PAGE_SIZE = 100;
-    /** Guards against a misbehaving exchange that keeps returning full pages. */
-    static final int MAX_ORDER_PAGES = 20;
     private static final int MAX_ATTEMPTS = 2;
     private static final Duration DEFAULT_RETRY_AFTER = Duration.ofSeconds(1);
     private static final Set<Integer> RETRYABLE_STATUS = Set.of(502, 503, 504);
@@ -90,6 +88,9 @@ public class ExchangeClient {
     private final AtomicReference<CircuitState> circuitState = new AtomicReference<>(CircuitState.CLOSED);
     private final ConcurrentLinkedDeque<Long> failureTimestamps = new ConcurrentLinkedDeque<>();
     private final AtomicLong circuitOpenedAtNanos = new AtomicLong(0L);
+    private final Object circuitMonitor = new Object();
+    private long nextTrialId;
+    private long halfOpenTrialOwner;
 
     public ExchangeClient(MarketMakerProperties properties, HttpTransport transport, RequestPacer pacer,
                           TimeSource time) {
@@ -136,12 +137,15 @@ public class ExchangeClient {
      * <p>The exchange returns a bare array clamped to 100 rows and offers only {@code page}, so a
      * single request goes blind after ~16 quoted tickers. Both statuses that can rest in the book are
      * swept (the {@code status} filter is exact: {@code OPEN} does not include partially filled
-     * orders) and each status is paginated until a short page.</p>
+     * orders) and each status is paginated until a short page. Pages are bounded by the cycle
+     * deadline rather than a fixed page cap, so a long book is never silently truncated: an
+     * exchange that keeps returning full pages until the deadline fails the cycle with
+     * {@code Deadline.Exceeded} instead of hiding orders.</p>
      */
     public List<Order> listOpenOrders(Deadline deadline) {
         List<Order> orders = new ArrayList<>();
         for (String status : List.of("OPEN", "PARTIALLY_FILLED")) {
-            for (int page = 0; page < MAX_ORDER_PAGES; page++) {
+            for (int page = 0; ; page++) {
                 String path = "/api/orders?status=" + status + "&size=" + PAGE_SIZE + "&page=" + page;
                 List<Order> batch = parseList(execute("GET", path, null, null, deadline), "orders " + status);
                 orders.addAll(batch);
@@ -160,53 +164,61 @@ public class ExchangeClient {
     private RawResponse execute(String method, String pathAndQuery, String body, String idempotencyKey,
                                 Deadline deadline, int... okStatuses) {
         int[] accepted = okStatuses.length == 0 ? new int[]{200} : okStatuses;
+        long trialToken = 0L;
         for (int attempt = 1; ; attempt++) {
-            checkCircuit();
-            failFastDuringBackoff();
-            pacer.await(deadline);
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl + pathAndQuery))
-                    .header("Accept", "application/json")
-                    .method(method, body == null
-                            ? HttpRequest.BodyPublishers.noBody()
-                            : HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
-            if (!apiKey.isBlank()) {
-                builder.header("X-API-Key", apiKey);
-            }
-            if (idempotencyKey != null) {
-                builder.header("Idempotency-Key", idempotencyKey);
-            }
-            if (body != null) {
-                builder.header("Content-Type", "application/json");
-            }
-
-            RawResponse response;
+            trialToken = checkCircuit(trialToken);
             try {
-                response = transport.send(builder, requestTimeout, deadline);
-            } catch (TransportException e) {
-                recordFailure();
-                if (!e.retryable() || attempt >= MAX_ATTEMPTS) {
-                    throw ExchangeApiException.Unavailable.protocol(e.code(), "exchange transport failure: " + e.code());
+                failFastDuringBackoff();
+                pacer.await(deadline);
+                HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl + pathAndQuery))
+                        .header("Accept", "application/json")
+                        .method(method, body == null
+                                ? HttpRequest.BodyPublishers.noBody()
+                                : HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+                if (!apiKey.isBlank()) {
+                    builder.header("X-API-Key", apiKey);
                 }
-                log.debug("reason=retryable_transport_failure attempt={} code={}", attempt, e.code());
-                sleepBackoff(attempt, DEFAULT_RETRY_AFTER, deadline);
-                continue;
+                if (idempotencyKey != null) {
+                    builder.header("Idempotency-Key", idempotencyKey);
+                }
+                if (body != null) {
+                    builder.header("Content-Type", "application/json");
+                }
+
+                RawResponse response;
+                try {
+                    response = transport.send(builder, requestTimeout, deadline);
+                } catch (TransportException e) {
+                    if (!e.retryable() || attempt >= MAX_ATTEMPTS) {
+                        recordFailure(trialToken);
+                        throw ExchangeApiException.Unavailable.protocol(e.code(), "exchange transport failure: " + e.code());
+                    }
+                    log.debug("reason=retryable_transport_failure attempt={} code={}", attempt, e.code());
+                    sleepBackoff(attempt, DEFAULT_RETRY_AFTER, deadline);
+                    continue;
+                }
+                if (isAccepted(response.status(), accepted)) {
+                    recordSuccess(trialToken);
+                    return response;
+                }
+                if (response.status() == 429) {
+                    // Rate limiting means the exchange is reachable, not that it is failing.
+                    recordRateLimited(trialToken);
+                    throw applyBackoff(response);
+                }
+                if (RETRYABLE_STATUS.contains(response.status()) && attempt < MAX_ATTEMPTS) {
+                    log.debug("reason=retryable_status status={} attempt={}", response.status(), attempt);
+                    sleepBackoff(attempt, retryAfter(response), deadline);
+                    continue;
+                }
+                recordFailure(trialToken);
+                throw mapStatus(response);
+            } catch (RuntimeException e) {
+                // Release only this call's half-open trial on a pre-flight abort; a terminal
+                // result has already resolved the trial and cleared ownership.
+                releaseTrial(trialToken);
+                throw e;
             }
-            if (isAccepted(response.status(), accepted)) {
-                recordSuccess();
-                return response;
-            }
-            if (response.status() == 429) {
-                recordFailure();
-                throw applyBackoff(response);
-            }
-            if (RETRYABLE_STATUS.contains(response.status()) && attempt < MAX_ATTEMPTS) {
-                recordFailure();
-                log.debug("reason=retryable_status status={} attempt={}", response.status(), attempt);
-                sleepBackoff(attempt, retryAfter(response), deadline);
-                continue;
-            }
-            recordFailure();
-            throw mapStatus(response);
         }
     }
 
@@ -229,44 +241,115 @@ public class ExchangeClient {
      *   <li>HALF_OPEN — one trial call is allowed; success closes the circuit, failure reopens it.</li>
      * </ul>
      */
-    private void checkCircuit() {
-        CircuitState state = circuitState.get();
-        long now = time.nanoTime();
-        if (state == CircuitState.OPEN) {
-            if (now - circuitOpenedAtNanos.get() >= circuitBreakerCooldownNanos) {
-                circuitState.compareAndSet(CircuitState.OPEN, CircuitState.HALF_OPEN);
-            } else {
-                long remainingMs = (circuitOpenedAtNanos.get() + circuitBreakerCooldownNanos - now + 999_999L) / 1_000_000L;
+    private long checkCircuit(long previousToken) {
+        synchronized (circuitMonitor) {
+            long now = time.nanoTime();
+            CircuitState state = circuitState.get();
+            if (state == CircuitState.OPEN) {
+                long opened = circuitOpenedAtNanos.get();
+                if (now - opened < circuitBreakerCooldownNanos) {
+                    long remainingMs = Math.max(1L,
+                            (opened + circuitBreakerCooldownNanos - now + 999_999L) / 1_000_000L);
+                    throw ExchangeApiException.Unavailable.protocol(
+                            "CIRCUIT_OPEN", "exchange circuit breaker is open, retry in ~" + remainingMs + " ms");
+                }
+                circuitState.set(CircuitState.HALF_OPEN);
+                halfOpenTrialOwner = ++nextTrialId;
+                pruneFailures(now);
+                return halfOpenTrialOwner;
+            }
+            if (state == CircuitState.HALF_OPEN) {
+                if (previousToken != 0L && halfOpenTrialOwner == previousToken) {
+                    pruneFailures(now);
+                    return previousToken;
+                }
+                if (halfOpenTrialOwner == 0L) {
+                    halfOpenTrialOwner = ++nextTrialId;
+                    pruneFailures(now);
+                    return halfOpenTrialOwner;
+                }
                 throw ExchangeApiException.Unavailable.protocol(
-                        "CIRCUIT_OPEN", "exchange circuit breaker is open, retry in ~" + remainingMs + " ms");
+                        "CIRCUIT_OPEN", "exchange circuit breaker trial is already in flight");
+            }
+            pruneFailures(now);
+            return 0L;
+        }
+    }
+
+    private void recordSuccess(long trialToken) {
+        synchronized (circuitMonitor) {
+            CircuitState state = circuitState.get();
+            if (state == CircuitState.HALF_OPEN) {
+                if (trialToken == 0L || trialToken != halfOpenTrialOwner) {
+                    return;
+                }
+                circuitState.set(CircuitState.CLOSED);
+                failureTimestamps.clear();
+                halfOpenTrialOwner = 0L;
+                log.info("reason=circuit_breaker_closed action=exchange_recovered");
+            } else if (state == CircuitState.CLOSED) {
+                // Consecutive-failure semantics: any successful call resets the failure streak.
+                failureTimestamps.clear();
             }
         }
-        pruneFailures(now);
     }
 
-    private void recordSuccess() {
-        if (circuitState.compareAndSet(CircuitState.HALF_OPEN, CircuitState.CLOSED)) {
-            log.info("reason=circuit_breaker_closed action=exchange_recovered");
+    /** A 429 proves the exchange is reachable; only a half-open trial needs its state resolved. */
+    private void recordRateLimited(long trialToken) {
+        synchronized (circuitMonitor) {
+            if (circuitState.get() == CircuitState.HALF_OPEN) {
+                if (trialToken == 0L || trialToken != halfOpenTrialOwner) {
+                    return;
+                }
+                circuitState.set(CircuitState.CLOSED);
+                failureTimestamps.clear();
+                halfOpenTrialOwner = 0L;
+                log.info("reason=circuit_breaker_closed action=exchange_reachable");
+            }
         }
     }
 
-    private void recordFailure() {
-        failureTimestamps.addLast(time.nanoTime());
-        pruneFailures(time.nanoTime());
-        if (circuitState.get() == CircuitState.HALF_OPEN) {
-            openCircuit();
+    private void releaseTrial(long trialToken) {
+        if (trialToken == 0L) {
             return;
         }
-        if (circuitState.get() == CircuitState.CLOSED && failureCount() >= circuitBreakerFailureThreshold) {
-            openCircuit();
+        synchronized (circuitMonitor) {
+            if (circuitState.get() == CircuitState.HALF_OPEN && halfOpenTrialOwner == trialToken) {
+                halfOpenTrialOwner = 0L;
+            }
         }
     }
 
-    private void openCircuit() {
-        if (circuitState.compareAndSet(CircuitState.CLOSED, CircuitState.OPEN)
-                || circuitState.compareAndSet(CircuitState.HALF_OPEN, CircuitState.OPEN)) {
+    private void recordFailure(long trialToken) {
+        synchronized (circuitMonitor) {
+            CircuitState state = circuitState.get();
+            if (state == CircuitState.HALF_OPEN) {
+                if (trialToken == 0L || trialToken != halfOpenTrialOwner) {
+                    return;
+                }
+                halfOpenTrialOwner = 0L;
+                openCircuitLocked();
+                return;
+            }
+            if (state != CircuitState.CLOSED) {
+                return;
+            }
+            long now = time.nanoTime();
+            failureTimestamps.addLast(now);
+            pruneFailures(now);
+            if (failureCount() >= circuitBreakerFailureThreshold) {
+                openCircuitLocked();
+            }
+        }
+    }
+
+    private void openCircuitLocked() {
+        CircuitState state = circuitState.get();
+        if (state == CircuitState.CLOSED || state == CircuitState.HALF_OPEN) {
+            circuitState.set(CircuitState.OPEN);
             circuitOpenedAtNanos.set(time.nanoTime());
             failureTimestamps.clear();
+            halfOpenTrialOwner = 0L;
             log.warn("reason=circuit_breaker_opened threshold={} window_ms={} cooldown_ms={}",
                     circuitBreakerFailureThreshold, circuitBreakerWindowNanos / 1_000_000L,
                     circuitBreakerCooldownNanos / 1_000_000L);

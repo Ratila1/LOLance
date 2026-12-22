@@ -62,10 +62,12 @@ public class QuotingEngine {
 
     private final Map<String, TickerState> states = new ConcurrentHashMap<>();
     private final Map<String, Long> positions = new ConcurrentHashMap<>();
+    private final Map<String, Long> sellablePositions = new ConcurrentHashMap<>();
     private final Map<String, ReentrantLock> tickerLocks = new ConcurrentHashMap<>();
     private final ReentrantLock cycleLock = new ReentrantLock();
     private final AtomicInteger rotation = new AtomicInteger();
     private final Instant startedAt;
+    private volatile boolean inventoryLoaded;
 
     public QuotingEngine(ExchangeClient exchange,
                          MarketDataClient marketData,
@@ -107,6 +109,9 @@ public class QuotingEngine {
         } catch (ExchangeApiException.RateLimited e) {
             result = "rate_limited";
             log.warn("reason=cycle_rate_limited retry_after_s={} deferred=next_cycle", e.retryAfterSeconds());
+        } catch (ExchangeApiException.Unauthorized e) {
+            result = "unauthorized";
+            log.warn("reason=unauthorized hint=check_MM_API_KEY code={}", e.code());
         } catch (RuntimeException e) {
             result = "failed";
             log.error("reason=cycle_failed action=investigate", e);
@@ -138,22 +143,17 @@ public class QuotingEngine {
             }
         }
 
-        updateInventory(tickers, deadline);
+        boolean inventoryReady = updateInventory(tickers, deadline);
+        stopInactiveTickers(byTicker, openByTicker, deadline);
+        if (!inventoryReady) {
+            return;
+        }
 
         // Leave most of the cycle for placing and cancelling orders.
         var hypeDeadline = Deadline.after(deadline.remaining().dividedBy(3), time);
         Map<String, MarketDataClient.HypeSignal> hypeByTicker = marketData.fetchHype(tickers, hypeDeadline);
         if (!tickers.isEmpty() && hypeByTicker.isEmpty()) {
             log.warn("reason=hype_unavailable tickers={} fallback_hype=0", tickers.size());
-        }
-
-        Set<String> managed = new TreeSet<>(states.keySet());
-        managed.addAll(openByTicker.keySet());
-        for (String ticker : managed) {
-            Instrument instrument = byTicker.get(ticker);
-            if (instrument == null || !instrument.isTrading()) {
-                stopQuoting(ticker, openByTicker.getOrDefault(ticker, List.of()), instrument, deadline);
-            }
         }
 
         // Rotate first so quiet tickers never starve, then prioritize tickers with active hype so
@@ -175,6 +175,19 @@ public class QuotingEngine {
         }
     }
 
+    private void stopInactiveTickers(Map<String, Instrument> byTicker,
+                                     Map<String, List<Order>> openByTicker,
+                                     Deadline deadline) {
+        Set<String> managed = new TreeSet<>(states.keySet());
+        managed.addAll(openByTicker.keySet());
+        for (String ticker : managed) {
+            Instrument instrument = byTicker.get(ticker);
+            if (instrument == null || !instrument.isTrading() || instrument.basePriceMinor() <= 0) {
+                stopQuoting(ticker, openByTicker.getOrDefault(ticker, List.of()), instrument, deadline);
+            }
+        }
+    }
+
     private void quoteTicker(String ticker,
                              Instrument instrument,
                              MarketDataClient.HypeSignal hypeSignal,
@@ -192,10 +205,20 @@ public class QuotingEngine {
         }
         try {
             long position = positions.getOrDefault(ticker, 0L);
+            long sellable = sellablePositions.getOrDefault(ticker, 0L);
             QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(),
-                    hypeSignal.index(), hypeSignal.velocity(), position, maxPositionPerTicker);
+                    hypeSignal.index(), hypeSignal.velocity(), position, sellable,
+                    maxPositionPerTicker);
             if (plan.isEmpty()) {
                 log.warn("ticker={} reason=no_quotable_levels fair={} position={}", ticker, plan.fairPriceMinor(), position);
+                List<String> clearedIds = new ArrayList<>();
+                CancelResult cleared = cancelQuotes(openOrders, deadline, Set.of(), clearedIds);
+                if (cleared.failure() != null) {
+                    recordQuotingFailure(ticker, state, plan.fairPriceMinor(), clearedIds, cleared.failure());
+                } else {
+                    states.remove(ticker);
+                    metrics.clearFairPrice(ticker);
+                }
                 return;
             }
             metrics.setFairPrice(ticker, plan.fairPriceMinor());
@@ -221,7 +244,13 @@ public class QuotingEngine {
             Set<String> knownOrderIds = state == null ? Set.of() : Set.copyOf(state.placedOrderIds());
             List<String> trackedOrderIds = new ArrayList<>();
             AtomicReference<PendingLevel> inFlight = new AtomicReference<>();
-            int cancelled = cancelQuotes(openOrders, deadline, knownOrderIds, trackedOrderIds);
+            CancelResult cancelResult = cancelQuotes(openOrders, deadline, knownOrderIds, trackedOrderIds);
+            int cancelled = cancelResult.cancelled();
+            if (cancelResult.failure() != null) {
+                // The old quotes are still live; placing a replacement plan would duplicate them.
+                recordQuotingFailure(ticker, state, plan.fairPriceMinor(), trackedOrderIds, cancelResult.failure());
+                return;
+            }
             PlaceResult placed;
             try {
                 placed = place(ticker, plan, deadline, trackedOrderIds, inFlight);
@@ -244,10 +273,15 @@ public class QuotingEngine {
             if (placed.failure() instanceof ExchangeApiException.RateLimited limited) {
                 throw limited;
             }
+            if (placed.failure() instanceof ExchangeApiException.Unauthorized unauthorized) {
+                throw unauthorized;
+            }
             if (placed.failure() != null) {
                 onQuotingFailure(ticker, placed.failure());
             }
         } catch (ExchangeApiException.RateLimited e) {
+            throw e;
+        } catch (ExchangeApiException.Unauthorized e) {
             throw e;
         } catch (ExchangeApiException e) {
             onQuotingFailure(ticker, e);
@@ -290,13 +324,14 @@ public class QuotingEngine {
         return planned.isEmpty();
     }
 
-    private int cancelQuotes(List<Order> openOrders, Deadline deadline) {
+    private CancelResult cancelQuotes(List<Order> openOrders, Deadline deadline) {
         return cancelQuotes(openOrders, deadline, Set.of(), new ArrayList<>());
     }
 
-    private int cancelQuotes(List<Order> openOrders, Deadline deadline,
-                             Set<String> knownOrderIds, List<String> survivingIds) {
+    private CancelResult cancelQuotes(List<Order> openOrders, Deadline deadline,
+                                      Set<String> knownOrderIds, List<String> survivingIds) {
         int cancelled = 0;
+        ExchangeApiException failure = null;
         for (Order order : openOrders) {
             if (order.orderId() == null || order.orderId().isBlank()) {
                 continue;
@@ -306,16 +341,21 @@ public class QuotingEngine {
                 cancelled++;
             } catch (ExchangeApiException.RateLimited e) {
                 throw e;
+            } catch (ExchangeApiException.Unauthorized e) {
+                throw e;
             } catch (ExchangeApiException.NotFound | ExchangeApiException.Conflict e) {
                 log.info("ticker={} order={} reason=order_already_gone code={}", order.ticker(), order.orderId(), e.code());
             } catch (ExchangeApiException e) {
-                if (knownOrderIds.contains(order.orderId())) {
-                    survivingIds.add(order.orderId());
-                }
+                // Track every survivor (known or not): a cancelled quote must not be forgotten just
+                // because the process restarted without state, and placement waits until all are gone.
+                survivingIds.add(order.orderId());
                 log.warn("ticker={} order={} reason=cancel_failed code={}", order.ticker(), order.orderId(), e.code());
+                if (failure == null) {
+                    failure = e;
+                }
             }
         }
-        return cancelled;
+        return new CancelResult(cancelled, failure);
     }
 
     /** Places every level of the plan, stopping at the first failure, and reports what was placed. */
@@ -356,12 +396,19 @@ public class QuotingEngine {
 
     private void onQuotingFailure(String ticker, ExchangeApiException e) {
         TickerState previous = states.get(ticker);
+        recordQuotingFailure(ticker, previous,
+                previous == null ? 0L : previous.quotedFairMinor(),
+                previous == null ? List.of() : previous.placedOrderIds(), e);
+    }
+
+    private void recordQuotingFailure(String ticker, TickerState previous, long quotedFairMinor,
+                                      List<String> placedOrderIds, ExchangeApiException e) {
         int failures = failuresOf(previous) + 1;
         long backoffSeconds = Math.min(1L << Math.min(failures - 1, 16), failureBackoffMaxNanos / NANOS_PER_SECOND);
         long retryAfterNanos = time.nanoTime() + backoffSeconds * NANOS_PER_SECOND;
         states.put(ticker, new TickerState(
-                previous == null ? 0L : previous.quotedFairMinor(),
-                previous == null ? List.of() : previous.placedOrderIds(),
+                quotedFairMinor,
+                List.copyOf(placedOrderIds),
                 failures,
                 retryAfterNanos,
                 previous == null ? null : previous.unconfirmed()));
@@ -371,29 +418,49 @@ public class QuotingEngine {
 
     /**
      * Positions come from {@code /api/portfolio}, the only authoritative source. When it is
-     * unavailable the previous values are kept rather than replaced by an approximation from the
-     * order history, which would be off by orders of magnitude.
+     * unavailable after a previous successful load the previous values are kept rather than replaced
+     * by an approximation from the order history, which would be off by orders of magnitude. On a
+     * cold start there are no previous values, so quoting waits until the first portfolio snapshot
+     * arrives instead of fabricating zero inventory.
+     *
+     * <p>All open orders of a ticker are cancelled before a new plan is placed (and placement is
+     * skipped if any cancel fails), so reserved shares will be released before replacement; until
+     * then the free plus reserved quantity is the inventory that can back the plan's ask side.</p>
+     *
+     * @return {@code true} when inventory values are ready for quoting
      */
-    private void updateInventory(List<String> tickers, Deadline deadline) {
+    private boolean updateInventory(List<String> tickers, Deadline deadline) {
         Portfolio portfolio;
         try {
             portfolio = exchange.getPortfolio(deadline);
         } catch (ExchangeApiException.RateLimited e) {
             throw e;
+        } catch (ExchangeApiException.Unauthorized e) {
+            throw e;
         } catch (ExchangeApiException e) {
             metrics.inventoryUnavailable();
-            log.warn("reason=inventory_unavailable code={} kept=previous", e.code());
-            return;
+            log.warn("reason=inventory_unavailable code={} kept=previous loaded={}", e.code(), inventoryLoaded);
+            return inventoryLoaded;
         }
         Map<String, Long> quantities = portfolio.quantitiesByTicker();
+        Map<String, Long> available = portfolio.availableQuantitiesByTicker();
+        Map<String, Long> reserved = portfolio.reservedQuantitiesByTicker();
         Set<String> known = new TreeSet<>(tickers);
         known.addAll(quantities.keySet());
         known.addAll(states.keySet());
         for (String ticker : known) {
             long quantity = quantities.getOrDefault(ticker, 0L);
+            long availableQuantity = Math.max(0L, available.getOrDefault(ticker, 0L));
+            long reservedQuantity = Math.max(0L, reserved.getOrDefault(ticker, 0L));
+            long backedQuantity = availableQuantity > Long.MAX_VALUE - reservedQuantity
+                    ? Long.MAX_VALUE : availableQuantity + reservedQuantity;
+            long sellable = Math.min(Math.max(0L, quantity), backedQuantity);
             positions.put(ticker, quantity);
+            sellablePositions.put(ticker, sellable);
             metrics.setInventory(ticker, quantity);
         }
+        inventoryLoaded = true;
+        return true;
     }
 
     private void stopQuoting(String ticker, List<Order> openOrders, Instrument instrument, Deadline deadline) {
@@ -403,17 +470,23 @@ public class QuotingEngine {
             return;
         }
         try {
-            int cancelled = cancelQuotes(openOrders, deadline);
+            CancelResult cancelResult = cancelQuotes(openOrders, deadline);
+            if (cancelResult.failure() != null) {
+                log.warn("ticker={} reason=stop_quoting_failed code={}", ticker, cancelResult.failure().code());
+                return;
+            }
+            int cancelled = cancelResult.cancelled();
             states.remove(ticker);
             metrics.clearFairPrice(ticker);
             if (instrument == null) {
                 log.info("ticker={} reason=instrument_removed cancelled={}", ticker, cancelled);
+            } else if (instrument.basePriceMinor() <= 0) {
+                log.info("ticker={} status={} reason=no_quotable_base_price cancelled={}",
+                        ticker, instrument.status(), cancelled);
             } else {
                 log.info("ticker={} status={} reason=instrument_not_trading cancelled={}",
                         ticker, instrument.status(), cancelled);
             }
-        } catch (ExchangeApiException e) {
-            log.warn("ticker={} reason=stop_quoting_failed code={}", ticker, e.code());
         } finally {
             lock.unlock();
         }
@@ -492,6 +565,9 @@ public class QuotingEngine {
         TickerState(long quotedFairMinor, List<String> placedOrderIds, int failures, long retryAfterNanos) {
             this(quotedFairMinor, placedOrderIds, failures, retryAfterNanos, null);
         }
+    }
+
+    private record CancelResult(int cancelled, ExchangeApiException failure) {
     }
 
     private record PlaceResult(List<String> orderIds, ExchangeApiException failure) {
