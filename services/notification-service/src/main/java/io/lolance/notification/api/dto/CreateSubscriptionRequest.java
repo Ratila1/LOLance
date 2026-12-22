@@ -15,11 +15,11 @@ public record CreateSubscriptionRequest(
         String type,
         @Schema(
                 description = "Тикер инструмента (обязателен для PRICE_ABOVE/PRICE_BELOW, опционален для MY_TRADES/NEWS, запрещён для DAILY_DIGEST)",
-                pattern = "^[A-Z0-9][A-Z0-9-]{0,6}[A-Z0-9]$",
+                pattern = "^[A-Z0-9][A-Z0-9-]{0,14}[A-Z0-9]$",
                 example = "PIN-001",
                 nullable = true
         )
-        @Pattern(regexp = "^[A-Z0-9][A-Z0-9-]{0,6}[A-Z0-9]$")
+        @Pattern(regexp = "^[A-Z0-9][A-Z0-9-]{0,14}[A-Z0-9]$")
         String ticker,
         @Schema(
                 description = "Ценовой порог в минорных единицах (> 0 для PRICE_ABOVE/PRICE_BELOW; запрещён для остальных типов)",

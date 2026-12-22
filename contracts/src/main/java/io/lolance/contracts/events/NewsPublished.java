@@ -1,8 +1,10 @@
 package io.lolance.contracts.events;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Instant;
 import java.util.UUID;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record NewsPublished(
         UUID eventId,
         Instant occurredAt,

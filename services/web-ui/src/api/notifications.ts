@@ -66,7 +66,7 @@ export interface ParsedDlqNotification {
   attempt?: number
 }
 
-export const TICKER_REGEX = /^[A-Z0-9][A-Z0-9-]{0,6}[A-Z0-9]$/
+export const TICKER_REGEX = /^[A-Z0-9][A-Z0-9-]{0,14}[A-Z0-9]$/
 export const MAX_ACTIVE_SUBSCRIPTIONS = 100
 
 export const SUBSCRIPTION_TYPE_LABELS: Record<SubscriptionType, string> = {

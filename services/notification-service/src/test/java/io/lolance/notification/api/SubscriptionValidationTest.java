@@ -52,8 +52,15 @@ class SubscriptionValidationTest {
     }
 
     @Test
+    void sixteenCharTickerPasses() {
+        var request = new CreateSubscriptionRequest("PRICE_ABOVE", "SUPER-LONG-MEME1", 15000L, false);
+        Set<ConstraintViolation<CreateSubscriptionRequest>> violations = validator.validate(request);
+        assertThat(violations).isEmpty();
+    }
+
+    @Test
     void tickerTooLongFails() {
-        var request = new CreateSubscriptionRequest("PRICE_ABOVE", "STONKS12345", 15000L, false); // > 8 chars
+        var request = new CreateSubscriptionRequest("PRICE_ABOVE", "STONKS12345678901", 15000L, false); // > 16 chars
         Set<ConstraintViolation<CreateSubscriptionRequest>> violations = validator.validate(request);
         assertThat(violations).hasSize(1);
     }
@@ -73,10 +80,10 @@ class SubscriptionValidationTest {
     }
 
     @Test
-    void priceAboveRequiresTicker() {
+    void priceAboveNullTickerPassesBeanValidationForServiceCheck() {
         var request = new CreateSubscriptionRequest("PRICE_ABOVE", null, 15000L, false);
-        // Ticker is not validated as required by the annotation, but business logic may require it
+        // Ticker is optional at DTO level because NEWS/MY_TRADES allow null; SubscriptionService enforces required ticker for PRICE_ABOVE.
         Set<ConstraintViolation<CreateSubscriptionRequest>> violations = validator.validate(request);
-        // Currently passes validation - business logic handles it
+        assertThat(violations).isEmpty();
     }
 }

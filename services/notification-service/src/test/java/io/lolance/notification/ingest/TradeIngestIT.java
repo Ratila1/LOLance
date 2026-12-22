@@ -194,4 +194,29 @@ class TradeIngestIT extends AbstractIT {
         assertThat(sellerStats).isNotNull();
         assertThat(sellerStats.get(DAILY_STATS.TRADES_COUNT)).isEqualTo(1);
     }
+
+    @Test
+    void sixteenCharTickerTradeIsPersistedToLastPrices() throws Exception {
+        String ticker = "MEME-TICKER-16CH";
+        var event = new TradeExecuted(
+                UUID.randomUUID(),
+                Instant.now(),
+                1,
+                UUID.randomUUID(),
+                1L,
+                ticker,
+                2500L,
+                5L,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                TradeExecuted.Side.BUY,
+                TradeExecuted.TradeKind.MATCH
+        );
+        sendTrade(ticker, event);
+
+        TestAwait.until("last price for 16-char ticker", Duration.ofSeconds(20),
+                () -> dsl.fetchCount(LAST_PRICES, LAST_PRICES.TICKER.eq(ticker)) == 1);
+    }
 }

@@ -97,13 +97,13 @@ export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: Su
         return
       }
       if (!TICKER_REGEX.test(effectiveTicker)) {
-        setError('Тикер должен содержать 2–8 символов: латинские буквы A–Z, цифры и дефис.')
+        setError('Тикер должен содержать 2–16 символов: латинские буквы A–Z, цифры и дефис.')
         return
       }
       finalTicker = effectiveTicker
     } else if (!isDigest && effectiveTicker) {
       if (!TICKER_REGEX.test(effectiveTicker)) {
-        setError('Тикер должен содержать 2–8 символов: латинские буквы A–Z, цифры и дефис.')
+        setError('Тикер должен содержать 2–16 символов: латинские буквы A–Z, цифры и дефис.')
         return
       }
       finalTicker = effectiveTicker
@@ -226,7 +226,7 @@ export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: Su
                   id={`${uid}-ticker`}
                   className="field__input mono"
                   placeholder="Например, CAPY или PIN-001"
-                  maxLength={8}
+                  maxLength={16}
                   value={customTicker}
                   onChange={(e) => setCustomTicker(e.target.value.toUpperCase())}
                 />

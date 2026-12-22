@@ -92,6 +92,21 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
 
     @SuppressWarnings("unchecked")
     private Map<String, Position> parsePositions(Object rawPositions) {
+        if (rawPositions instanceof List<?> posList) {
+            Map<String, Position> positions = new HashMap<>();
+            for (Object item : posList) {
+                if (!(item instanceof Map<?, ?> raw)) continue;
+                var posData = (Map<String, Object>) raw;
+                Object tickerObj = posData.get("ticker");
+                if (tickerObj == null) continue;
+                String ticker = String.valueOf(tickerObj);
+                long quantity = numberOrZero(posData.get("quantity"));
+                long reservedQuantity = numberOrZero(posData.get("reservedQuantity"));
+                long avgPriceMinor = numberOrZero(posData.get("avgPriceMinor"));
+                positions.put(ticker, new Position(quantity, reservedQuantity, avgPriceMinor));
+            }
+            return positions;
+        }
         if (!(rawPositions instanceof Map<?, ?> posMap)) {
             return Map.of();
         }
