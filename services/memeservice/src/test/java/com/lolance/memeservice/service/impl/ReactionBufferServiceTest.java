@@ -1,7 +1,7 @@
 package com.lolance.memeservice.service.impl;
 
-import com.lolance.memeservice.event.MemeDelisted;
-import com.lolance.memeservice.event.ReactionType;
+import io.lolance.contracts.events.MemeDelisted;
+import io.lolance.contracts.events.HypeEvent.ReactionType;
 import com.lolance.memeservice.exception.MemeDelistedException;
 import com.lolance.memeservice.model.enums.DelistReason;
 import com.lolance.memeservice.model.enums.MemeStatus;
@@ -72,7 +72,7 @@ class ReactionBufferServiceTest {
             .thenReturn(Optional.of(new MemeReactionRef(memeId, "STONKS", MemeStatus.ACTIVE)));
 
         service.enqueueReaction("STONKS", ReactionType.VIEW, 10);
-        service.onMemeDelisted(MemeDelisted.of(memeId, "STONKS", DelistReason.MANUAL, null));
+        service.onMemeDelisted(MemeDelisted.of(memeId, "STONKS", io.lolance.contracts.events.MemeDelisted.DelistReason.MANUAL, null));
 
         assertThatThrownBy(() -> service.enqueueReaction("STONKS", ReactionType.LIKE, 1))
             .isInstanceOf(MemeDelistedException.class);

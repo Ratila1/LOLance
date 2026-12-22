@@ -129,8 +129,14 @@ else
           ;;
         contracts/*)
           mark contracts
-          # notification-service depends on the contracts project directly.
+          # Every producer/consumer of Kafka events depends on the contracts
+          # project directly (notification, memeservice, market-data,
+          # crowd-simulator and exchange via the composite build).
           mark notification_service
+          mark memeservice
+          mark market_data_service
+          mark crowd_simulator
+          mark exchange_service
           ;;
         libs/security-starter/*)
           mark security_starter

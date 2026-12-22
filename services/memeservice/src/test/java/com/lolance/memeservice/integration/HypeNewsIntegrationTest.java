@@ -1,7 +1,7 @@
 package com.lolance.memeservice.integration;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
-import com.lolance.memeservice.event.KafkaTopics;
+import io.lolance.contracts.Topics;
 import com.lolance.memeservice.model.Meme;
 import com.lolance.memeservice.model.OutboxEvent;
 import com.lolance.memeservice.model.enums.DelistReason;
@@ -83,13 +83,13 @@ class HypeNewsIntegrationTest extends BaseIntegrationTest {
         assertThat(outboxEvents)
             .extracting(OutboxEvent::getTopic, OutboxEvent::getEventKey, OutboxEvent::getEventType)
             .containsExactlyInAnyOrder(
-                tuple(KafkaTopics.NEWS, "STONKS", "NewsPublished"),
-                tuple(KafkaTopics.MEMES, "STONKS", "MemeDelisted"),
-                tuple(KafkaTopics.MEME_PUBLISH, "STONKS", "MemeDelisted")
+                tuple(Topics.NEWS, "STONKS", "NewsPublished"),
+                tuple(Topics.MEMES, "STONKS", "MemeDelisted"),
+                tuple(Topics.MEME_PUBLISH, "STONKS", "MemeDelisted")
             );
 
         OutboxEvent delistedEvent = outboxEvents.stream()
-            .filter(e -> KafkaTopics.MEMES.equals(e.getTopic()) && "MemeDelisted".equals(e.getEventType()))
+            .filter(e -> Topics.MEMES.equals(e.getTopic()) && "MemeDelisted".equals(e.getEventType()))
             .findFirst()
             .orElseThrow();
         assertThat(delistedEvent.getPayload()).contains("\"reason\":\"BANNED\"").contains(newsId.toString());

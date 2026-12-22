@@ -45,6 +45,12 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
 
+    // Jackson 2 (notification wire DTOs / Kafka JsonSerializer). Declared explicitly:
+    // :contracts exposes only jackson-annotations, so runtime databind + jsr310 modules
+    // (Instant support) must come from this service's own dependency graph.
+    implementation("com.fasterxml.jackson.core:jackson-databind")
+    implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
+
     // Project dependencies
     implementation(project(":contracts"))
     implementation(project(":libs:security-starter"))

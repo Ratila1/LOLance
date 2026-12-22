@@ -6,3 +6,5 @@ pluginManagement {
 }
 
 rootProject.name = "exchange-service"
+
+includeBuild("../../contracts")

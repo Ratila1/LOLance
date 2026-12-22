@@ -84,14 +84,19 @@ class MarketIntegrationTest {
         try (http) {
             var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
             String first = trade(1, 1000, now, "occurredAt");
-            String second = trade(2, 1200, now.plusSeconds(1), "executedAt");
+            String second = trade(2, 1200, now.plusSeconds(1), "occurredAt");
             String hype = """
-                    {"eventId":"%s","ticker":"PIN-ABCDEF","reactionType":"LIKE","count":20,
+                    {"eventId":"%s","eventType":"HypeEvent","schemaVersion":1,
+                     "memeId":"22222222-2222-2222-2222-222222222222",
+                     "ticker":"PIN-ABCDEF","reactionType":"LIKE","count":20,
                      "source":"web-ui","occurredAt":"%s"}
                     """.formatted(UUID.randomUUID(), now);
             send("trades", "PIN-ABCDEF", "TradeExecuted", "not-json");
             send("memes", "PIN-ABCDEF", "MemeListed", """
-                    {"ticker":"PIN-ABCDEF","initialPriceMinor":900,"occurredAt":"%s"}
+                    {"eventId":"11111111-1111-1111-1111-111111111111","occurredAt":"%s","schemaVersion":1,
+                     "memeId":"22222222-2222-2222-2222-222222222222","ticker":"PIN-ABCDEF",
+                     "title":"Pin","imageUrl":"https://img.example/pin.png","tags":["meme"],
+                     "initialPriceMinor":900,"totalShares":10000}
                     """.formatted(now));
             // A previous deployment already acknowledged the listing in its old consumer group.
             commitLegacyCatalogOffsets();
@@ -239,9 +244,12 @@ class MarketIntegrationTest {
 
     private String trade(long sequence, long price, Instant now, String timestampField) {
         return """
-                {"tradeId":"%s","ticker":"PIN-ABCDEF","sequence":%d,"priceMinor":%d,"quantity":2,
-                 "buyerId":"%s","sellerId":"%s","kind":"MATCH","%s":"%s"}
-                """.formatted(UUID.randomUUID(), sequence, price, player, seller, timestampField, now);
+                {"eventId":"%s","eventType":"TradeExecuted","schemaVersion":1,
+                 "tradeId":"%s","ticker":"PIN-ABCDEF","sequence":%d,"priceMinor":%d,"quantity":2,
+                 "buyerId":"%s","sellerId":"%s","buyOrderId":"%s","sellOrderId":"%s",
+                 "kind":"MATCH","occurredAt":"%s"}
+                """.formatted(UUID.randomUUID(), UUID.randomUUID(), sequence, price, player, seller,
+                UUID.randomUUID(), UUID.randomUUID(), now);
     }
 
     private ConfigurableApplicationContext start(int port) {

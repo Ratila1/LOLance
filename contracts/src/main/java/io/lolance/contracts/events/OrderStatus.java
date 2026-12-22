@@ -1,4 +1,4 @@
-package io.lolance.contracts.exchange;
+package io.lolance.contracts.events;
 
 public enum OrderStatus {
     OPEN,

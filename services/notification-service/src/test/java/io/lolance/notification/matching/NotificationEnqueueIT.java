@@ -43,7 +43,7 @@ class NotificationEnqueueIT extends AbstractIT {
         var event = new TradeExecuted(
                 eventId, Instant.now(), 1, UUID.randomUUID(), 1L,
                 "TEST", 15000L, 10L, playerId, UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.TradeKind.MATCH
         );
 
         dsl.insertInto(io.lolance.notification.db.Tables.TELEGRAM_LINKS)
@@ -103,15 +103,15 @@ class NotificationEnqueueIT extends AbstractIT {
         // 1st trade above threshold sets base price without triggering crossing
         var ev1 = new TradeExecuted(UUID.randomUUID(), Instant.now(), 1, UUID.randomUUID(), 1L,
                 ticker, 16000L, 1L, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH);
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.TradeKind.MATCH);
         // 2nd trade drops below threshold
         var ev2 = new TradeExecuted(UUID.randomUUID(), Instant.now(), 1, UUID.randomUUID(), 2L,
                 ticker, 14000L, 1L, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.SELL, TradeExecuted.TradeKind.MATCH);
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.TradeKind.MATCH);
         // 3rd trade crosses above threshold -> both fire, oneShot becomes inactive
         var ev3 = new TradeExecuted(UUID.randomUUID(), Instant.now(), 1, UUID.randomUUID(), 3L,
                 ticker, 15500L, 1L, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH);
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.TradeKind.MATCH);
 
         sendEvent("trades", ticker, ev1, "TradeExecuted");
         sendEvent("trades", ticker, ev2, "TradeExecuted");
@@ -130,10 +130,10 @@ class NotificationEnqueueIT extends AbstractIT {
         // Second crossing -> only recurring subscription fires
         var ev4 = new TradeExecuted(UUID.randomUUID(), Instant.now(), 1, UUID.randomUUID(), 4L,
                 ticker, 14000L, 1L, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.SELL, TradeExecuted.TradeKind.MATCH);
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.TradeKind.MATCH);
         var ev5 = new TradeExecuted(UUID.randomUUID(), Instant.now(), 1, UUID.randomUUID(), 5L,
                 ticker, 16000L, 1L, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH);
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.TradeKind.MATCH);
         sendEvent("trades", ticker, ev4, "TradeExecuted");
         sendEvent("trades", ticker, ev5, "TradeExecuted");
 

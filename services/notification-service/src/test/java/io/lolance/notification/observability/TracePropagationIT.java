@@ -77,7 +77,7 @@ class TracePropagationIT extends AbstractIT {
         var event = new TradeExecuted(
                 UUID.randomUUID(), Instant.now(), 1, UUID.randomUUID(), 1L,
                 "TRACE", 5000L, 2L, playerId, UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.TradeKind.MATCH
         );
         var record = new ProducerRecord<String, Object>("trades.trace.it", "TRACE", event);
         record.headers().add("event-type", "TradeExecuted".getBytes(StandardCharsets.UTF_8));

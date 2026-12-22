@@ -1,7 +1,7 @@
 package com.lolance.memeservice.integration.hypenews;
 
-import com.lolance.memeservice.event.MemeDelisted;
-import com.lolance.memeservice.event.NewsPublished;
+import io.lolance.contracts.events.MemeDelisted;
+import io.lolance.contracts.events.NewsPublished;
 import com.lolance.memeservice.model.IngestionCheckpoint;
 import com.lolance.memeservice.model.Meme;
 import com.lolance.memeservice.model.NewsItem;
@@ -115,7 +115,7 @@ class HypeNewsSyncServiceTest {
         assertThat(eventsCaptor.getAllValues().get(1)).isInstanceOf(MemeDelisted.class);
 
         MemeDelisted delisted = (MemeDelisted) eventsCaptor.getAllValues().get(1);
-        assertThat(delisted.reason()).isEqualTo(DelistReason.BANNED);
+        assertThat(delisted.reason()).isEqualTo(io.lolance.contracts.events.MemeDelisted.DelistReason.BANNED);
         assertThat(delisted.newsId()).isEqualTo(newsId);
         assertThat(delisted.ticker()).isEqualTo("STONKS");
 

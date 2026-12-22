@@ -1,8 +1,11 @@
 package io.lolance.contracts.events;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import java.time.Instant;
 import java.util.UUID;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record OrderPlaced(
         UUID eventId,
         Instant occurredAt,
@@ -10,10 +13,12 @@ public record OrderPlaced(
         UUID orderId,
         UUID playerId,
         String ticker,
-        TradeExecuted.Side side,
+        OrderSide side,
         OrderType type,
         long quantity,
-        Long priceMinor
+        Long priceMinor,
+        long filledQuantity,
+        OrderStatus status,
+        String reason
 ) implements MemexEvent {
-    public enum OrderType { LIMIT, MARKET }
 }

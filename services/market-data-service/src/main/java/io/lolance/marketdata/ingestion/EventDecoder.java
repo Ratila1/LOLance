@@ -1,9 +1,13 @@
 package io.lolance.marketdata.ingestion;
 
+import io.lolance.contracts.Topics;
+import io.lolance.contracts.events.HypeEvent;
+import io.lolance.contracts.events.MemeDelisted;
+import io.lolance.contracts.events.MemeListed;
+import io.lolance.contracts.events.PlayerRegistered;
+import io.lolance.contracts.events.TradeExecuted;
 import io.lolance.marketdata.TickerFormat;
-import java.time.Instant;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.stereotype.Component;
@@ -15,8 +19,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 @Component
 class EventDecoder {
     private static final Map<String, String> TOPICS = Map.of(
-            "TradeExecuted", "trades", "HypeEvent", "hype", "PlayerRegistered", "players",
-            "MemeListed", "memes", "MemeDelisted", "memes");
+            "TradeExecuted", Topics.TRADES,
+            "HypeEvent", Topics.HYPE,
+            "PlayerRegistered", Topics.PLAYERS,
+            "MemeListed", Topics.MEMES,
+            "MemeDelisted", Topics.MEMES);
 
     record Row(String table, String identity, Map<String, Object> values) {}
 
@@ -27,8 +34,8 @@ class EventDecoder {
     }
 
     /**
-     * Validates the Kafka envelope and maps supported events to ClickHouse rows. Returns null for an
-     * unsupported event type.
+     * Validates the Kafka envelope and maps supported contract events to ClickHouse rows.
+     * Returns null for an unsupported event type.
      */
     Row decode(ConsumerRecord<String, String> record) {
         var header = record.headers().lastHeader("event-type");
@@ -47,78 +54,135 @@ class EventDecoder {
                 || (node.has("schemaVersion") && number(node, "schemaVersion", 1) != 1)) {
             throw new IllegalArgumentException("Invalid topic or schema version");
         }
-        if (type.equals("PlayerRegistered")) {
-            return decodePlayer(record, node);
-        }
-
-        String ticker = text(node, "ticker", TickerFormat.MAX_LENGTH);
-        if (!TickerFormat.isValid(ticker) || !ticker.equals(record.key())) {
-            throw new IllegalArgumentException("Invalid ticker key");
-        }
-        String timestamp = type.equals("TradeExecuted") && node.has("executedAt") ? "executedAt" : "occurredAt";
-        long time = Instant.parse(text(node, timestamp, 64)).toEpochMilli();
-        if (time < 0) {
-            throw new IllegalArgumentException("Invalid event time");
-        }
         return switch (type) {
-            case "TradeExecuted" -> decodeTrade(node, ticker, time);
-            case "HypeEvent" -> decodeHype(node, ticker, time);
-            case "MemeListed", "MemeDelisted" -> decodeInstrument(node, ticker, type, time, record.offset());
+            case "TradeExecuted" -> decodeTrade(record, node);
+            case "HypeEvent" -> decodeHype(record, node);
+            case "PlayerRegistered" -> decodePlayer(record, node);
+            case "MemeListed" -> decodeListed(record, node);
+            case "MemeDelisted" -> decodeDelisted(record, node);
             default -> throw new IllegalArgumentException("Unsupported event");
         };
     }
 
-    /**
-     * Uses the Kafka key to verify the player ID before recording the starting balance for the
-     * leaderboard.
-     */
+    /** Verifies that the player ID matches the Kafka key before recording the starting balance. */
     private Row decodePlayer(ConsumerRecord<String, String> record, JsonNode node) {
-        UUID id = uuid(node, "playerId");
+        PlayerRegistered event = json.treeToValue(node, PlayerRegistered.class);
+        UUID id = requireNonNull(event.playerId(), "playerId");
         if (!id.toString().equalsIgnoreCase(record.key())) {
             throw new IllegalArgumentException("Invalid player key");
         }
-        return new Row("players", null, Map.of("playerId", id, "displayName", text(node, "displayName", 200),
-                "kind", choice(node, "kind", Set.of("HUMAN", "BOT", "MARKET_MAKER", "SYSTEM")),
-                "initialBalanceMinor", number(node, "initialBalanceMinor", 0), "revision", record.offset()));
+        String displayName = text(node, "displayName", 200);
+        if (event.kind() == null || event.initialBalanceMinor() < 0) {
+            throw new IllegalArgumentException("Invalid player event");
+        }
+        return new Row("players", null, Map.of(
+                "playerId", id,
+                "displayName", displayName,
+                "kind", event.kind().name(),
+                "initialBalanceMinor", event.initialBalanceMinor(),
+                "revision", record.offset()));
     }
 
     /** Checks that the trade value fits in a long before storing the price and quantity. */
-    private Row decodeTrade(JsonNode node, String ticker, long time) {
-        UUID tradeId = uuid(node, "tradeId");
-        long price = number(node, "priceMinor", 1);
-        long quantity = number(node, "quantity", 1);
+    private Row decodeTrade(ConsumerRecord<String, String> record, JsonNode node) {
+        TradeExecuted event = json.treeToValue(node, TradeExecuted.class);
+        String ticker = ticker(record, event.ticker());
+        long price = event.priceMinor();
+        long quantity = event.quantity();
+        if (price < 1 || quantity < 1) {
+            throw new IllegalArgumentException("Invalid trade amount");
+        }
         Math.multiplyExact(price, quantity);
+        long time = time(event.occurredAt());
+        UUID tradeId = requireNonNull(event.tradeId(), "tradeId");
+        UUID buyerId = requireNonNull(event.buyerId(), "buyerId");
+        UUID sellerId = requireNonNull(event.sellerId(), "sellerId");
+        if (event.sequence() < 0 || event.kind() == null) {
+            throw new IllegalArgumentException("Invalid trade event");
+        }
         return new Row("trades_raw", ticker + "/" + tradeId, Map.of(
-                "tradeId", tradeId, "ticker", ticker, "sequence", number(node, "sequence", 0),
-                "priceMinor", price, "quantity", quantity, "buyerId", uuid(node, "buyerId"),
-                "sellerId", uuid(node, "sellerId"), "timeMs", time,
-                "kind", choice(node, "kind", Set.of("MATCH", "DELISTING_SETTLEMENT"))));
+                "tradeId", tradeId,
+                "ticker", ticker,
+                "sequence", event.sequence(),
+                "priceMinor", price,
+                "quantity", quantity,
+                "buyerId", buyerId,
+                "sellerId", sellerId,
+                "timeMs", time,
+                "kind", event.kind().name()));
     }
 
     /** Stores the reaction count and its source for hype aggregation. */
-    private Row decodeHype(JsonNode node, String ticker, long time) {
-        UUID id = uuid(node, "eventId");
-        return new Row("hype_raw", id.toString(), Map.of(
-                "eventId", id, "ticker", ticker, "timeMs", time, "count", number(node, "count", 1),
-                "source", text(node, "source", 128),
-                "reactionType", choice(node, "reactionType", Set.of("VIEW", "LIKE", "REPOST"))));
+    private Row decodeHype(ConsumerRecord<String, String> record, JsonNode node) {
+        HypeEvent event = json.treeToValue(node, HypeEvent.class);
+        String ticker = ticker(record, event.ticker());
+        UUID eventId = requireNonNull(event.eventId(), "eventId");
+        String source = text(node, "source", 128);
+        if (event.count() < 1 || event.reactionType() == null) {
+            throw new IllegalArgumentException("Invalid hype event");
+        }
+        return new Row("hype_raw", eventId.toString(), Map.of(
+                "eventId", eventId,
+                "ticker", ticker,
+                "timeMs", time(event.occurredAt()),
+                "count", event.count(),
+                "source", source,
+                "reactionType", event.reactionType().name()));
     }
 
     /** Records the listing state and retains the Kafka offset as its storage revision. */
-    private Row decodeInstrument(JsonNode node, String ticker, String type, long time, long offset) {
-        boolean listed = type.equals("MemeListed");
-        return new Row("instruments", null, Map.of("ticker", ticker, "active", listed ? 1 : 0,
-                "initialPriceMinor", listed ? number(node, "initialPriceMinor", 1) : 0,
-                "timeMs", time, "revision", offset));
+    private Row decodeListed(ConsumerRecord<String, String> record, JsonNode node) {
+        MemeListed event = json.treeToValue(node, MemeListed.class);
+        String ticker = ticker(record, event.ticker());
+        if (event.initialPriceMinor() < 1) {
+            throw new IllegalArgumentException("Invalid listing price");
+        }
+        return new Row("instruments", null, Map.of(
+                "ticker", ticker,
+                "active", 1,
+                "initialPriceMinor", event.initialPriceMinor(),
+                "timeMs", time(event.occurredAt()),
+                "revision", record.offset()));
     }
 
-    private static UUID uuid(JsonNode node, String field) {
-        String value = text(node, field, 36);
-        UUID id = UUID.fromString(value);
-        if (!id.toString().equalsIgnoreCase(value)) {
+    /** Marks the instrument as no longer tradable. */
+    private Row decodeDelisted(ConsumerRecord<String, String> record, JsonNode node) {
+        MemeDelisted event = json.treeToValue(node, MemeDelisted.class);
+        String ticker = ticker(record, event.ticker());
+        if (event.reason() == null) {
+            throw new IllegalArgumentException("Invalid delisting reason");
+        }
+        return new Row("instruments", null, Map.of(
+                "ticker", ticker,
+                "active", 0,
+                "initialPriceMinor", 0,
+                "timeMs", time(event.occurredAt()),
+                "revision", record.offset()));
+    }
+
+    private static String ticker(ConsumerRecord<String, String> record, String ticker) {
+        if (ticker == null || !TickerFormat.isValid(ticker) || !ticker.equals(record.key())) {
+            throw new IllegalArgumentException("Invalid ticker key");
+        }
+        return ticker;
+    }
+
+    private static long time(java.time.Instant occurredAt) {
+        if (occurredAt == null) {
+            throw new IllegalArgumentException("Invalid event time");
+        }
+        long time = occurredAt.toEpochMilli();
+        if (time < 0) {
+            throw new IllegalArgumentException("Invalid event time");
+        }
+        return time;
+    }
+
+    private static <T> T requireNonNull(T value, String field) {
+        if (value == null) {
             throw new IllegalArgumentException(field);
         }
-        return id;
+        return value;
     }
 
     private static String text(JsonNode node, String field, int maxLength) {
@@ -127,14 +191,6 @@ class EventDecoder {
             throw new IllegalArgumentException(field);
         }
         return value.asString();
-    }
-
-    private static String choice(JsonNode node, String field, Set<String> allowed) {
-        String value = text(node, field, 40);
-        if (!allowed.contains(value)) {
-            throw new IllegalArgumentException(field);
-        }
-        return value;
     }
 
     private static long number(JsonNode node, String field, long min) {

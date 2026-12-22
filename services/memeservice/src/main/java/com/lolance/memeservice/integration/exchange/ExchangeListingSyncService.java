@@ -1,7 +1,7 @@
 package com.lolance.memeservice.integration.exchange;
 
 import com.lolance.memeservice.dto.MemeResponse;
-import com.lolance.memeservice.event.MemeListed;
+import io.lolance.contracts.events.MemeListed;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.Meme;
 import com.lolance.memeservice.model.enums.MemeStatus;

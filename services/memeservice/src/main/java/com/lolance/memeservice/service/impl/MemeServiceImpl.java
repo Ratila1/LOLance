@@ -16,11 +16,11 @@ import com.lolance.memeservice.dto.MemeResponse;
 import com.lolance.memeservice.dto.NewsResponse;
 import com.lolance.memeservice.dto.SpecReactionRequest;
 import com.lolance.memeservice.dto.ViralitySnapshotResponse;
-import com.lolance.memeservice.event.HypeEvent;
-import com.lolance.memeservice.event.MemeDelisted;
-import com.lolance.memeservice.event.MemeListed;
+import io.lolance.contracts.events.HypeEvent;
+import io.lolance.contracts.events.MemeDelisted;
+import io.lolance.contracts.events.MemeListed;
 import com.lolance.memeservice.event.MemeReacted;
-import com.lolance.memeservice.event.ReactionType;
+import io.lolance.contracts.events.HypeEvent.ReactionType;
 import com.lolance.memeservice.exception.DuplicateMemeException;
 import com.lolance.memeservice.exception.MemeDelistedException;
 import com.lolance.memeservice.exception.MemeNotFoundException;
@@ -440,7 +440,7 @@ public class MemeServiceImpl implements MemeService {
         }
         meme.delist(reason);
         readCache.invalidateMeme(meme.getId());
-        applicationEventPublisher.publishEvent(MemeDelisted.of(meme.getId(), meme.getTicker(), reason, null));
+        applicationEventPublisher.publishEvent(MemeDelisted.of(meme.getId(), meme.getTicker(), io.lolance.contracts.events.MemeDelisted.DelistReason.valueOf(reason.name()), null));
     }
 
     private void publishListedIfEligible(Meme meme, MemeResponse response) {

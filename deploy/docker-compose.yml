@@ -537,8 +537,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      exchange-postgres:
-        condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
     ports:
@@ -575,18 +573,6 @@ services:
       OUTBOX_FIELD_PAYLOAD: "${OUTBOX_FIELD_PAYLOAD:-payload}"
       OUTBOX_ROUTE_BY_FIELD: "${OUTBOX_ROUTE_BY_FIELD:-topic}"
       OUTBOX_ADDITIONAL_PLACEMENT: "${OUTBOX_ADDITIONAL_PLACEMENT:-id:header:event-id,event_type:header:event-type,event_key:header:event_key}"
-      EXCHANGE_DEBEZIUM_CONNECTOR_NAME: "${EXCHANGE_DEBEZIUM_CONNECTOR_NAME:-exchange-outbox-connector}"
-      EXCHANGE_POSTGRES_HOST: exchange-postgres
-      EXCHANGE_POSTGRES_PORT: "5432"
-      EXCHANGE_POSTGRES_USER: "${EXCHANGE_DB_USER:-exchange}"
-      EXCHANGE_POSTGRES_PASSWORD: "${EXCHANGE_DB_PASSWORD:?Set EXCHANGE_DB_PASSWORD in deploy/.env}"
-      EXCHANGE_POSTGRES_DB: "${EXCHANGE_DB_NAME:-exchange}"
-      EXCHANGE_DEBEZIUM_TOPIC_PREFIX: "${EXCHANGE_DEBEZIUM_TOPIC_PREFIX:-exchange-outbox}"
-      EXCHANGE_DEBEZIUM_SCHEMA_INCLUDE: "${EXCHANGE_DEBEZIUM_SCHEMA_INCLUDE:-public}"
-      EXCHANGE_DEBEZIUM_TABLE_INCLUDE: "${EXCHANGE_DEBEZIUM_TABLE_INCLUDE:-public.outbox}"
-      EXCHANGE_DEBEZIUM_SLOT_NAME: "${EXCHANGE_DEBEZIUM_SLOT_NAME:-debezium_exchange_outbox_slot}"
-      EXCHANGE_DEBEZIUM_PUBLICATION_NAME: "${EXCHANGE_DEBEZIUM_PUBLICATION_NAME:-debezium_exchange_outbox_pub}"
-      EXCHANGE_OUTBOX_ADDITIONAL_PLACEMENT: "${EXCHANGE_OUTBOX_ADDITIONAL_PLACEMENT:-id:header:event-id,event_type:header:event-type,trace_context:header:traceparent}"
     volumes:
       - debezium_data:/kafka/data
     healthcheck:
@@ -605,14 +591,10 @@ services:
         condition: service_healthy
       meme-service:
         condition: service_healthy
-      exchange:
-        condition: service_healthy
     environment:
       DEBEZIUM_CONNECTOR_NAME: "${DEBEZIUM_CONNECTOR_NAME:-multi-table-outbox-connector}"
-      EXCHANGE_DEBEZIUM_CONNECTOR_NAME: "${EXCHANGE_DEBEZIUM_CONNECTOR_NAME:-exchange-outbox-connector}"
     volumes:
       - ./config.json:/configs/memeservice.json:ro
-      - ./exchange-connector.json:/configs/exchange.json:ro
     entrypoint:
       - /bin/sh
       - -c
@@ -670,9 +652,7 @@ services:
           return 1
         }
         register "$$DEBEZIUM_CONNECTOR_NAME" /configs/memeservice.json
-        register "$$EXCHANGE_DEBEZIUM_CONNECTOR_NAME" /configs/exchange.json
         wait_running "$$DEBEZIUM_CONNECTOR_NAME"
-        wait_running "$$EXCHANGE_DEBEZIUM_CONNECTOR_NAME"
         echo "Active connectors:"
         curl -sf "$$CONNECT_URL/connectors"
         echo ""

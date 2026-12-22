@@ -3,8 +3,8 @@ package com.lolance.memeservice.integration;
 import com.lolance.memeservice.dto.CreateMemeRequest;
 import com.lolance.memeservice.dto.MemeResponse;
 import com.lolance.memeservice.dto.SpecReactionRequest;
-import com.lolance.memeservice.event.KafkaTopics;
-import com.lolance.memeservice.event.ReactionType;
+import io.lolance.contracts.Topics;
+import io.lolance.contracts.events.HypeEvent.ReactionType;
 import com.lolance.memeservice.model.OutboxEvent;
 import com.lolance.memeservice.model.enums.MemeStatus;
 import org.junit.jupiter.api.DisplayName;
@@ -63,7 +63,7 @@ class MemeCatalogIntegrationTest extends BaseIntegrationTest {
         List<OutboxEvent> outboxEvents = outboxEventRepository.findAll();
         assertThat(outboxEvents)
             .anySatisfy(event -> {
-                assertThat(event.getTopic()).isEqualTo(KafkaTopics.MEMES);
+                assertThat(event.getTopic()).isEqualTo(Topics.MEMES);
                 assertThat(event.getEventKey()).isEqualTo("DOGE");
                 assertThat(event.getEventType()).isEqualTo("MemeListed");
             });
