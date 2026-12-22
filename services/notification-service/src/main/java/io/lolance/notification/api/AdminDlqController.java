@@ -1,5 +1,6 @@
 package io.lolance.notification.api;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rabbitmq.client.GetResponse;
 import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.dispatch.NotificationPublisher;
@@ -22,6 +23,7 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.QueueInformation;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.support.DefaultMessagePropertiesConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -40,12 +42,15 @@ import java.util.Map;
 public class AdminDlqController {
 
     private static final Logger log = LoggerFactory.getLogger(AdminDlqController.class);
+    private static final int MAX_REPLAY_BATCH = 10_000;
 
     private final RabbitTemplate rabbitTemplate;
     private final RabbitAdmin rabbitAdmin;
     private final NotificationPublisher publisher;
     private final SentNotificationRepository sentRepo;
     private final NotificationProperties props;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final DefaultMessagePropertiesConverter propertiesConverter = new DefaultMessagePropertiesConverter();
 
     public AdminDlqController(RabbitTemplate rabbitTemplate,
                               RabbitAdmin rabbitAdmin,
@@ -123,35 +128,54 @@ public class AdminDlqController {
         String dlqName = props.bus().dlq();
         log.info("event=admin_call action=dlq_replay_all path=/admin/dlq/replay");
 
-        int replayed = 0;
-        MessageConverter converter = rabbitTemplate.getMessageConverter();
-        while (true) {
-            Message message = rabbitTemplate.receive(dlqName);
-            if (message == null) {
-                break;
-            }
-            Object converted = converter.fromMessage(message);
-            if (converted instanceof SendNotification notification) {
-                var reset = new SendNotification(
-                        notification.notificationId(),
-                        notification.subscriptionId(),
-                        notification.playerId(),
-                        notification.chatId(),
-                        notification.kind(),
-                        notification.text(),
-                        notification.digestDay(),
-                        notification.createdAt(),
-                        0
-                );
-                sentRepo.markRetryScheduled(reset, 0);
-                publisher.publish(reset);
-            } else {
-                message.getMessageProperties().setHeader("x-attempt", 0);
-                rabbitTemplate.send(props.bus().exchange(), "send", message);
-            }
-            replayed++;
+        QueueInformation info = rabbitAdmin.getQueueInfo(dlqName);
+        int maxToReplay = info != null ? (int) Math.min(MAX_REPLAY_BATCH, info.getMessageCount()) : MAX_REPLAY_BATCH;
+        if (maxToReplay <= 0) {
+            return new DlqReplayResponse(0);
         }
-        return new DlqReplayResponse(replayed);
+
+        MessageConverter converter = rabbitTemplate.getMessageConverter();
+        Integer replayed = rabbitTemplate.execute(channel -> {
+            int count = 0;
+            for (int i = 0; i < maxToReplay; i++) {
+                GetResponse response = channel.basicGet(dlqName, false);
+                if (response == null) {
+                    break;
+                }
+                long tag = response.getEnvelope().getDeliveryTag();
+                try {
+                    var amqpProps = propertiesConverter
+                            .toMessageProperties(response.getProps(), response.getEnvelope(), StandardCharsets.UTF_8.name());
+                    Message message = new Message(response.getBody(), amqpProps);
+                    Object converted = converter.fromMessage(message);
+                    if (converted instanceof SendNotification notification) {
+                        var reset = new SendNotification(
+                                notification.notificationId(),
+                                notification.subscriptionId(),
+                                notification.playerId(),
+                                notification.chatId(),
+                                notification.kind(),
+                                notification.text(),
+                                notification.digestDay(),
+                                notification.createdAt(),
+                                0
+                        );
+                        sentRepo.markRetryScheduled(reset, 0);
+                        publisher.publish(reset);
+                    } else {
+                        message.getMessageProperties().setHeader("x-attempt", 0);
+                        rabbitTemplate.send(props.bus().exchange(), "send", message);
+                    }
+                    channel.basicAck(tag, false);
+                    count++;
+                } catch (Exception ex) {
+                    channel.basicNack(tag, false, true);
+                    throw ex;
+                }
+            }
+            return count;
+        });
+        return new DlqReplayResponse(replayed != null ? replayed : 0);
     }
 
     @PostMapping("/{notificationId}/replay")
@@ -179,8 +203,8 @@ public class AdminDlqController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "DLQ entry not found: " + notificationId));
 
         String status = record.getStatus();
-        if (!SentNotificationStatus.FAILED_PERMANENT.name().equals(status)) {
-            throw new ConflictException("Only FAILED_PERMANENT notifications can be replayed, current status: " + status);
+        if (!SentNotificationStatus.FAILED_PERMANENT.name().equals(status) || !Boolean.TRUE.equals(record.getInDlq())) {
+            throw new ConflictException("Only FAILED_PERMANENT notifications in DLQ can be replayed, current status: " + status);
         }
 
         var notification = new SendNotification(
@@ -190,20 +214,21 @@ public class AdminDlqController {
                 record.getChatId(),
                 NotificationKind.valueOf(record.getKind()),
                 record.getText(),
+                record.getDigestDay(),
                 record.getCreatedAt(),
                 0
         );
 
         sentRepo.markRetryScheduled(notification, 0);
-        removeFromDlq(notificationId);
         publisher.publish(notification);
+        removeFromDlq(notificationId);
         return ResponseEntity.ok().build();
     }
 
     private void removeFromDlq(String notificationId) {
         String dlqName = props.bus().dlq();
         QueueInformation info = rabbitAdmin.getQueueInfo(dlqName);
-        int maxScan = info != null ? (int) Math.min(1000, Math.max(1, info.getMessageCount())) : 1000;
+        int maxScan = info != null ? (int) Math.min(MAX_REPLAY_BATCH, Math.max(1, info.getMessageCount())) : MAX_REPLAY_BATCH;
 
         rabbitTemplate.execute(channel -> {
             List<Long> requeueTags = new ArrayList<>();
@@ -213,8 +238,7 @@ public class AdminDlqController {
                     break;
                 }
                 long tag = response.getEnvelope().getDeliveryTag();
-                String payload = new String(response.getBody(), StandardCharsets.UTF_8);
-                if (payload.contains("\"" + notificationId + "\"")) {
+                if (matchesNotificationId(response.getBody(), notificationId)) {
                     channel.basicAck(tag, false);
                     break;
                 }
@@ -225,6 +249,15 @@ public class AdminDlqController {
             }
             return null;
         });
+    }
+
+    private boolean matchesNotificationId(byte[] body, String notificationId) {
+        try {
+            var tree = objectMapper.readTree(body);
+            return notificationId.equals(tree.path("notificationId").asText(null));
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     @Schema(description = "Состояние очереди DLQ")

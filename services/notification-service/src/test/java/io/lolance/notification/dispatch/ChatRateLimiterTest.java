@@ -86,4 +86,27 @@ class ChatRateLimiterTest {
         limiter.acquire(999L);
         assertThat(registry.counter("notification_rate_limited_total").count()).isEqualTo(1.0);
     }
+
+    @Test
+    void singleChatBurstDoesNotConsumeGlobalTokensForOtherChats() throws Exception {
+        var config = new NotificationProperties.RateLimit(true, 1, 2, Duration.ofHours(1));
+        var limiter = new RateLimiterConfig.ChatRateLimiterImpl(config);
+
+        // Prime chat 1 so its next call will block on chatBucket (1/s)
+        limiter.acquire(1L);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            var chat1Future = pool.submit(() -> limiter.acquire(1L));
+            Thread.sleep(50);
+            // Chat 2 should still acquire its permit immediately because chat 1 waited on chatBucket before touching globalBucket
+            long start = System.currentTimeMillis();
+            limiter.acquire(2L);
+            long elapsed = System.currentTimeMillis() - start;
+            assertThat(elapsed).isLessThan(400L);
+            chat1Future.get(5, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

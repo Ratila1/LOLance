@@ -55,7 +55,7 @@ public class TelegramSender implements NotificationSender {
         if (response.statusCode() >= 500) {
             throw new TelegramServerException("HTTP " + response.statusCode() + ": " + response.body());
         }
-        return TelegramResponseMapper.parse(response.statusCode(), response.body());
+        return TelegramResponseMapper.parse(response.statusCode(), response.body(), response.parsed());
     }
 
     private static final class TelegramServerException extends RuntimeException {

@@ -283,4 +283,95 @@ class TelegramDeliveryE2EIT extends AbstractIT {
                 .values(UUID.randomUUID(), playerId, "NEWS", true)
                 .execute();
     }
+
+    @Test
+    void nonJson502HtmlResponseRecordsStatusMetricAndReturnsTemporaryFailure() {
+        telegramMock.stubFor(WireMock.post("/bot" + SECRET_BOT_TOKEN + "/sendMessage")
+                .willReturn(WireMock.aResponse()
+                        .withStatus(502)
+                        .withHeader("Content-Type", "text/html")
+                        .withBody("<html><body>502 Bad Gateway</body></html>")));
+
+        double before502 = meterRegistry.counter("notification_telegram_requests_total", "status", "502").count();
+        var outcome = telegramSender.send(new SendNotification(
+                "html-502-" + UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 666777888L,
+                NotificationKind.PRICE_ALERT, "502 test", Instant.now(), 0));
+
+        assertThat(outcome).isInstanceOf(NotificationSender.SendOutcome.TemporaryFailure.class);
+        assertThat(meterRegistry.counter("notification_telegram_requests_total", "status", "502").count())
+                .isEqualTo(before502 + 1.0);
+    }
+
+    @Test
+    void replayOneRejectsUnlinked403NotificationWith409Conflict() throws Exception {
+        UUID playerId = UUID.randomUUID();
+        long chatId = 777888999L;
+        seedLinkedPlayerWithSub(playerId, chatId);
+
+        telegramMock.stubFor(WireMock.post("/bot" + SECRET_BOT_TOKEN + "/sendMessage")
+                .willReturn(WireMock.aResponse()
+                        .withStatus(403)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"ok\":false,\"error_code\":403,\"description\":\"Forbidden: bot was blocked by the user\"}")));
+
+        String notificationId = "e2e-no-replay-" + UUID.randomUUID();
+        publisher.publish(new SendNotification(
+                notificationId, UUID.randomUUID(), playerId, chatId,
+                NotificationKind.NEWS, "Blocked", Instant.now(), 0));
+
+        TestAwait.until("403 permanently failed with in_dlq=false", Duration.ofSeconds(15),
+                () -> sentRepo.findById(notificationId)
+                        .map(r -> SentNotificationStatus.FAILED_PERMANENT.name().equals(r.getStatus()) && !r.getInDlq())
+                        .orElse(false));
+
+        mockMvc.perform(post("/admin/dlq/{id}/replay", notificationId)
+                        .header("X-Admin-Token", "test-admin-token"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+    }
+
+    @Test
+    void replayOnePreservesDigestDayAndRemovesFromDlq() throws Exception {
+        UUID playerId = UUID.randomUUID();
+        UUID subId = UUID.randomUUID();
+        long chatId = 888999000L;
+        dsl.insertInto(TELEGRAM_LINKS)
+                .columns(TELEGRAM_LINKS.PLAYER_ID, TELEGRAM_LINKS.CHAT_ID)
+                .values(playerId, chatId)
+                .execute();
+        dsl.insertInto(SUBSCRIPTIONS)
+                .columns(SUBSCRIPTIONS.ID, SUBSCRIPTIONS.PLAYER_ID, SUBSCRIPTIONS.TYPE, SUBSCRIPTIONS.ACTIVE)
+                .values(subId, playerId, "DAILY_DIGEST", true)
+                .execute();
+
+        telegramMock.stubFor(WireMock.post("/bot" + SECRET_BOT_TOKEN + "/sendMessage")
+                .willReturn(WireMock.serverError().withBody("{\"ok\":false}")));
+
+        String notificationId = "e2e-digest-replay-" + UUID.randomUUID();
+        var digestNotification = new SendNotification(
+                notificationId, subId, playerId, chatId,
+                NotificationKind.DAILY_DIGEST, "Digest text", "2026-12-20", Instant.now(), 0);
+        sentRepo.insertPendingIfAbsent(digestNotification);
+        publisher.publish(digestNotification);
+
+        TestAwait.until("digest lands in DLQ with digest_day", Duration.ofSeconds(20), () -> {
+            QueueInformation info = rabbitAdmin.getQueueInfo(DLQ_NAME);
+            return info != null && info.getMessageCount() == 1
+                    && sentRepo.findById(notificationId)
+                    .map(r -> Boolean.TRUE.equals(r.getInDlq()) && "2026-12-20".equals(r.getDigestDay()))
+                    .orElse(false);
+        });
+
+        telegramCircuitBreaker.reset();
+        telegramMock.stubFor(WireMock.post("/bot" + SECRET_BOT_TOKEN + "/sendMessage")
+                .willReturn(WireMock.okJson("{\"ok\":true,\"result\":{\"message_id\":999}}")));
+
+        mockMvc.perform(post("/admin/dlq/{id}/replay", notificationId)
+                        .header("X-Admin-Token", "test-admin-token"))
+                .andExpect(status().isOk());
+
+        TestAwait.until("replayed digest delivered", Duration.ofSeconds(15),
+                () -> sentRepo.statusOf(notificationId).map(s -> s == SentNotificationStatus.SENT).orElse(false));
+        assertThat(rabbitAdmin.getQueueInfo(DLQ_NAME).getMessageCount()).isZero();
+    }
 }

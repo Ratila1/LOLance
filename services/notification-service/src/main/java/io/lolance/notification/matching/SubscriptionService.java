@@ -11,6 +11,7 @@ import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.observability.LogMasker;
 import org.jooq.DSLContext;
 import org.jooq.Records;
+import org.jooq.impl.DSL;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,6 +43,7 @@ public class SubscriptionService {
     @Transactional
     public SubscriptionResponse create(UUID playerId, CreateSubscriptionRequest request) {
         validateRequestParams(request);
+        dsl.select(DSL.field("pg_advisory_xact_lock(hashtext({0}))", Object.class, playerId.toString())).execute();
 
         int activeCount = dsl.fetchCount(
                 dsl.selectFrom(SUBSCRIPTIONS)
@@ -185,14 +187,14 @@ public class SubscriptionService {
             return new TelegramLinkResponse(
                     codeResult.code(),
                     codeResult.expiresAt(),
-                    props.telegram().botUsername()
+                    normalizedBotUsername()
             );
         }
 
         return new TelegramLinkResponse(
                 null,
                 null,
-                props.telegram().botUsername()
+                normalizedBotUsername()
         );
     }
 
@@ -232,7 +234,7 @@ public class SubscriptionService {
         return new TelegramLinkResponse(
                 codeResult.code(),
                 codeResult.expiresAt(),
-                props.telegram().botUsername()
+                normalizedBotUsername()
         );
     }
 }

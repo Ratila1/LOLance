@@ -57,13 +57,13 @@ public class RateLimiterConfig {
 
             boolean waited = false;
             try {
-                if (!globalBucket.tryConsume(1)) {
-                    waited = true;
-                    globalBucket.asBlocking().consume(1);
-                }
                 if (!chatBucket.tryConsume(1)) {
                     waited = true;
                     chatBucket.asBlocking().consume(1);
+                }
+                if (!globalBucket.tryConsume(1)) {
+                    waited = true;
+                    globalBucket.asBlocking().consume(1);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

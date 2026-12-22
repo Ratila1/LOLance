@@ -1,15 +1,21 @@
 package io.lolance.notification.dispatch;
 
-import io.lolance.notification.domain.SendNotification;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.Map;
 
 public class TelegramResponseMapper {
 
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     public static NotificationSender.SendOutcome parse(int statusCode, String body) {
+        return parse(statusCode, body, null);
+    }
+
+    public static NotificationSender.SendOutcome parse(int statusCode, String body, Map<String, Object> parsed) {
         return switch (statusCode) {
-            case 200 -> parseSuccess(body);
-            case 429 -> parseRateLimit(body);
+            case 200 -> parseSuccess(body, parsed);
+            case 429 -> parseRateLimit(body, parsed);
             case 400 -> parseBadRequest(body);
             case 403 -> parseForbidden(body);
             default -> new NotificationSender.SendOutcome.TemporaryFailure(
@@ -17,10 +23,12 @@ public class TelegramResponseMapper {
         };
     }
 
-    private static NotificationSender.SendOutcome parseSuccess(String body) {
+    @SuppressWarnings("unchecked")
+    private static NotificationSender.SendOutcome parseSuccess(String body, Map<String, Object> preParsed) {
         try {
-            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            var parsed = mapper.readValue(body, Map.class);
+            var parsed = preParsed != null && !preParsed.isEmpty()
+                    ? preParsed
+                    : OBJECT_MAPPER.readValue(body, Map.class);
             var result = (Map<String, Object>) parsed.get("result");
             if (result != null && result.containsKey("message_id")) {
                 long messageId = ((Number) result.get("message_id")).longValue();
@@ -33,10 +41,12 @@ public class TelegramResponseMapper {
                 new RuntimeException("Unexpected success response: " + body));
     }
 
-    private static NotificationSender.SendOutcome parseRateLimit(String body) {
+    @SuppressWarnings("unchecked")
+    private static NotificationSender.SendOutcome parseRateLimit(String body, Map<String, Object> preParsed) {
         try {
-            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            var parsed = mapper.readValue(body, Map.class);
+            var parsed = preParsed != null && !preParsed.isEmpty()
+                    ? preParsed
+                    : OBJECT_MAPPER.readValue(body, Map.class);
             var parameters = (Map<String, Object>) parsed.get("parameters");
             if (parameters != null && parameters.containsKey("retry_after")) {
                 int retryAfter = ((Number) parameters.get("retry_after")).intValue();

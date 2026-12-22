@@ -169,6 +169,34 @@ class SubscriptionApiIT extends AbstractIT {
                 .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"))
                 .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
+
+    @Test
+    void concurrentDuplicateCreateAllowsOnlyOne() throws Exception {
+        var playerId = UUID.randomUUID();
+        var principal = new PlayerPrincipal(playerId, "ConcurrentPlayer", "HUMAN");
+        var body = objectMapper.writeValueAsString(
+                new CreateSubscriptionRequest("PRICE_ABOVE", "STONKS", 15000L, false));
+
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var latch = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<Integer> call = () -> {
+                latch.await();
+                return mockMvc.perform(post("/api/subscriptions")
+                                .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                        .andReturn().getResponse().getStatus();
+            };
+            var f1 = pool.submit(call);
+            var f2 = pool.submit(call);
+            latch.countDown();
+            var statuses = java.util.List.of(f1.get(), f2.get());
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }
 
 @SpringBootTest
@@ -198,6 +226,7 @@ class TelegramApiIT extends AbstractIT {
         assertThat(response.code()).isNotNull();
         assertThat(response.code()).hasSize(8);
         assertThat(response.expiresAt()).isNotNull();
+        assertThat(response.botUsername()).isEqualTo("lolance_notify_bot");
     }
 
     @Test
@@ -216,6 +245,7 @@ class TelegramApiIT extends AbstractIT {
         assertThat(response).isNotNull();
         assertThat(response.code()).isNotNull();
         assertThat(response.code()).hasSize(8);
+        assertThat(response.botUsername()).isEqualTo("lolance_notify_bot");
     }
 
     @Test
