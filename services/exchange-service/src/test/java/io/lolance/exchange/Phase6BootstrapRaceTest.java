@@ -14,11 +14,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -50,7 +54,7 @@ class Phase6BootstrapRaceTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16");
 
     @Autowired
     MemeEventService memeEventService;
@@ -89,6 +93,45 @@ class Phase6BootstrapRaceTest {
         // Sequential double-call of the same event stays idempotent.
         memeEventService.handleMemeListed(e1);
         assertThat(countPlayers("MARKET_MAKER")).isEqualTo(after);
+    }
+
+    @Test
+    void concurrentEnsureMarketMakerBootstrapsSingletonAtomically() throws Exception {
+        UUID existing = dsl.fetchOne("select id from players where kind = 'MARKET_MAKER' limit 1")
+                .getValue(0, UUID.class);
+        dsl.execute("delete from positions where player_id = ?", existing);
+        dsl.execute("delete from api_keys where player_id = ?", existing);
+        dsl.execute("delete from accounts where player_id = ?", existing);
+        dsl.execute("delete from players where id = ?", existing);
+        assertThat(countPlayers("MARKET_MAKER")).isZero();
+
+        int threads = 4;
+        var exec = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<UUID>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            futures.add(exec.submit(() -> {
+                start.await();
+                return memeEventService.ensureMarketMakerPlayer();
+            }));
+        }
+        start.countDown();
+        Set<UUID> ids = new HashSet<>();
+        for (Future<UUID> future : futures) {
+            ids.add(future.get());
+        }
+        exec.shutdown();
+
+        assertThat(ids).hasSize(1);
+        UUID mmId = ids.iterator().next();
+        assertThat(countPlayers("MARKET_MAKER")).isEqualTo(1L);
+        var account = dsl.fetchOne("select balance_minor, reserved_minor from accounts where player_id = ?", mmId);
+        assertThat(account.get("balance_minor", Long.class)).isEqualTo(100_000_000L);
+        assertThat(account.get("reserved_minor", Long.class)).isZero();
+        assertThat(dsl.fetchOne("select count(*) from api_keys where player_id = ?", mmId)
+                .getValue(0, Long.class)).isEqualTo(1L);
+        assertThat(dsl.fetchOne("select count(*) from outbox where event_type = 'PlayerRegistered' "
+                        + "and payload->>'playerId' = ?", mmId.toString()).getValue(0, Long.class)).isEqualTo(1L);
     }
 
     @Test

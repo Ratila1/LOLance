@@ -117,9 +117,10 @@ public class AuthService {
         Optional<CredentialsRepository.CredentialsRecord> existing = credentialsRepository.findByEmail(email);
         if (existing.isPresent()) {
             // Anti-enumeration: keep the same success-shaped response, but notify the real owner.
+            // Never echo the existing player's id or verification state — those are an existence oracle.
             sendRegistrationAttemptNoticeAfterCommit(email);
             return new AuthDtos.RegisterResponse(REGISTER_MESSAGE,
-                    new AuthDtos.PlayerResponse(existing.get().playerId().toString(), email, displayName, existing.get().emailVerified()));
+                    new AuthDtos.PlayerResponse(UUID.randomUUID().toString(), email, displayName, false));
         }
 
         Instant now = Instant.now();
@@ -167,8 +168,8 @@ public class AuthService {
         if (!MessageDigest.isEqual(
                 record.codeHash().getBytes(StandardCharsets.UTF_8),
                 hashCode(code).getBytes(StandardCharsets.UTF_8))) {
-            tokenRepository.incrementAttempts(record.token(), now);
-            if (record.attempts() + 1 >= maxCodeAttempts) {
+            int attempts = tokenRepository.incrementAttempts(record.token(), now);
+            if (attempts >= maxCodeAttempts) {
                 tokenRepository.markConsumed(record.token(), now);
             }
             throw invalidCode();
@@ -223,8 +224,8 @@ public class AuthService {
             throw invalidCredentials();
         }
         if (!passwordOk) {
-            credentialsRepository.incrementFailedLogin(creds.playerId());
-            if (creds.failedLoginCount() + 1 >= maxFailedLoginAttempts) {
+            int failedLoginCount = credentialsRepository.incrementFailedLogin(creds.playerId());
+            if (failedLoginCount >= maxFailedLoginAttempts) {
                 credentialsRepository.setLockedUntil(creds.playerId(), now.plus(lockoutDuration));
             }
             throw invalidCredentials();

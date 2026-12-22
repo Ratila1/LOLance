@@ -312,7 +312,7 @@ class QuotingEngineTest {
         API.stubFor(get(urlPathEqualTo("/api/orders"))
                 .withQueryParam("status", equalTo("PARTIALLY_FILLED"))
                 .willReturn(okJson(partiallyFilled)));
-        API.stubFor(get(urlPathEqualTo("/api/portfolio")).willReturn(okJson(portfolio(0))));
+        API.stubFor(get(urlPathEqualTo("/api/portfolio")).willReturn(okJson(portfolio(1000))));
         API.stubFor(get(urlPathEqualTo("/api/hype")).willReturn(okJson(HYPE_BATCH)));
         API.stubFor(get(urlPathEqualTo("/api/orderbook/STONKS")).willReturn(okJson(ORDERBOOK_JSON)));
         API.stubFor(post(urlEqualTo("/api/orders")).willReturn(
@@ -753,5 +753,158 @@ class QuotingEngineTest {
         assertThat(registry.get("mm.foreign.quotes").counter().count()).isZero();
         // Both BUY and committed SELL match the plan exactly, so no cancel/replace churn happens.
         API.verify(0, deleteRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void coldStartPortfolioOutageSkipsQuotingUntilFirstSnapshot() {
+        stubQuotedTicker("[]", "[]");
+        API.stubFor(get(urlPathEqualTo("/api/portfolio"))
+                .willReturn(aResponse().withStatus(503)));
+
+        QuotingEngine engine = engine();
+        engine.runCycle();
+        engine.runCycle();
+
+        API.verify(0, postRequestedFor(urlEqualTo("/api/orders")));
+        API.verify(0, getRequestedFor(urlPathEqualTo("/api/hype")));
+        assertThat(registry.get("mm.inventory.unavailable").counter().count()).isEqualTo(2.0);
+
+        API.stubFor(get(urlPathEqualTo("/api/portfolio")).willReturn(okJson(portfolio(1000))));
+        engine.runCycle();
+
+        API.verify(2, postRequestedFor(urlEqualTo("/api/orders")));
+        assertThat(registry.get("mm.cycle.finished").tag("result", "ok").counter().count()).isEqualTo(3.0);
+    }
+
+    @Test
+    void zeroInventoryQuotesOnlyBuySide() {
+        stubQuotedTicker("[]", "[]");
+        API.stubFor(get(urlPathEqualTo("/api/portfolio")).willReturn(okJson(portfolio(0))));
+
+        engine().runCycle();
+
+        API.verify(1, postRequestedFor(urlEqualTo("/api/orders")));
+        API.verify(postRequestedFor(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\":\"BUY\".*"))
+                .withRequestBody(matching(".*\"priceMinor\":119.*"))
+                .withRequestBody(matching(".*\"quantity\":10.*")));
+        API.verify(0, postRequestedFor(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\":\"SELL\".*")));
+    }
+
+    @Test
+    void failedCancelAbortsPlacementAndBacksOffTicker() {
+        stubQuotedTicker("[]", "[]");
+        String mismatchedOrders = """
+                [
+                  {
+                    "orderId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                    "ticker": "STONKS",
+                    "side": "BUY",
+                    "type": "LIMIT",
+                    "quantity": 10,
+                    "priceMinor": 118,
+                    "filledQuantity": 0,
+                    "status": "OPEN",
+                    "createdAt": "2026-12-09T10:00:00Z",
+                    "updatedAt": "2026-12-09T10:00:00Z"
+                  },
+                  {
+                    "orderId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                    "ticker": "STONKS",
+                    "side": "SELL",
+                    "type": "LIMIT",
+                    "quantity": 10,
+                    "priceMinor": 122,
+                    "filledQuantity": 0,
+                    "status": "OPEN",
+                    "createdAt": "2026-12-09T10:00:00Z",
+                    "updatedAt": "2026-12-09T10:00:00Z"
+                  }
+                ]
+                """;
+        API.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("OPEN"))
+                .willReturn(okJson(mismatchedOrders)));
+        API.stubFor(delete(anyUrl()).willReturn(aResponse().withStatus(503)));
+
+        engine().runCycle();
+
+        API.verify(0, postRequestedFor(urlEqualTo("/api/orders")));
+        assertThat(registry.get("mm.quote.failures").tag("code", "UPSTREAM_UNAVAILABLE").counter().count())
+                .isEqualTo(1.0);
+        assertThat(registry.get("mm.cycle.finished").tag("result", "ok").counter().count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void unauthorizedPortfolioAbortsCycleWithoutQuoting() {
+        stubQuotedTicker("[]", "[]");
+        API.stubFor(get(urlPathEqualTo("/api/portfolio")).willReturn(
+                aResponse().withStatus(401)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"code\":\"UNAUTHORIZED\",\"message\":\"invalid api key\"}")));
+
+        engine().runCycle();
+
+        API.verify(0, postRequestedFor(urlEqualTo("/api/orders")));
+        API.verify(0, getRequestedFor(urlPathEqualTo("/api/hype")));
+        assertThat(registry.get("mm.cycle.finished").tag("result", "unauthorized").counter().count())
+                .isEqualTo(1.0);
+        assertThat(registry.get("mm.cycle.finished").tag("result", "failed").counter().count()).isZero();
+    }
+
+    @Test
+    void tradingTickerWithoutUsableBasePriceCancelsOpenOrders() {
+        API.stubFor(get(urlPathEqualTo("/api/instruments")).willReturn(okJson("""
+                [
+                  {
+                    "ticker": "STONKS",
+                    "memeId": "22222222-2222-2222-2222-222222222222",
+                    "status": "TRADING",
+                    "lastPriceMinor": 0,
+                    "initialPriceMinor": 0,
+                    "totalShares": 10000,
+                    "listedAt": "2026-12-09T10:00:00Z"
+                  }
+                ]
+                """)));
+        API.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("OPEN"))
+                .willReturn(okJson(DELISTED_OPEN_ORDER_JSON)));
+        API.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("PARTIALLY_FILLED"))
+                .willReturn(okJson("[]")));
+        API.stubFor(get(urlPathEqualTo("/api/portfolio")).willReturn(okJson(EMPTY_PORTFOLIO)));
+        API.stubFor(delete(urlEqualTo("/api/orders/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"))
+                .willReturn(okJson(CANCELLED_ORDER_JSON)));
+
+        engine().runCycle();
+
+        API.verify(1, deleteRequestedFor(anyUrl()));
+        API.verify(0, postRequestedFor(urlEqualTo("/api/orders")));
+        API.verify(0, getRequestedFor(urlPathEqualTo("/api/hype")));
+        assertThat(registry.find("mm.fair.price").tag("ticker", "STONKS").gauge()).isNull();
+    }
+
+    @Test
+    void rateLimitedCancelDuringDelistingIsCountedAsRateLimitedCycle() {
+        API.stubFor(get(urlPathEqualTo("/api/instruments")).willReturn(okJson(DELISTED_INSTRUMENTS)));
+        API.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("OPEN"))
+                .willReturn(okJson(DELISTED_OPEN_ORDER_JSON)));
+        API.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("PARTIALLY_FILLED"))
+                .willReturn(okJson("[]")));
+        API.stubFor(get(urlPathEqualTo("/api/portfolio")).willReturn(okJson(EMPTY_PORTFOLIO)));
+        API.stubFor(delete(anyUrl()).willReturn(aResponse().withStatus(429)
+                .withHeader("Retry-After", "1")));
+
+        engine().runCycle();
+
+        API.verify(1, deleteRequestedFor(anyUrl()));
+        API.verify(0, postRequestedFor(urlEqualTo("/api/orders")));
+        assertThat(registry.get("mm.cycle.finished").tag("result", "rate_limited").counter().count())
+                .isEqualTo(1.0);
+        assertThat(registry.get("mm.cycle.finished").tag("result", "ok").counter().count()).isZero();
     }
 }

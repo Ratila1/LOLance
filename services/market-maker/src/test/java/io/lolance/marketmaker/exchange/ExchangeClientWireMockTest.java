@@ -12,6 +12,7 @@ import io.lolance.marketmaker.http.Deadline;
 import io.lolance.marketmaker.http.HttpClientConfig;
 import io.lolance.marketmaker.http.HttpTransport;
 import io.lolance.marketmaker.http.RequestPacer;
+import io.lolance.marketmaker.time.FakeTimeSource;
 import io.lolance.marketmaker.time.TimeSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -292,6 +293,8 @@ class ExchangeClientWireMockTest {
         var portfolio = client().getPortfolio(deadline());
 
         assertThat(portfolio.quantitiesByTicker()).containsEntry("STONKS", 995L);
+        assertThat(portfolio.availableQuantitiesByTicker()).containsEntry("STONKS", 990L);
+        assertThat(portfolio.reservedQuantitiesByTicker()).containsEntry("STONKS", 5L);
         EXCHANGE.verify(getRequestedFor(urlEqualTo("/api/portfolio"))
                 .withHeader("X-API-Key", equalTo(API_KEY)));
     }
@@ -377,6 +380,104 @@ class ExchangeClientWireMockTest {
         assertThatThrownBy(() -> client().listInstruments(deadline()))
                 .isInstanceOfSatisfying(ExchangeApiException.Unauthorized.class,
                         e -> assertThat(e.code()).isEqualTo("UNAUTHORIZED"));
+    }
+
+    @Test
+    void listOpenOrdersDoesNotStopAfterTwentyPages() {
+        String fullPage = orders(100);
+        for (int page = 0; page <= 20; page++) {
+            EXCHANGE.stubFor(get(urlPathEqualTo("/api/orders"))
+                    .withQueryParam("status", equalTo("OPEN"))
+                    .withQueryParam("page", equalTo(String.valueOf(page)))
+                    .willReturn(okJson(fullPage)));
+        }
+        EXCHANGE.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("OPEN"))
+                .withQueryParam("page", equalTo("21"))
+                .willReturn(okJson(orders(2))));
+        EXCHANGE.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("PARTIALLY_FILLED"))
+                .willReturn(okJson("[]")));
+
+        List<Order> orders = client().listOpenOrders(deadline());
+
+        assertThat(orders).hasSize(2102);
+        EXCHANGE.verify(getRequestedFor(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("OPEN"))
+                .withQueryParam("page", equalTo("20")));
+    }
+
+    @Test
+    void circuitBreakerCountsConsecutiveLogicalFailuresAndSuccessResetsThem() {
+        String scenario = "consecutive-failures";
+        String state = Scenario.STARTED;
+        int sequence = 0;
+        for (int failingCall = 0; failingCall < 4; failingCall++) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                String next = "state-" + (++sequence);
+                EXCHANGE.stubFor(get(urlPathEqualTo("/api/instruments"))
+                        .inScenario(scenario)
+                        .whenScenarioStateIs(state)
+                        .willReturn(aResponse().withStatus(503))
+                        .willSetStateTo(next));
+                state = next;
+            }
+        }
+        String recovered = "state-" + (++sequence);
+        EXCHANGE.stubFor(get(urlPathEqualTo("/api/instruments"))
+                .inScenario(scenario)
+                .whenScenarioStateIs(state)
+                .willReturn(okJson(INSTRUMENTS_JSON))
+                .willSetStateTo(recovered));
+        state = recovered;
+        for (int failingCall = 0; failingCall < 4; failingCall++) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                String next = "state-" + (++sequence);
+                EXCHANGE.stubFor(get(urlPathEqualTo("/api/instruments"))
+                        .inScenario(scenario)
+                        .whenScenarioStateIs(state)
+                        .willReturn(aResponse().withStatus(503))
+                        .willSetStateTo(next));
+                state = next;
+            }
+        }
+        EXCHANGE.stubFor(get(urlPathEqualTo("/api/instruments"))
+                .inScenario(scenario)
+                .whenScenarioStateIs(state)
+                .willReturn(okJson(INSTRUMENTS_JSON)));
+
+        ExchangeClient client = client();
+        for (int failingCall = 0; failingCall < 4; failingCall++) {
+            assertThatThrownBy(() -> client.listInstruments(deadline()))
+                    .isInstanceOf(ExchangeApiException.Unavailable.class);
+        }
+        assertThat(client.listInstruments(deadline())).hasSize(1);
+        for (int failingCall = 0; failingCall < 4; failingCall++) {
+            assertThatThrownBy(() -> client.listInstruments(deadline()))
+                    .isInstanceOf(ExchangeApiException.Unavailable.class);
+        }
+        assertThat(client.listInstruments(deadline())).hasSize(1);
+    }
+
+    @Test
+    void rateLimitsDoNotCountAsCircuitBreakerFailures() {
+        EXCHANGE.stubFor(get(urlPathEqualTo("/api/instruments")).willReturn(
+                aResponse().withStatus(429).withHeader("Retry-After", "1")));
+        FakeTimeSource time = new FakeTimeSource();
+        MarketMakerProperties properties = properties(EXCHANGE.getRuntimeInfo().getHttpBaseUrl(), 30);
+        ExchangeClient client = new ExchangeClient(
+                properties,
+                new HttpTransport(HttpClientConfig.newHttpClient(properties.connectTimeoutMs()),
+                        HttpClientConfig.newJsonMapper()),
+                new RequestPacer(properties.maxRequestsPerSecond(), time),
+                time);
+
+        for (int call = 0; call < 6; call++) {
+            assertThatThrownBy(() -> client.listInstruments(Deadline.after(Duration.ofSeconds(10), time)))
+                    .isInstanceOf(ExchangeApiException.RateLimited.class);
+            time.advance(Duration.ofSeconds(2));
+        }
+        EXCHANGE.verify(6, getRequestedFor(urlEqualTo("/api/instruments")));
     }
 
     private static String orders(int count) {

@@ -76,6 +76,7 @@ class AuthServiceTest {
         when(credentialsRepository.findByEmail("user@example.com")).thenReturn(Optional.of(creds));
         when(credentialsRepository.lockedUntil(playerId)).thenReturn(null);
         when(passwordEncoder.matches("wrong", "hash")).thenReturn(false);
+        when(credentialsRepository.incrementFailedLogin(playerId)).thenReturn(5);
 
         assertThatThrownBy(() -> service.login(new AuthDtos.LoginRequest("user@example.com", "wrong")))
                 .isInstanceOfSatisfying(ApiException.class, e ->
@@ -130,7 +131,9 @@ class AuthServiceTest {
         var response = service.register(new AuthDtos.RegisterRequest("dup@example.com", "password123", "Dup User"));
 
         assertThat(response.message()).isEqualTo(AuthService.REGISTER_MESSAGE);
-        assertThat(response.player().playerId()).isEqualTo(existingId.toString());
+        assertThat(response.player().playerId()).isNotEqualTo(existingId.toString());
+        assertThat(UUID.fromString(response.player().playerId())).isNotNull();
+        assertThat(response.player().emailVerified()).isFalse();
         verify(playerRepository, never()).insert(any());
         verify(exchangeCoreService, never()).createAccount(any(), anyLong());
         verify(mailService).sendRegistrationAttemptNotice("dup@example.com");
@@ -248,6 +251,7 @@ class AuthServiceTest {
                 new EmailVerificationTokenRepository.CodeRecord(
                         UUID.randomUUID().toString(), service.hashCode("000000"), 4,
                         Instant.now().plusSeconds(600), Instant.now().plusSeconds(60))));
+        when(tokenRepository.incrementAttempts(any(), any(Instant.class))).thenReturn(5);
 
         assertThatThrownBy(() -> service.confirmEmail("user@example.com", "111111"))
                 .isInstanceOfSatisfying(ApiException.class, e -> {

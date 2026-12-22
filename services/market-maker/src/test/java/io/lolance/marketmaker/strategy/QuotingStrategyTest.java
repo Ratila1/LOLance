@@ -103,7 +103,7 @@ class QuotingStrategyTest {
     void planBuildsLevelsAroundFairWithConfiguredSpreadAndSize() {
         QuotingStrategy strategy = strategy(5, 3, 100, 0.0, 10.0, 1);
 
-        QuotePlan plan = strategy.plan("STONKS", 120, 0.0, 0, 0);
+        QuotePlan plan = strategy.plan("STONKS", 120, 0.0, 1000, 0);
 
         assertThat(plan.ticker()).isEqualTo("STONKS");
         assertThat(plan.fairPriceMinor()).isEqualTo(120);
@@ -124,7 +124,7 @@ class QuotingStrategyTest {
         // Fixed listing anchor: ordinary hype gives 1.039x the listing price, independent of fills.
         assertThat(strategy.plan("STONKS", 1000, 778, 1.0, 0, 0).fairPriceMinor()).isEqualTo(1039L);
 
-        QuotePlan plan = strategy.plan("STONKS", 120, 0.0, 0, 0);
+        QuotePlan plan = strategy.plan("STONKS", 120, 0.0, 1000, 0);
         assertThat(plan.fairPriceMinor()).isEqualTo(120);
         assertThat(plan.bids()).extracting(QuoteLevel::priceMinor).containsExactly(119L, 118L, 117L);
         assertThat(plan.asks()).extracting(QuoteLevel::priceMinor).containsExactly(121L, 122L, 123L);
@@ -171,7 +171,7 @@ class QuotingStrategyTest {
     void planSkipsLevelsThatWouldReachZero() {
         QuotingStrategy strategy = strategy(1, 3, 5, 0.0, 10.0, 1);
 
-        QuotePlan plan = strategy.plan("TINY", 2, 0.0, 0, 0);
+        QuotePlan plan = strategy.plan("TINY", 2, 0.0, 15, 0);
 
         assertThat(plan.fairPriceMinor()).isEqualTo(2);
         assertThat(plan.bids()).containsExactly(new QuoteLevel(1, 5));
@@ -229,6 +229,8 @@ class QuotingStrategyTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> strategy(1, 1, 0, 0.5, 10.0, 1))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> strategy(1, 1, 10_001, 0.5, 10.0, 1))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> strategy(1, 1, 1, 0.5, 0.0, 1))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> strategy(1, 1, 1, -1.0, 10.0, 1))
@@ -249,11 +251,43 @@ class QuotingStrategyTest {
     void planLevelCountMatchesConfiguration() {
         QuotingStrategy strategy = strategy(2, 4, 7, 0.0, 10.0, 1);
 
-        QuotePlan plan = strategy.plan("STONKS", 1000, 0.0, 0, 0);
+        QuotePlan plan = strategy.plan("STONKS", 1000, 0.0, 1000, 0);
 
         assertThat(plan.bids()).hasSize(4);
         assertThat(plan.asks()).hasSize(4);
         assertThat(plan.totalLevels()).isEqualTo(8);
         assertThat(plan.bids()).extracting(QuoteLevel::quantity).containsOnly(7L);
+    }
+
+    @Test
+    void zeroInventoryNeverQuotesAnAsk() {
+        QuotingStrategy strategy = strategy(1, 3, 100, 0.0, 10.0, 1);
+
+        QuotePlan plan = strategy.plan("STONKS", 100, 0.0, 0, 20_000);
+
+        assertThat(plan.asks()).isEmpty();
+        assertThat(plan.bids()).hasSize(3);
+    }
+
+    @Test
+    void askLevelsAreCappedToSellableShares() {
+        QuotingStrategy strategy = strategy(1, 3, 100, 0.0, 10.0, 1);
+
+        QuotePlan plan = strategy.plan("STONKS", 1000, 0.0, 1.0, 1000, 150, 0);
+
+        assertThat(plan.asks()).containsExactly(
+                new QuoteLevel(1001, 100),
+                new QuoteLevel(1002, 50));
+        assertThat(plan.bids()).hasSize(3);
+    }
+
+    @Test
+    void bidLevelsAreCappedToRemainingPositionLimit() {
+        QuotingStrategy strategy = strategy(1, 3, 100, 0.0, 10.0, 1);
+
+        QuotePlan plan = strategy.plan("STONKS", 1000, 0.0, 1.0, 9999, 0, 10_000);
+
+        assertThat(plan.bids()).containsExactly(new QuoteLevel(999, 1));
+        assertThat(plan.asks()).isEmpty();
     }
 }
