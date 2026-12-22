@@ -298,14 +298,14 @@ public class MemeEventService {
         instrumentRepository.updateLastPrice(ticker, priceMinor);
     }
 
+    @Transactional
     public UUID ensureMarketMakerPlayer() {
-        return playerRepository.findFirstByKind(PlayerKind.MARKET_MAKER)
-                .map(Player::id)
-                .orElseGet(() -> createMarketMakerPlayer());
+        return ensureSingletonPlayer(PlayerKind.MARKET_MAKER, "Market Maker", INITIAL_BALANCE_MINOR,
+                this::registerBootstrapApiKey, Instant.now());
     }
 
     public UUID ensureSystemPlayer(Instant now) {
-        return ensureSingletonPlayer(PlayerKind.SYSTEM, "System Treasury", now);
+        return ensureSingletonPlayer(PlayerKind.SYSTEM, "System Treasury", 0L, null, now);
     }
 
     long resolveDelistSettlementPrice(Instrument instrument, Instant now) {
@@ -338,16 +338,6 @@ public class MemeEventService {
         return Math.clamp(Math.max(1L, candidateMinor), minAllowed, maxAllowed);
     }
 
-    private UUID createMarketMakerPlayer() {
-        Instant now = Instant.now();
-        UUID playerId = UUID.randomUUID();
-        playerRepository.insert(new Player(playerId, "Market Maker", PlayerKind.MARKET_MAKER, PlayerStatus.ACTIVE, null, null, now, now));
-        exchangeCoreService.createAccount(playerId, INITIAL_BALANCE_MINOR);
-        registerBootstrapApiKey(playerId);
-        insertPlayerRegisteredEvent(playerId, "Market Maker", PlayerKind.MARKET_MAKER, INITIAL_BALANCE_MINOR, now);
-        return playerId;
-    }
-
     private void registerBootstrapApiKey(UUID playerId) {
         String configured = bootstrapApiKey;
         if (configured != null && !configured.isBlank()) {
@@ -377,7 +367,8 @@ public class MemeEventService {
      * and read the winner, instead of both inserting (or one dying on a unique violation
      * that would abort the whole transaction). No exception-based control flow.
      */
-    private UUID ensureSingletonPlayer(PlayerKind kind, String displayName, Instant now) {
+    private UUID ensureSingletonPlayer(PlayerKind kind, String displayName, long initialBalanceMinor,
+                                       java.util.function.Consumer<UUID> onCreated, Instant now) {
         UUID candidateId = UUID.randomUUID();
         OffsetDateTime odt = now.atOffset(ZoneOffset.UTC);
         Record inserted = dsl.fetchOne(
@@ -386,9 +377,13 @@ public class MemeEventService {
                         + "on conflict (kind) where kind in ('MARKET_MAKER', 'SYSTEM') do nothing returning id",
                 candidateId, displayName, kind.name(), PlayerStatus.ACTIVE.name(), odt, odt);
         if (inserted != null) {
-            // We won the race and inserted the singleton: account + outbox event, exactly as before.
-            exchangeCoreService.createAccount(candidateId, 0L);
-            insertPlayerRegisteredEvent(candidateId, displayName, kind, 0L, now);
+            // We won the race and inserted the singleton: initialize it in the same transaction
+            // so a failure cannot leave a player without its account, API key, or outbox event.
+            exchangeCoreService.createAccount(candidateId, initialBalanceMinor);
+            if (onCreated != null) {
+                onCreated.accept(candidateId);
+            }
+            insertPlayerRegisteredEvent(candidateId, displayName, kind, initialBalanceMinor, now);
             return candidateId;
         }
         return playerRepository.findFirstByKind(kind)

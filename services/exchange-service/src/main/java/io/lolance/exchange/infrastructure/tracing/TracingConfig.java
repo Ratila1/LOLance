@@ -19,6 +19,8 @@ import org.springframework.boot.micrometer.observation.autoconfigure.Observation
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.net.URI;
+
 /**
  * Explicit Micrometer Tracing bridge wiring. The OTLP/OTel bridge jars on the
  * classpath do not ship an auto-configuration import, so the SDK provider and
@@ -31,17 +33,31 @@ public class TracingConfig {
     public SdkTracerProvider tracerProvider(
             @Value("${management.otlp.tracing.endpoint:http://localhost:4318/v1/traces}") String endpoint,
             @Value("${management.tracing.sampling.probability:1.0}") double samplingProbability) {
-        String baseEndpoint = endpoint.endsWith("/v1/traces")
-                ? endpoint.substring(0, endpoint.length() - "/v1/traces".length())
-                : endpoint;
         OtlpHttpSpanExporter exporter = OtlpHttpSpanExporter.builder()
-                .setEndpoint(baseEndpoint)
+                .setEndpoint(resolveTracesEndpoint(endpoint))
                 .build();
         return SdkTracerProvider.builder()
                 .addSpanProcessor(BatchSpanProcessor.builder(exporter).build())
                 .setSampler(Sampler.parentBased(Sampler.traceIdRatioBased(samplingProbability)))
                 .setResource(Resource.getDefault())
                 .build();
+    }
+
+    /**
+     * OTLP/HTTP requires the full signal path (for example {@code /v1/traces}); passing a bare
+     * collector URL sends spans to {@code /} and the collector rejects them.
+     */
+    static String resolveTracesEndpoint(String endpoint) {
+        String trimmed = endpoint == null ? "" : endpoint.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        if (trimmed.isEmpty()) {
+            return "http://localhost:4318/v1/traces";
+        }
+        URI uri = URI.create(trimmed);
+        String path = uri.getPath();
+        return path == null || path.isEmpty() ? trimmed + "/v1/traces" : trimmed;
     }
 
     @Bean

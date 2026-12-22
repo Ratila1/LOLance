@@ -73,7 +73,7 @@ public class EmailVerificationTokenRepository {
                 "select token, code_hash, attempts, expires_at, resend_after "
                         + "from email_verification_tokens "
                         + "where player_id = ?::uuid and code_hash is not null and used_at is null and expires_at > ?::timestamptz "
-                        + "order by created_at desc limit 1",
+                        + "order by created_at desc limit 1 for update",
                 playerId, odt);
         if (row == null) {
             return Optional.empty();
@@ -87,11 +87,11 @@ public class EmailVerificationTokenRepository {
                 resendAfter == null ? null : resendAfter.toInstant()));
     }
 
-    public void incrementAttempts(String rowId, Instant now) {
-        dsl.update(EMAIL_VERIFICATION_TOKENS)
-                .set(EMAIL_VERIFICATION_TOKENS.ATTEMPTS, EMAIL_VERIFICATION_TOKENS.ATTEMPTS.plus(1))
-                .where(EMAIL_VERIFICATION_TOKENS.TOKEN.eq(rowId))
-                .execute();
+    public int incrementAttempts(String rowId, Instant now) {
+        Record row = dsl.fetchOne(
+                "update email_verification_tokens set attempts = attempts + 1 where token = ? returning attempts",
+                rowId);
+        return row == null ? 0 : row.get("attempts", Integer.class);
     }
 
     public void markConsumed(String rowId, Instant now) {

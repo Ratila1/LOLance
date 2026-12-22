@@ -1,6 +1,7 @@
 package io.lolance.exchange.infrastructure.persistence;
 
 import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
@@ -86,11 +87,12 @@ public class CredentialsRepository {
                 lockedUntil.atOffset(ZoneOffset.UTC), playerId);
     }
 
-    public void incrementFailedLogin(UUID playerId) {
-        dsl.update(PLAYER_CREDENTIALS)
-                .set(PLAYER_CREDENTIALS.FAILED_LOGIN_COUNT, PLAYER_CREDENTIALS.FAILED_LOGIN_COUNT.plus(1))
-                .where(PLAYER_CREDENTIALS.PLAYER_ID.eq(playerId))
-                .execute();
+    public int incrementFailedLogin(UUID playerId) {
+        Record row = dsl.fetchOne(
+                "update player_credentials set failed_login_count = failed_login_count + 1 "
+                        + "where player_id = ?::uuid returning failed_login_count",
+                playerId);
+        return row == null ? 0 : row.get("failed_login_count", Integer.class);
     }
 
     public record CredentialsRecord(UUID playerId, String email, String passwordHash, Instant emailVerifiedAt,
