@@ -225,7 +225,7 @@ export default function ProfilePage() {
               </button>
               <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <Link className="btn btn--sm" to="/minigames">
-                  Открыть на весь экран
+                  Лудка
                 </Link>
                 <button
                   type="button"
