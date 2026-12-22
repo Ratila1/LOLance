@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { fetchOrderBook, fetchTrades, type OrderBookDto, type TradeDto } from '@/api/exchange'
+import {
+  fetchOrderBook,
+  fetchTickerLive,
+  fetchTrades,
+  type OrderBookDto,
+  type TradeDto,
+} from '@/api/exchange'
 import { CardLabel, ExchangeShell, InfoCard } from '@/components/exchange/parts'
 import { MemeImage } from '@/components/ui/MemeImage'
 import { PriceChart } from '@/components/exchange/PriceChart'
@@ -50,14 +56,24 @@ export default function MemeCardPage() {
     setOrderBook(null)
 
     const loadBookAndTrades = (signal?: AbortSignal) => {
-      Promise.all([
-        fetchTrades({ ticker: meme.ticker, mine: false, size: 10, signal }).catch(() => []),
-        fetchOrderBook(meme.ticker, 5, signal).catch(() => null),
-      ]).then(([tradesRes, bookRes]) => {
-        if (!active || signal?.aborted) return
-        setLiveTrades(tradesRes)
-        setOrderBook(bookRes)
-      })
+      fetchTickerLive(meme.ticker, { depth: 5, tradeSize: 10, signal })
+        .then((live) => {
+          if (!active || signal?.aborted) return
+          setLiveTrades(live.trades)
+          setOrderBook(live.orderBook)
+        })
+        .catch(() => {
+          if (!active || signal?.aborted) return
+          // Фолбэк для старого BFF без единого tickerLive.
+          Promise.all([
+            fetchTrades({ ticker: meme.ticker, mine: false, size: 10, signal }).catch(() => []),
+            fetchOrderBook(meme.ticker, 5, signal).catch(() => null),
+          ]).then(([tradesRes, bookRes]) => {
+            if (!active || signal?.aborted) return
+            setLiveTrades(tradesRes)
+            setOrderBook(bookRes)
+          })
+        })
     }
 
     loadBookAndTrades(controller.signal)

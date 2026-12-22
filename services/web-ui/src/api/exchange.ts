@@ -1,4 +1,5 @@
 import { graphqlRequest } from './graphql'
+import { MARKET_QUOTE_FIELDS, type MarketQuoteDto } from './marketData'
 import type { MemeApiItem } from './memes'
 
 export type InstrumentStatus = 'TRADING' | 'DELISTED'
@@ -15,6 +16,8 @@ export interface InstrumentDto {
   lastPriceMinor: number
   totalShares: number
   listedAt: string
+  meme?: MemeApiItem | null
+  marketQuote?: MarketQuoteDto | null
 }
 
 export interface InstrumentPageDto {
@@ -70,6 +73,8 @@ export interface PositionDto {
   quantity: number
   reservedQuantity: number
   avgPriceMinor: number
+  meme?: MemeApiItem | null
+  marketQuote?: MarketQuoteDto | null
 }
 
 export interface PortfolioDto {
@@ -80,6 +85,18 @@ export interface PortfolioDto {
   positions: PositionDto[]
 }
 
+export interface AccountSummaryDto {
+  portfolio: PortfolioDto | null
+  orders: OrderDto[]
+  trades: TradeDto[]
+}
+
+export interface TickerLiveDto {
+  ticker: string
+  orderBook: OrderBookDto | null
+  trades: TradeDto[]
+}
+
 export interface PlaceOrderBffInput {
   ticker: string
   side: BffOrderSide
@@ -88,6 +105,56 @@ export interface PlaceOrderBffInput {
   priceMinor?: number | null
   idempotencyKey?: string
 }
+
+const MEME_FIELDS = `
+  id
+  ticker
+  title
+  description
+  imageUrl
+  contentType
+  fileSizeBytes
+  source
+  sourceChannel
+  viralityScore
+  trendPhase
+  status
+  viewsCount
+  likesCount
+  repostsCount
+  commentsCount
+  forecastScore
+  forecastDirection
+  tags
+  createdAt
+  updatedAt
+`
+
+const TRADE_FIELDS = `
+  tradeId
+  ticker
+  sequence
+  priceMinor
+  quantity
+  buyerId
+  sellerId
+  kind
+  executedAt
+`
+
+const ORDER_BOOK_FIELDS = `
+  ticker
+  lastPriceMinor
+  bids {
+    priceMinor
+    quantity
+  }
+  asks {
+    priceMinor
+    quantity
+  }
+  asOf
+`
 
 const ORDER_FIELDS_BASE = `
   orderId
@@ -141,6 +208,12 @@ export async function fetchInstruments(signal?: AbortSignal): Promise<Instrument
         lastPriceMinor
         totalShares
         listedAt
+        meme {
+          ${MEME_FIELDS}
+        }
+        marketQuote {
+          ${MARKET_QUOTE_FIELDS}
+        }
       }
     }
   `
@@ -176,27 +249,7 @@ export async function fetchMemesBatch(tickers: string[], signal?: AbortSignal): 
   const query = `
     query GetMemesBatch($tickers: [String!]) {
       memesBatch(tickers: $tickers) {
-        id
-        ticker
-        title
-        description
-        imageUrl
-        contentType
-        fileSizeBytes
-        source
-        sourceChannel
-        viralityScore
-        trendPhase
-        status
-        viewsCount
-        likesCount
-        repostsCount
-        commentsCount
-        forecastScore
-        forecastDirection
-        tags
-        createdAt
-        updatedAt
+        ${MEME_FIELDS}
       }
     }
   `
@@ -221,22 +274,48 @@ export async function fetchOrderBook(ticker: string, depth = 10, signal?: AbortS
   const query = `
     query GetOrderBook($ticker: String!, $depth: Int!) {
       orderBook(ticker: $ticker, depth: $depth) {
-        ticker
-        lastPriceMinor
-        bids {
-          priceMinor
-          quantity
-        }
-        asks {
-          priceMinor
-          quantity
-        }
-        asOf
+        ${ORDER_BOOK_FIELDS}
       }
     }
   `
   const data = await graphqlRequest<{ orderBook: OrderBookDto }>(query, { ticker, depth }, { signal })
   return data.orderBook
+}
+
+export async function fetchTickerLive(
+  ticker: string,
+  params: { depth?: number; tradeSize?: number; signal?: AbortSignal } = {},
+): Promise<TickerLiveDto> {
+  const query = `
+    query GetTickerLive($ticker: String!, $depth: Int!, $tradeSize: Int!) {
+      tickerLive(ticker: $ticker, depth: $depth, tradeSize: $tradeSize) {
+        ticker
+        orderBook {
+          ${ORDER_BOOK_FIELDS}
+        }
+        trades {
+          ${TRADE_FIELDS}
+        }
+      }
+    }
+  `
+  const data = await graphqlRequest<{ tickerLive: TickerLiveDto }>(
+    query,
+    {
+      ticker,
+      depth: params.depth ?? 5,
+      tradeSize: params.tradeSize ?? 10,
+    },
+    { signal: params.signal },
+  )
+  if (!data.tickerLive) {
+    throw new Error('Invalid tickerLive response')
+  }
+  return {
+    ticker: data.tickerLive.ticker,
+    orderBook: data.tickerLive.orderBook ?? null,
+    trades: Array.isArray(data.tickerLive.trades) ? data.tickerLive.trades : [],
+  }
 }
 
 export async function fetchTrades(
@@ -245,15 +324,7 @@ export async function fetchTrades(
   const query = `
     query GetTrades($ticker: String, $mine: Boolean!, $page: Int!, $size: Int!) {
       trades(ticker: $ticker, mine: $mine, page: $page, size: $size) {
-        tradeId
-        ticker
-        sequence
-        priceMinor
-        quantity
-        buyerId
-        sellerId
-        kind
-        executedAt
+        ${TRADE_FIELDS}
       }
     }
   `
@@ -292,25 +363,76 @@ export async function fetchMyOrders(
   return data.myOrders
 }
 
+const PORTFOLIO_FIELDS = `
+  playerId
+  displayName
+  balanceMinor
+  reservedMinor
+  positions {
+    ticker
+    quantity
+    reservedQuantity
+    avgPriceMinor
+    meme {
+      ${MEME_FIELDS}
+    }
+    marketQuote {
+      ${MARKET_QUOTE_FIELDS}
+    }
+  }
+`
+
 export async function fetchPortfolio(signal?: AbortSignal): Promise<PortfolioDto> {
   const query = `
     query GetPortfolio {
       portfolio {
-        playerId
-        displayName
-        balanceMinor
-        reservedMinor
-        positions {
-          ticker
-          quantity
-          reservedQuantity
-          avgPriceMinor
-        }
+        ${PORTFOLIO_FIELDS}
       }
     }
   `
   const data = await graphqlRequest<{ portfolio: PortfolioDto }>(query, undefined, { signal })
   return data.portfolio
+}
+
+export async function fetchAccountSummary(
+  params: {
+    ordersStatus?: OrderFilterStatus
+    ordersSize?: number
+    tradesSize?: number
+    signal?: AbortSignal
+  } = {},
+): Promise<AccountSummaryDto> {
+  const data = await requestOrder<{ accountSummary: AccountSummaryDto | null }>(
+    (fields) => `
+      query GetAccountSummary($ordersStatus: OrderFilterStatus, $ordersSize: Int!, $tradesSize: Int!) {
+        accountSummary(ordersStatus: $ordersStatus, ordersSize: $ordersSize, tradesSize: $tradesSize) {
+          portfolio {
+            ${PORTFOLIO_FIELDS}
+          }
+          orders {
+            ${fields}
+          }
+          trades {
+            ${TRADE_FIELDS}
+          }
+        }
+      }
+    `,
+    {
+      ordersStatus: params.ordersStatus ?? 'ALL',
+      ordersSize: params.ordersSize ?? 100,
+      tradesSize: params.tradesSize ?? 50,
+    },
+    { signal: params.signal },
+  )
+  if (!data.accountSummary) {
+    throw new Error('Invalid accountSummary response')
+  }
+  return {
+    portfolio: data.accountSummary.portfolio ?? null,
+    orders: Array.isArray(data.accountSummary.orders) ? data.accountSummary.orders : [],
+    trades: Array.isArray(data.accountSummary.trades) ? data.accountSummary.trades : [],
+  }
 }
 
 export async function placeOrderBff(input: PlaceOrderBffInput): Promise<OrderDto> {

@@ -49,56 +49,90 @@ function installFairPriceMock(options: {
   asks?: { priceMinor: number; quantity: number }[]
 } = {}) {
   let seriesCalls = 0
+  const fairQuote = {
+    ticker: 'PIN-031',
+    lastPriceMinor: 1000,
+    change1mPct: 0,
+    change15mPct: 0,
+    change24hPct: 0,
+    volume15m: 0,
+    asOf: '2026-12-21T08:25:00Z',
+    fairPriceMinor: 2443,
+    fairChange1mPct: 2.1,
+    fairChange15mPct: 120.5,
+    fairChange24hPct: 171.4,
+    hasTrades: false,
+    initialPriceMinor: 1000,
+  }
+  const orderBook = {
+    ticker: 'PIN-031',
+    lastPriceMinor: 1000,
+    bids: options.bids ?? [{ priceMinor: 2415, quantity: 100 }],
+    asks: options.asks ?? [{ priceMinor: 2417, quantity: 100 }],
+    asOf: '2026-12-21T08:25:00Z',
+  }
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
     const query = String(body.query ?? '')
-
-    if (url === '/api/quotes') {
-      return json([
-        {
-          ticker: 'PIN-031',
-          lastPriceMinor: 1000,
-          change1mPct: 0,
-          change15mPct: 0,
-          change24hPct: 0,
-          volume15m: 0,
-          fairPriceMinor: 2443,
-          fairChange1mPct: 2.1,
-          fairChange15mPct: 120.5,
-          fairChange24hPct: 171.4,
-          hasTrades: false,
-          initialPriceMinor: 1000,
-        },
-      ])
-    }
-
-    if (url.startsWith('/api/candles/PIN-031')) {
-      return json([])
-    }
-
-    if (url.startsWith('/api/quotes/PIN-031/series')) {
-      seriesCalls += 1
-      return json(FAIR_SERIES)
-    }
+    const variables = (body.variables ?? {}) as Record<string, unknown>
 
     if (url === '/graphql') {
-      if (query.includes('GetInstruments')) return json({ data: { instruments: [PIN_INSTRUMENT] } })
-      if (query.includes('GetMemesBatch')) return json({ data: { memesBatch: [PIN_MEME] } })
-      if (query.includes('GetTrades')) return json({ data: { trades: [] } })
-      if (query.includes('GetOrderBook')) {
+      if (query.includes('GetInstruments')) {
         return json({
           data: {
-            orderBook: {
-              ticker: 'PIN-031',
-              lastPriceMinor: 1000,
-              bids: options.bids ?? [{ priceMinor: 2415, quantity: 100 }],
-              asks: options.asks ?? [{ priceMinor: 2417, quantity: 100 }],
-              asOf: '2026-12-21T08:25:00Z',
+            instruments: [
+              {
+                ...PIN_INSTRUMENT,
+                meme: PIN_MEME,
+                marketQuote: fairQuote,
+              },
+            ],
+          },
+        })
+      }
+      if (query.includes('GetMarketQuotes')) return json({ data: { marketQuotes: [fairQuote] } })
+      if (query.includes('GetMemesBatch')) return json({ data: { memesBatch: [PIN_MEME] } })
+      if (query.includes('GetMarketSeriesBatch')) {
+        const tickers = Array.isArray(variables.tickers) ? (variables.tickers as string[]) : []
+        if (tickers.includes('PIN-031')) seriesCalls += 1
+        return json({
+          data: {
+            marketSeriesBatch: tickers.map((ticker) => ({
+              ticker,
+              interval: String(variables.interval ?? '1m'),
+              indicative: true,
+              candles: FAIR_SERIES,
+            })),
+          },
+        })
+      }
+      if (query.includes('GetMarketSeries')) {
+        seriesCalls += 1
+        return json({
+          data: {
+            marketSeries: {
+              ticker: String(variables.ticker ?? 'PIN-031'),
+              interval: String(variables.interval ?? '1m'),
+              indicative: true,
+              candles: FAIR_SERIES,
             },
           },
         })
       }
+      if (query.includes('GetTrades')) return json({ data: { trades: [] } })
+      if (query.includes('GetTickerLive')) {
+        return json({
+          data: {
+            tickerLive: {
+              ticker: 'PIN-031',
+              orderBook,
+              trades: [],
+            },
+          },
+        })
+      }
+      if (query.includes('GetOrderBook')) return json({ data: { orderBook } })
       return json({ data: {} })
     }
 

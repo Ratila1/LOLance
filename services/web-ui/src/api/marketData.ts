@@ -1,3 +1,5 @@
+import { graphqlRequest } from './graphql'
+
 export interface CandleDto {
   ticker: string
   interval: string
@@ -9,6 +11,41 @@ export interface CandleDto {
   volume: number
   trades: number
 }
+
+export interface MarketSeriesDto {
+  ticker: string
+  interval: string
+  candles: CandleDto[]
+  indicative: boolean
+}
+
+const CANDLE_FIELDS = `
+  ticker
+  interval
+  openTime
+  open
+  high
+  low
+  close
+  volume
+  trades
+`
+
+const MARKET_QUOTE_FIELDS = `
+  ticker
+  lastPriceMinor
+  change1mPct
+  change15mPct
+  change24hPct
+  volume15m
+  asOf
+  fairPriceMinor
+  fairChange1mPct
+  fairChange15mPct
+  fairChange24hPct
+  hasTrades
+  initialPriceMinor
+`
 
 export interface MoverDto {
   ticker: string
@@ -27,28 +64,34 @@ export interface TopMoversResponse {
 export interface MarketQuoteDto {
   ticker: string
   lastPriceMinor: number
-  change24hPct: number
   change1mPct?: number
   change15mPct?: number
+  change24hPct?: number | null
   volume15m?: number
-  fairPriceMinor?: number
-  fairChange1mPct?: number
-  fairChange15mPct?: number
-  fairChange24hPct?: number
-  hasTrades?: boolean
-  initialPriceMinor?: number
+  asOf?: string
+  fairPriceMinor?: number | null
+  fairChange1mPct?: number | null
+  fairChange15mPct?: number | null
+  fairChange24hPct?: number | null
+  hasTrades?: boolean | null
+  initialPriceMinor?: number | null
 }
 
+export { MARKET_QUOTE_FIELDS }
+
 export async function fetchMarketQuotes(signal?: AbortSignal): Promise<MarketQuoteDto[]> {
-  const res = await fetch('/api/quotes', { signal })
-  if (!res.ok) {
-    throw new Error(`Quotes request failed (${res.status})`)
-  }
-  const quotes: unknown = await res.json()
-  if (!Array.isArray(quotes)) {
+  const query = `
+    query GetMarketQuotes {
+      marketQuotes {
+        ${MARKET_QUOTE_FIELDS}
+      }
+    }
+  `
+  const data = await graphqlRequest<{ marketQuotes: MarketQuoteDto[] }>(query, undefined, { signal })
+  if (!Array.isArray(data.marketQuotes)) {
     throw new Error('Invalid quotes response')
   }
-  return quotes as MarketQuoteDto[]
+  return data.marketQuotes
 }
 
 export interface PriceTickDto {
@@ -97,12 +140,12 @@ const MAX_CANDLE_CONCURRENCY = 4
 const MAX_CANDLE_CACHE_ENTRIES = 200
 
 interface CandleCacheEntry {
-  data: CandleDto[]
+  data: MarketSeriesDto
   expiresAt: number
 }
 
 const candleCache = new Map<string, CandleCacheEntry>()
-const candleInFlight = new Map<string, Promise<CandleDto[]>>()
+const candleInFlight = new Map<string, Promise<MarketSeriesDto>>()
 let activeCandleRequests = 0
 const pendingCandleSlots: Array<() => void> = []
 
@@ -162,13 +205,94 @@ function releaseCandleSlot(): void {
   pendingCandleSlots.shift()?.()
 }
 
-function candleCacheKey(prefix: 'candles' | 'fair', ticker: string, interval: CandleInterval, limit: number): string {
-  return `${prefix}:${ticker.toUpperCase()}:${interval}:${limit}`
+function candleCacheKey(ticker: string, interval: CandleInterval, limit: number): string {
+  return `${ticker.toUpperCase()}:${interval}:${limit}`
 }
 
 /** Сбрасывает кэш свечей (используется в тестах и при принудительном обновлении). */
 export function clearCandleCache(): void {
   candleCache.clear()
+}
+
+export async function fetchMarketSeries(
+  ticker: string,
+  interval: CandleInterval = '1m',
+  limit = 30,
+  signal?: AbortSignal,
+): Promise<MarketSeriesDto> {
+  await acquireCandleSlot(signal)
+  try {
+    throwIfAborted(signal)
+    const query = `
+      query GetMarketSeries($ticker: String!, $interval: String!, $limit: Int!) {
+        marketSeries(ticker: $ticker, interval: $interval, limit: $limit) {
+          ticker
+          interval
+          indicative
+          candles {
+            ${CANDLE_FIELDS}
+          }
+        }
+      }
+    `
+    const data = await graphqlRequest<{ marketSeries: MarketSeriesDto }>(
+      query,
+      { ticker, interval, limit },
+      { signal },
+    )
+    if (!data.marketSeries) {
+      throw new Error('Invalid market series response')
+    }
+    return {
+      ...data.marketSeries,
+      candles: Array.isArray(data.marketSeries.candles) ? data.marketSeries.candles : [],
+    }
+  } finally {
+    releaseCandleSlot()
+  }
+}
+
+export async function fetchMarketSeriesBatch(
+  tickers: string[],
+  interval: CandleInterval = '1m',
+  limit = 30,
+  signal?: AbortSignal,
+): Promise<MarketSeriesDto[]> {
+  const uniqueTickers = [...new Set(tickers.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean))]
+  if (uniqueTickers.length === 0) return []
+  const query = `
+    query GetMarketSeriesBatch($tickers: [String!]!, $interval: String!, $limit: Int!) {
+      marketSeriesBatch(tickers: $tickers, interval: $interval, limit: $limit) {
+        ticker
+        interval
+        indicative
+        candles {
+          ${CANDLE_FIELDS}
+        }
+      }
+    }
+  `
+  const series: MarketSeriesDto[] = []
+  const batchSize = 100
+  for (let offset = 0; offset < uniqueTickers.length; offset += batchSize) {
+    throwIfAborted(signal)
+    const batch = uniqueTickers.slice(offset, offset + batchSize)
+    const data = await graphqlRequest<{ marketSeriesBatch: MarketSeriesDto[] }>(
+      query,
+      { tickers: batch, interval, limit },
+      { signal },
+    )
+    if (!Array.isArray(data.marketSeriesBatch)) {
+      throw new Error('Invalid market series batch response')
+    }
+    for (const item of data.marketSeriesBatch) {
+      series.push({
+        ...item,
+        candles: Array.isArray(item.candles) ? item.candles : [],
+      })
+    }
+  }
+  return series
 }
 
 export async function fetchCandles(
@@ -177,18 +301,8 @@ export async function fetchCandles(
   limit = 96,
   signal?: AbortSignal,
 ): Promise<CandleDto[]> {
-  await acquireCandleSlot(signal)
-  try {
-    throwIfAborted(signal)
-    const params = new URLSearchParams({ interval, limit: String(limit) })
-    const res = await fetch(`/api/candles/${encodeURIComponent(ticker)}?${params.toString()}`, { signal })
-    if (!res.ok) {
-      throw new Error(`Candles request failed (${res.status})`)
-    }
-    return (await res.json()) as CandleDto[]
-  } finally {
-    releaseCandleSlot()
-  }
+  const series = await fetchMarketSeries(ticker, interval, limit, signal)
+  return series.indicative ? [] : series.candles
 }
 
 export async function fetchQuoteSeries(
@@ -197,36 +311,24 @@ export async function fetchQuoteSeries(
   limit = 60,
   signal?: AbortSignal,
 ): Promise<CandleDto[]> {
-  await acquireCandleSlot(signal)
-  try {
-    throwIfAborted(signal)
-    const params = new URLSearchParams({ interval, limit: String(limit) })
-    const res = await fetch(`/api/quotes/${encodeURIComponent(ticker)}/series?${params.toString()}`, { signal })
-    if (res.status === 404) return []
-    if (!res.ok) {
-      throw new Error(`Quote series request failed (${res.status})`)
-    }
-    const data: unknown = await res.json()
-    return Array.isArray(data) ? (data as CandleDto[]) : []
-  } finally {
-    releaseCandleSlot()
-  }
+  const series = await fetchMarketSeries(ticker, interval, limit, signal)
+  return series.indicative ? series.candles : []
 }
 
-async function fetchSeriesCached(
-  prefix: 'candles' | 'fair',
+/**
+ * Свечи с TTL-кэшем и дедупликацией одновременных запросов.
+ * Отмена сигнала отвязывает потребителя от общего запроса, не ломая других ожидающих.
+ */
+export async function fetchMarketSeriesCached(
   ticker: string,
-  interval: CandleInterval,
-  limit: number,
-  loader: () => Promise<CandleDto[]>,
+  interval: CandleInterval = '1m',
+  limit = 30,
   signal?: AbortSignal,
   options: { force?: boolean; ttlMs?: number } = {},
-  defaultTtlMs = CANDLE_CACHE_TTL_MS,
-): Promise<CandleDto[]> {
+): Promise<MarketSeriesDto> {
   throwIfAborted(signal)
-  const key = candleCacheKey(prefix, ticker, interval, limit)
+  const key = candleCacheKey(ticker, interval, limit)
   const now = Date.now()
-  const ttlMs = options.ttlMs ?? defaultTtlMs
 
   if (!options.force) {
     const cached = candleCache.get(key)
@@ -237,12 +339,13 @@ async function fetchSeriesCached(
 
   let request = candleInFlight.get(key)
   if (!request) {
-    request = loader()
+    request = fetchMarketSeries(ticker, interval, limit)
       .then((data) => {
         if (candleCache.size >= MAX_CANDLE_CACHE_ENTRIES && !candleCache.has(key)) {
           const oldest = candleCache.keys().next().value
           if (oldest) candleCache.delete(oldest)
         }
+        const ttlMs = options.ttlMs ?? (data.indicative ? FAIR_SERIES_CACHE_TTL_MS : CANDLE_CACHE_TTL_MS)
         candleCache.set(key, { data, expiresAt: Date.now() + ttlMs })
         return data
       })
@@ -255,10 +358,6 @@ async function fetchSeriesCached(
   return waitForAbort(request, signal)
 }
 
-/**
- * Свечи с TTL-кэшем и дедупликацией одновременных запросов.
- * Отмена сигнала отвязывает потребителя от общего запроса, не ломая других ожидающих.
- */
 export async function fetchCandlesCached(
   ticker: string,
   interval: CandleInterval = '5m',
@@ -266,16 +365,8 @@ export async function fetchCandlesCached(
   signal?: AbortSignal,
   options: { force?: boolean; ttlMs?: number } = {},
 ): Promise<CandleDto[]> {
-  return fetchSeriesCached(
-    'candles',
-    ticker,
-    interval,
-    limit,
-    () => fetchCandles(ticker, interval, limit),
-    signal,
-    options,
-    CANDLE_CACHE_TTL_MS,
-  )
+  const series = await fetchMarketSeriesCached(ticker, interval, limit, signal, options)
+  return series.indicative ? [] : series.candles
 }
 
 export async function fetchQuoteSeriesCached(
@@ -285,16 +376,8 @@ export async function fetchQuoteSeriesCached(
   signal?: AbortSignal,
   options: { force?: boolean; ttlMs?: number } = {},
 ): Promise<CandleDto[]> {
-  return fetchSeriesCached(
-    'fair',
-    ticker,
-    interval,
-    limit,
-    () => fetchQuoteSeries(ticker, interval, limit),
-    signal,
-    options,
-    FAIR_SERIES_CACHE_TTL_MS,
-  )
+  const series = await fetchMarketSeriesCached(ticker, interval, limit, signal, options)
+  return series.indicative ? series.candles : []
 }
 
 export function subscribeQuotesStream(
