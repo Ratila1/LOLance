@@ -24,7 +24,7 @@ spring:
       isolation-level: read_committed #for what
     listener:
       ack-mode: record #for what
-      concurrency: 10
+      concurrency: ${KAFKA_LISTENER_CONCURRENCY:6}
       observation-enabled: true
   rabbitmq: #??????????
     host: ${RABBITMQ_HOST:localhost}
@@ -34,7 +34,7 @@ spring:
     virtual-host: /
     listener:
       simple:
-        concurrency: 10
+        concurrency: ${KAFKA_LISTENER_CONCURRENCY:6}
         max-concurrency: 30
         prefetch: 50
         default-requeue-rejected: false
@@ -77,6 +77,10 @@ management:
       export:
         otlp:
           endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
 
 logging:
   structured:
