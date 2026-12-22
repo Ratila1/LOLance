@@ -1,6 +1,5 @@
 plugins {
     id("java")
-    id("kotlin")
     id("org.springframework.boot")
     id("io.spring.dependency-management")
     id("org.flywaydb.flyway")
@@ -23,7 +22,6 @@ dependencies {
     // module Flyway fails at startup with "Unsupported Database: PostgreSQL ...".
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.springframework.boot:spring-boot-starter-jooq")
-    implementation("org.springframework.kafka:spring-kafka")
     implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-amqp")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0")
@@ -37,9 +35,6 @@ dependencies {
     // Resilience
     implementation("io.github.resilience4j:resilience4j-circuitbreaker:2.2.0")
     implementation("io.github.resilience4j:resilience4j-micrometer:2.2.0")
-    // @CircuitBreaker aspect and annotation
-    implementation("io.github.resilience4j:resilience4j-spring-boot3:2.2.0")
-    implementation("org.springframework.boot:spring-boot-starter-aspectj")
 
     // Caching
     implementation("com.github.ben-manes.caffeine:caffeine:3.1.8")

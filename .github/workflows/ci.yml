@@ -279,6 +279,9 @@ jobs:
         run: |
           chmod +x ./gradlew
           bash "$GITHUB_WORKSPACE/.github/gradle-retry.sh" ./gradlew :services:notification-service:check
+      - name: Build notification-service Docker image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker build -f services/notification-service/Dockerfile -t lolance/notification-service:ci .
 
   memeservice:
     needs: changes

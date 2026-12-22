@@ -21,12 +21,12 @@ spring:
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: io.lolance.contracts.events
         spring.json.use.type.headers: false
-      isolation-level: read_committed #for what
+      isolation-level: read_committed
     listener:
-      ack-mode: record #for what
+      ack-mode: record
       concurrency: ${KAFKA_LISTENER_CONCURRENCY:6}
       observation-enabled: true
-  rabbitmq: #??????????
+  rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:lolance}
@@ -141,3 +141,6 @@ notification:
     retry-exchange: notify.retry.exchange
     dlq: notify.dlq
     digest-delay: notify.digest.delay
+  retention:
+    enabled: ${NOTIFICATION_RETENTION_ENABLED:true}
+    days: ${NOTIFICATION_RETENTION_DAYS:30}

@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/telegram/status"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "linked": true,
+      "chatIdMasked": "***6789",
+      "botUsername": "lolance_notify_bot"
+    }
+  }
+}

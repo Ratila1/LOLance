@@ -43,7 +43,8 @@ COPY --from=builder --chown=10001:10001 /workspace/extracted/application/ ./
 
 ENV JAVA_HOME=/opt/java/openjdk \
     PATH="/opt/java/openjdk/bin:${PATH}" \
-    SERVER_PORT=8084
+    SERVER_PORT=8084 \
+    JAVA_TOOL_OPTIONS="-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
 
 USER app
 
@@ -52,4 +53,4 @@ EXPOSE 8084
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=20 \
     CMD wget -q -O /dev/null "http://127.0.0.1:${SERVER_PORT:-8084}/actuator/health" || exit 1
 
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:InitialRAMPercentage=50", "-XX:+ExitOnOutOfMemoryError", "-XX:+UseG1GC", "-jar", "/app/notification-service.jar"]
+ENTRYPOINT ["java", "-XX:+ExitOnOutOfMemoryError", "-XX:+UseG1GC", "-jar", "/app/notification-service.jar"]
