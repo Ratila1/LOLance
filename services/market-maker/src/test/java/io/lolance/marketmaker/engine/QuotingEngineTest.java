@@ -336,7 +336,7 @@ class QuotingEngineTest {
                 .withHeader("Idempotency-Key",
                         matching("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")));
         API.verify(1, getRequestedFor(urlPathEqualTo("/api/hype")));
-        API.verify(1, getRequestedFor(urlPathEqualTo("/api/orderbook/STONKS")));
+        API.verify(0, getRequestedFor(urlPathEqualTo("/api/orderbook/STONKS")));
         API.verify(0, deleteRequestedFor(anyUrl()));
 
         assertThat(registry.get("mm.orders.placed")
@@ -393,7 +393,7 @@ class QuotingEngineTest {
     }
 
     @Test
-    void fairPriceFollowsTheTradedPriceNotTheListingPrice() {
+    void fairPriceIgnoresCheapLastTradeAndStaysAnchoredToListing() {
         stubQuotedTicker("[]", "[]");
         API.stubFor(get(urlPathEqualTo("/api/orderbook/STONKS")).willReturn(okJson(CHEAP_MARKET_ORDERBOOK)));
 
@@ -401,11 +401,11 @@ class QuotingEngineTest {
 
         API.verify(postRequestedFor(urlEqualTo("/api/orders"))
                 .withRequestBody(matching(".*\"side\":\"BUY\".*"))
-                .withRequestBody(matching(".*\"priceMinor\":59.*")));
+                .withRequestBody(matching(".*\"priceMinor\":119.*")));
         API.verify(postRequestedFor(urlEqualTo("/api/orders"))
                 .withRequestBody(matching(".*\"side\":\"SELL\".*"))
-                .withRequestBody(matching(".*\"priceMinor\":61.*")));
-        assertThat(registry.get("mm.fair.price").tag("ticker", "STONKS").gauge().value()).isEqualTo(60.0);
+                .withRequestBody(matching(".*\"priceMinor\":121.*")));
+        assertThat(registry.get("mm.fair.price").tag("ticker", "STONKS").gauge().value()).isEqualTo(120.0);
     }
 
     @Test

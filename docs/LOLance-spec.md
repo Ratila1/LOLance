@@ -893,9 +893,9 @@ outbox(id uuid pk, topic text, key text, event_type text, payload jsonb, trace_c
 
 | Аспект | Контракт |
 |--------|----------|
-| Вход | `GET exchange /api/instruments` (список), `GET market-data /api/hype?tickers=...&window=5m` или SSE `/api/quotes/stream` (хайп и last price), `GET exchange /api/orderbook/{ticker}` |
+| Вход | `GET exchange /api/instruments` (список), `GET market-data /api/hype?tickers=...&window=1m` или SSE `/api/quotes/stream` (хайп и индикативная fair price) |
 | Выход | `POST/DELETE exchange /api/orders` |
-| Справедливая цена | `fair = base × (1 + k × ln(1 + hype / h0))`, где `base` = цена листинга, `hype` — индекс хайпа за выбранное окно. Параметры `k`, `h0` — в конфиге; **окончательная формула — ADR** (Даник) |
+| Справедливая цена | `fair = base × clamp(1 + k × ln(1 + hype / h0) + momentumWeight × momentum)`, где `base` = цена листинга, `hype` — 1-минутный индекс хайпа, `momentum` — ограниченный по дедбенду и гейту `sign(log2(velocity)) × max(0, |log2(velocity)| − 0.75) × hype / (hype + h0/4)` (velocity ограничена `[0.1, 5]`). Параметры калибровки и клампы — в конфиге; **окончательная формула — ADR-0004** |
 | Котирование | на каждый тикер — N уровней BUY ниже и SELL выше `fair` с шагом `spread`; размеры из конфига; на каждом цикле заявки переставляются (cancel/replace), только если `fair` сдвинулась больше порога |
 | Лимиты | уважает `429`/`Retry-After` (бэкофф); использует повышенный лимит MM |
 | Делистинг | тикер исчез из `/api/instruments` или `status=DELISTED` → прекращает котирование |

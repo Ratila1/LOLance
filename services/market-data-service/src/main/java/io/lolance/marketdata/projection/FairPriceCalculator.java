@@ -16,6 +16,17 @@ public class FairPriceCalculator {
                          long open, long high, long low, long close,
                          long volume, long trades) {}
 
+    /**
+     * log2-velocity band [1/2^d, 2^d] treated as neutral noise; only faster rises or sharper fades
+     * move the fair price. This and the velocity clamp keep sparse/restarted feeds (velocity 15 on
+     * the first reaction after silence) from looking viral.
+     */
+    private static final double MOMENTUM_DEADBAND = 0.75;
+    private static final double MOMENTUM_MIN_VELOCITY = 0.1;
+    private static final double MOMENTUM_MAX_VELOCITY = 5.0;
+    /** Momentum is weighted by hype/(hype + h0/4), so tiny absolute hype cannot drive price. */
+    private static final double MOMENTUM_HYPE_SCALE = 0.25;
+
     private final double k;
     private final double h0;
     private final double momentumWeight;
@@ -24,7 +35,7 @@ public class FairPriceCalculator {
     private final String hypeWindow;
 
     public FairPriceCalculator(@Value("${market.pricing.fair-k:2.0}") double k,
-                               @Value("${market.pricing.fair-h0:8000}") double h0,
+                               @Value("${market.pricing.fair-h0:40000}") double h0,
                                @Value("${market.pricing.fair-momentum-weight:0.4}") double momentumWeight,
                                @Value("${market.pricing.fair-min-multiplier:0.5}") double minMultiplier,
                                @Value("${market.pricing.fair-max-multiplier:6.0}") double maxMultiplier,
@@ -65,11 +76,13 @@ public class FairPriceCalculator {
     /**
      * Computes the fair price from the current hype index and its momentum.
      *
-     * <p>The level term is {@code k * ln(1 + hype / h0)}; h0 is calibrated to the 1-minute index of
-     * ordinary demand (see calibration note), so normal engagement stays near the base price and
-     * only a viral spike produces a large multiple. The momentum term is the log2 of the current
-     * minute divided by its 15-minute average: positive for a rising/viral ticker, negative while
-     * the same hype fades. Both terms are clamped to [minMultiplier, maxMultiplier].</p>
+     * <p>The level term is {@code k * ln(1 + hype / h0)}; h0=40000 is the upper tail of the live
+     * 1-minute index (p95 of ~31k, viral spikes 50k-190k), so ordinary demand (~1400 median) stays
+     * within a few percent of the base and only a viral spike produces a large multiple. The
+     * momentum term shapes log2(velocity) with a deadband, a velocity clamp and a confidence gate
+     * {@code hype/(hype + h0/4)}: positive for a real viral rise, negative while hype fades, and
+     * near zero for noisy low-volume minutes. Both terms are clamped to
+     * [minMultiplier, maxMultiplier].</p>
      */
     public long fairPriceMinor(long basePriceMinor, double hype, double velocity) {
         if (basePriceMinor <= 0) {
@@ -83,11 +96,22 @@ public class FairPriceCalculator {
         if (hype <= 0 || !Double.isFinite(hype)) {
             return 1.0;
         }
-        double safeVelocity = (velocity > 0 && Double.isFinite(velocity)) ? velocity : 1.0;
         double level = Math.log1p(hype / h0);
-        double momentum = Math.log(safeVelocity) / Math.log(2.0);
+        double momentum = momentumFactor(hype, velocity);
         double raw = 1.0 + k * level + momentumWeight * momentum;
         return Math.max(minMultiplier, Math.min(maxMultiplier, raw));
+    }
+
+    private double momentumFactor(double hype, double velocity) {
+        if (!(velocity > 0) || !Double.isFinite(velocity)) {
+            return 0.0;
+        }
+        double clamped = Math.max(MOMENTUM_MIN_VELOCITY, Math.min(MOMENTUM_MAX_VELOCITY, velocity));
+        double logVelocity = Math.log(clamped) / Math.log(2.0);
+        double excess = Math.signum(logVelocity)
+                * Math.max(0.0, Math.abs(logVelocity) - MOMENTUM_DEADBAND);
+        double confidence = hype / (hype + h0 * MOMENTUM_HYPE_SCALE);
+        return excess * confidence;
     }
 
     public static double changePct(long current, long reference) {
@@ -110,16 +134,13 @@ public class FairPriceCalculator {
         }
         long stepMs = stepMinutes * 60_000L;
         long currentMinute = history.minute();
-        double currentVelocity = calculator.calculate(ticker, hypeWindow, history, Instant.ofEpochSecond(currentMinute * 60L)).velocity();
         long listedMinute = listedAtMs > 0 ? Math.floorDiv(listedAtMs, 60_000L) : currentMinute - 59;
         long firstMinute = Math.max(currentMinute - 59, Math.min(currentMinute, listedMinute));
 
-        // Seed opening price from the minute before the visible range (pre-listing => 0 hype),
-        // or from the first visible minute when the asset is older than the 60-minute hype window.
+        // Seed opening price from the minute before the visible range (pre-listing => 0 hype).
         int seedAge = (int) (currentMinute - firstMinute + 1);
-        long prevClose = seedAge < history.weights().length
-                ? fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, seedAge), 1.0)
-                : fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, (int) (currentMinute - firstMinute)), 1.0);
+        long prevClose = fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, seedAge),
+                calculator.velocityAt(history, seedAge));
 
         List<Candle> buckets = new ArrayList<>();
         long activeBucket = Long.MIN_VALUE;
@@ -131,7 +152,7 @@ public class FairPriceCalculator {
         for (long minute = firstMinute; minute <= currentMinute; minute++) {
             int age = (int) (currentMinute - minute);
             long fair = fairPriceMinor(basePriceMinor, calculator.indexAt(history, hypeWindow, age),
-                    age == 0 ? currentVelocity : 1.0);
+                    calculator.velocityAt(history, age));
             long bucketMs = Math.floorDiv(minute * 60_000L, stepMs) * stepMs;
             if (bucketMs != activeBucket) {
                 if (activeBucket != Long.MIN_VALUE) {

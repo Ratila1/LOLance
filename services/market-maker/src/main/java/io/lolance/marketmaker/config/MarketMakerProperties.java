@@ -67,6 +67,7 @@ public record MarketMakerProperties(
         if (!Double.isFinite(fairH0) || fairH0 <= 0) {
             throw new IllegalArgumentException("mm.fair-h0 must be finite and > 0, got " + fairH0);
         }
+        // h0 is calibrated live to 40000 (see README); keep any positive value configurable.
         if (!Double.isFinite(fairMomentumWeight) || fairMomentumWeight < 0) {
             throw new IllegalArgumentException("mm.fair-momentum-weight must be finite and >= 0, got " + fairMomentumWeight);
         }

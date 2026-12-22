@@ -9,21 +9,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class FairPriceCalculatorTest {
     private final HypeCalculator hype = new HypeCalculator(1, 5, 20, 5, 5, 1.5, 0.5, 100);
-    private final FairPriceCalculator pricing = new FairPriceCalculator(2.0, 8000, 0.4, 0.5, 6.0, "1m");
+    private final FairPriceCalculator pricing = new FairPriceCalculator(2.0, 40000, 0.4, 0.5, 6.0, "1m");
 
     @Test
     void matchesMarketMakerFormulaWithoutInventorySkew() {
         assertThat(pricing.fairPriceMinor(1000, 0.0, 1.0)).isEqualTo(1000L);
         assertThat(pricing.fairPriceMinor(0, 100.0, 1.0)).isZero();
-        // 1000 * (1 + 2 * ln(1 + 298.7 / 8000)) = 1073
-        assertThat(pricing.fairPriceMinor(1000, 298.7, 1.0)).isEqualTo(1073L);
+        // 1000 * (1 + 2 * ln(1 + 298.7 / 40000)) = 1015
+        assertThat(pricing.fairPriceMinor(1000, 298.7, 1.0)).isEqualTo(1015L);
     }
 
     @Test
     void calibratedCurveKeepsNormalDemandNearBaseAndCapsVirality() {
-        assertThat(pricing.fairPriceMinor(1000, 778, 1.0)).isEqualTo(1186L);
-        assertThat(pricing.fairPriceMinor(1000, 87_226, 12.15)).isEqualTo(6000L);
-        assertThat(pricing.fairPriceMinor(1000, 1_882, 0.08)).isEqualTo(500L);
+        assertThat(pricing.fairPriceMinor(1000, 778, 1.0)).isEqualTo(1039L);
+        assertThat(pricing.fairPriceMinor(1000, 87_226, 12.15)).isEqualTo(3878L);
+        assertThat(pricing.fairPriceMinor(1000, 1_882, 0.08)).isEqualTo(929L);
+        assertThat(pricing.fairPriceMinor(1000, 500_000, 10.0)).isEqualTo(6000L);
+    }
+
+    @Test
+    void momentumDeadbandAndConfidenceIgnoreSparseVelocitySpikes() {
+        // A tiny ticker whose first reaction of the minute reports velocity 15 is not viral.
+        assertThat(pricing.fairPriceMinor(1000, 272, 15.0)).isLessThan(1050L);
+        // For the same level, a real fade is priced below the rising quote.
+        assertThat(pricing.fairPriceMinor(1000, 100_000, 0.1))
+                .isLessThan(pricing.fairPriceMinor(1000, 100_000, 3.0));
     }
 
     @Test
@@ -50,6 +60,8 @@ class FairPriceCalculatorTest {
         assertThat(candles.getFirst().close()).isGreaterThan(1000L);
         assertThat(candles.get(1).open()).isEqualTo(candles.getFirst().close());
         assertThat(candles.get(1).close()).isGreaterThan(candles.get(1).open());
+        assertThat(candles.get(2).open()).isEqualTo(candles.get(1).close());
+        assertThat(candles.get(2).close()).isLessThan(candles.get(1).close());
         assertThat(candles.getLast().volume()).isZero();
         assertThat(candles.getLast().trades()).isZero();
         assertThat(Instant.parse(candles.getLast().openTime())).isEqualTo(Instant.ofEpochSecond(currentMinute * 60));

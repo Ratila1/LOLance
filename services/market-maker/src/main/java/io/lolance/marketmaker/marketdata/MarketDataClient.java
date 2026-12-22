@@ -11,8 +11,6 @@ import io.lolance.marketmaker.time.TimeSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 
 import java.net.URI;
@@ -26,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
-* Reads the hype index and momentum from market-data: {@code GET /api/hype?tickers=A,B&window=5m} (§10.2).
+* Reads the hype index and momentum from market-data: {@code GET /api/hype?tickers=A,B&window=1m} (§10.2).
  *
  * <p>Market-data is a soft dependency: any failure yields no hype and the engine quotes with
  * {@code hype = 0} (fair price = base). Degradation is never silent, though: a ticker missing from

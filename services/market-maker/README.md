@@ -9,7 +9,6 @@ GET    exchange     /api/instruments                        -> what to quote (TR
 GET    exchange     /api/orders?status=OPEN&size=100&page=N  -> own resting orders (paginated)
 GET    exchange     /api/portfolio                          -> authoritative position per ticker
 GET    market-data  /api/hype?tickers=A,B&window=1m
-GET    exchange     /api/orderbook/{ticker}                 -> last price, anchors the fair price
 POST   exchange     /api/orders                             (X-API-Key + Idempotency-Key)
 DELETE exchange     /api/orders/{orderId}
 ```
@@ -29,8 +28,8 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 | `MM_LEVELS` | `3` | BUY levels and SELL levels per ticker |
 | `MM_LEVEL_SIZE` | `100` | quantity of each level |
 | `MM_FAIR_K` | `2.0` | fair-price formula `k` (elasticity of the hype level) |
-| `MM_FAIR_H0` | `8000` | fair-price formula `h0`: 1-minute index scale for ordinary demand (calibrated to the live feed) |
-| `MM_FAIR_MOMENTUM_WEIGHT` | `0.4` | weight of `log2(velocity)` in the fair-price multiplier |
+| `MM_FAIR_H0` | `40000` | fair-price formula `h0`: upper-tail 1-minute index scale (p95 of the live feed); ordinary demand (~1400) stays near base |
+| `MM_FAIR_MOMENTUM_WEIGHT` | `0.4` | weight of the momentum term in the fair-price multiplier |
 | `MM_FAIR_MIN_MULTIPLIER` | `0.5` | lower clamp for the fair-price multiplier (price cannot collapse below half of base) |
 | `MM_FAIR_MAX_MULTIPLIER` | `6.0` | upper clamp for the fair-price multiplier (maximum 6× base) |
 | `MM_REPRICE_THRESHOLD_MINOR` | `1` | minimum absolute fair-price move that triggers cancel/replace |
@@ -54,9 +53,12 @@ Actuator: `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/rea
 ## Quoting model (ADR-0004 §3–4)
 
 ```
-base = last traded price from /api/orderbook (fallback: instrument lastPrice, then listing price)
-multiplier = clamp(1 + k * ln(1 + hype / h0) + momentumWeight * log2(velocity),
-                  minMultiplier, maxMultiplier)
+base = listing price (initialPriceMinor); trades do not change the multiplier anchor
+level = ln(1 + hype / h0)
+x = log2(clamp(velocity, 0.1, 5.0))
+momentum = sign(x) * max(0, |x| - 0.75) * hype / (hype + h0 / 4)
+multiplier = clamp(1 + k * level + momentumWeight * momentum,
+                   minMultiplier, maxMultiplier)
 fair = base * multiplier                                    // rounded to minor units, min 1
 fair = fair - round(fair * skew * position / maxPosition)   // inventory skew, clamped to ±skew
 bids = fair - spread * (i + 1), i = 0..N-1         // skipped when price <= 0 or position at +cap
@@ -64,17 +66,25 @@ asks = fair + spread * (i + 1), i = 0..N-1         // skipped when price <= 0 or
 ```
 
 `hype` is the 1-minute index (`views*1 + likes*5 + reposts*20`, decayed with the configured half-life)
-and `velocity` is the current minute divided by its 15-minute average. The level term is calibrated so
-ordinary demand stays near the base (`h0 = 8000` is the scale of a normal 1-minute index), while a viral
-spike produces a large multiple; the momentum term is positive for a rising/viral ticker and negative
-while the same hype fades, which is what allows prices to fall. Both terms are clamped to
+and `velocity` is the current minute divided by its 15-minute average. Calibration against the live
+ClickHouse feed (6143 ticker-minutes, 165 tickers): the weight of a normal minute has median 1405,
+p90 13.3k, p95 31.4k, p99 136.6k and max 192.7k, while `velocity` is noisy over low volume and is
+always 15 for the first reaction after a quiet period (because the current minute is included in its
+own 15-minute average). The level term with `k=2.0, h0=40000` gives ordinary minutes (`<3000`) a
+median multiplier of 1.04 (p90 1.13, p99 1.25), spikes at 50k+ a median ~4.1× and caps at 6× for
+extreme viral demand. The momentum term subtracts a 0.75 log2 deadband (velocity in
+`[2^-0.75, 2^0.75] ≈ [0.59, 1.68]` is neutral), clamps velocity and gates it by absolute hype, so an
+ordinary low-volume velocity spike does not inflate the price, while a real rise adds upside and a
+fade (velocity ≤ 0.5) pulls fair below the base, allowing prices to fall. Both terms are clamped to
 `[0.5, 6.0]`. The old `k=0.5, h0=10, 5m` formula gave 300–500% for ordinary demand and could not
 produce a fair price below the base, hence the recalibration.
 
-Anchoring `base` to the traded price rather than to the listing price is what keeps the bot from
-advertising bids far above (or asks far below) the market and being picked off: with a listing price
-of 120 and a market of 60, a listing-anchored bot sells its whole inventory at ~2× the market price
-and never recovers it.
+The listing price is the fixed reference rather than the last traded price. Using the last trade as
+`base` compounded every fill by the multiplier (steady 1.04× demand grew prices without bound), and
+once hype decayed to zero the fair price stayed at the inflated last trade instead of reverting; it
+also made historical fair-price candles jump because momentum was only applied to the live minute.
+Now the same listing and hype always give the same fair price, and the inventory skew and position
+cap limit market-making risk if the market trades away from it.
 
 One cycle (all calls share one budget, `MM_CYCLE_BUDGET_MS`):
 
@@ -152,14 +162,11 @@ before the second replica may start the cycle.
 
 ## Known deviations / notes
 
-1. **Base price.** ADR-0004 fixes `base` to the listing price (`initialPriceMinor`). The traded price
-   is used instead, with the listing price as a fallback, because a listing-anchored fair price is
-   systematically picked off once the market moves (see "Quoting model").
-2. **Refilling after fills.** Cancel/replace is triggered by a fair move above the threshold *or* by a
+1. **Refilling after fills.** Cancel/replace is triggered by a fair move above the threshold *or* by a
    resting-level mismatch (an order was filled/cancelled/partially filled, or the level size changed).
-3. **Empty API key** does not fail startup (per requirements); it logs a warning and the exchange
+2. **Empty API key** does not fail startup (per requirements); it logs a warning and the exchange
    answers 401, which is logged once per cycle.
-4. **Structured logging**: ECS JSON on stdout via `logging.structured.format.console=ecs`.
+3. **Structured logging**: ECS JSON on stdout via `logging.structured.format.console=ecs`.
 
 ## Build, test, run
 
@@ -194,8 +201,8 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 ```
 ## Tests
 
-- `QuotingStrategyTest` — calibrated fair-price curve (normal demand near base, viral cap at 6×,
-  fading hype below base), zero/positive/extreme hype, traded price preferred over the listing price,
+- `QuotingStrategyTest` — calibrated fair-price curve (normal demand near base, velocity-spike
+  deadband, viral cap at 6×, fading below base), zero/positive/extreme hype, fixed listing anchor,
   inventory skew, position cap suppressing a side, level generation, price floor, reprice threshold,
   config validation.
 - `DeadlineTest` / `RequestPacerTest` — budget shrinking, `Deadline.Exceeded` before a call is sent,

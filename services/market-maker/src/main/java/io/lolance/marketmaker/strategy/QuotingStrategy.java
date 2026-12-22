@@ -10,27 +10,37 @@ import java.util.List;
  * is a parameter, so every rule below is a plain unit test.
  *
  * <pre>
- *   multiplier = clamp(1 + k · ln(1 + hype / h0) + momentumWeight · log2(velocity),
+ *   level = ln(1 + hype / h0)
+ *   momentum = shape(log2(velocity)) · hype / (hype + h0 / 4)
+ *   multiplier = clamp(1 + k · level + momentumWeight · momentum,
  *                      minMultiplier, maxMultiplier)
- *   fair = base · multiplier
+ *   fair = listingPrice · multiplier
  * </pre>
  *
  * <p>{@code hype} is the 1-minute index and {@code velocity} is the current minute divided by its
- * 15-minute average. The level term is calibrated so ordinary demand produces a small change
- * ({@code h0} is the normal-demand scale); the momentum term is positive for a rising/viral ticker
- * and negative while the same hype fades. Without momentum the multiplier would never fall below
- * {@code 1}, which is why the old formula made prices rise almost indefinitely.</p>
+ * 15-minute average. {@code h0=40000} is calibrated to the upper tail of the live 1-minute index,
+ * so ordinary demand (~1400) moves fair by a few percent while a viral spike (50k+) still produces
+ * a large multiple. The momentum term subtracts a 0.75 log2 deadband, clamps velocity to
+ * [0.1, 5] and is gated by absolute hype, so sparse/restarted feeds (velocity 15 on the first
+ * reaction) cannot fake virality; beyond the deadband it is positive for a real rise and negative
+ * while hype fades. Without the momentum term the multiplier never fell below {@code 1}.</p>
  *
- * <p>{@code base} is the market price (last trade) when the exchange reports one, and the listing
- * price only as a fallback. Anchoring to the listing price alone makes the bot bid 119 on an
- * instrument the market trades at 60: every seller lifts those bids, and the inventory is bought at
- * twice the market value. The listing price is a reference point, not a price discovery signal.</p>
+ * <p>{@code base} is the fixed listing price, not the last traded price. Multiplying the last
+ * trade would compound every fill by the multiplier (a steady 1.04× demand grew the price without
+ * bound), and when hype returned to zero the fair price stayed at the inflated last trade instead of
+ * reverting. The listing price is the invariant reference; inventory skew and the position cap
+ * handle the risk of quoting away from the last trade.</p>
  *
  * <p>The long position skews the fair price down ({@code mm.skew-strength}), so the bot becomes a
  * more aggressive seller and a less aggressive buyer as it accumulates, and stops bidding entirely
  * at {@code mm.max-position-per-ticker}.</p>
  */
 public final class QuotingStrategy {
+
+    private static final double MOMENTUM_DEADBAND = 0.75;
+    private static final double MOMENTUM_MIN_VELOCITY = 0.1;
+    private static final double MOMENTUM_MAX_VELOCITY = 5.0;
+    private static final double MOMENTUM_HYPE_SCALE = 0.25;
 
     private final long spreadMinor;
     private final int levels;
@@ -132,34 +142,43 @@ public final class QuotingStrategy {
         if (hype <= 0 || !Double.isFinite(hype)) {
             return basePriceMinor;
         }
-        double safeVelocity = (velocity > 0 && Double.isFinite(velocity)) ? velocity : 1.0;
         double level = Math.log1p(hype / h0);
-        double momentum = Math.log(safeVelocity) / Math.log(2.0);
+        double momentum = momentumFactor(hype, velocity);
         double multiplier = 1.0 + k * level + momentumWeight * momentum;
         multiplier = Math.max(minMultiplier, Math.min(maxMultiplier, multiplier));
         return Math.max(1L, Math.round(basePriceMinor * multiplier));
     }
 
-    /**
-     * @param marketPriceMinor last traded price, or {@code null} when the exchange has none
-     * @param position         the bot's long position in this ticker (shares)
-     * @param maxPosition      cap per ticker; {@code 0} disables the cap and the skew
-     */
-    public QuotePlan plan(String ticker, long listingPriceMinor, Long marketPriceMinor, double hype,
-                          long position, long maxPosition) {
-        return plan(ticker, listingPriceMinor, marketPriceMinor, hype, 1.0, position, maxPosition);
+    private double momentumFactor(double hype, double velocity) {
+        if (!(velocity > 0) || !Double.isFinite(velocity)) {
+            return 0.0;
+        }
+        double clamped = Math.max(MOMENTUM_MIN_VELOCITY, Math.min(MOMENTUM_MAX_VELOCITY, velocity));
+        double logVelocity = Math.log(clamped) / Math.log(2.0);
+        double excess = Math.signum(logVelocity)
+                * Math.max(0.0, Math.abs(logVelocity) - MOMENTUM_DEADBAND);
+        double confidence = hype / (hype + h0 * MOMENTUM_HYPE_SCALE);
+        return excess * confidence;
     }
 
     /**
-     * @param hype          current 1-minute hype index
-     * @param velocity      current minute divided by its 15-minute average; 1 means neutral
-     * @param position      the bot's long position in this ticker (shares)
-     * @param maxPosition   cap per ticker; {@code 0} disables the cap and the skew
+     * @param position    the bot's long position in this ticker (shares)
+     * @param maxPosition cap per ticker; {@code 0} disables the cap and the skew
      */
-    public QuotePlan plan(String ticker, long listingPriceMinor, Long marketPriceMinor, double hype,
-                          double velocity, long position, long maxPosition) {
-        long base = marketPriceMinor != null && marketPriceMinor > 0 ? marketPriceMinor : listingPriceMinor;
-        long fair = withInventorySkew(fairPriceMinor(base, hype, velocity), position, maxPosition);
+    public QuotePlan plan(String ticker, long listingPriceMinor, double hype,
+                          long position, long maxPosition) {
+        return plan(ticker, listingPriceMinor, hype, 1.0, position, maxPosition);
+    }
+
+    /**
+     * @param hype        current 1-minute hype index
+     * @param velocity    current minute divided by its 15-minute average; 1 means neutral
+     * @param position    the bot's long position in this ticker (shares)
+     * @param maxPosition cap per ticker; {@code 0} disables the cap and the skew
+     */
+    public QuotePlan plan(String ticker, long listingPriceMinor, double hype, double velocity,
+                          long position, long maxPosition) {
+        long fair = withInventorySkew(fairPriceMinor(listingPriceMinor, hype, velocity), position, maxPosition);
         if (fair <= 0) {
             return new QuotePlan(ticker, 0L, List.of(), List.of());
         }

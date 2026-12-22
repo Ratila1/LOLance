@@ -104,7 +104,7 @@ public class HypeCalculator {
             }
         }
         double current = history.weights()[0];
-        double velocity = recent == 0 ? 0 : current / (recent / 15);
+        double velocity = velocityAt(history, 0);
         String trend = "FLAT";
         if (velocity >= viral && current >= minRate) {
             trend = "VIRAL";
@@ -114,6 +114,23 @@ public class HypeCalculator {
             trend = "FADING";
         }
         return new Hype(ticker, window, index, count, weighted / length, velocity, trend, history.totals(), now);
+    }
+
+    /**
+     * Velocity at a historical minute offset (0 = current minute): the weight of that minute
+     * divided by the average weight of the 15 minutes ending at it. Used by fair-price history so
+     * past candles are computed with the same momentum rule as the live quote.
+     */
+    public double velocityAt(History history, int ageMinutes) {
+        double[] weights = history.weights();
+        if (ageMinutes < 0 || ageMinutes >= weights.length) {
+            return 0.0;
+        }
+        double recent = 0.0;
+        for (int age = 0; age < 15 && ageMinutes + age < weights.length; age++) {
+            recent += weights[ageMinutes + age];
+        }
+        return recent == 0 ? 0.0 : weights[ageMinutes] / (recent / 15.0);
     }
 
     /** Computes the decayed hype index at a historical minute offset (0 = current minute). */

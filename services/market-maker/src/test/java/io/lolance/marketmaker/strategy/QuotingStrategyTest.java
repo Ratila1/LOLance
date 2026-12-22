@@ -19,7 +19,7 @@ class QuotingStrategyTest {
     }
 
     private static QuotingStrategy calibrated() {
-        return strategy(1, 3, 100, 2.0, 8000.0, 1);
+        return strategy(1, 3, 100, 2.0, 40000.0, 1);
     }
 
     @Test
@@ -53,23 +53,25 @@ class QuotingStrategyTest {
         QuotingStrategy strategy = calibrated();
 
         // Median 1-minute index in the live feed (~778) with neutral momentum stays near the base.
-        assertThat(strategy.fairPriceMinor(1000, 778, 1.0)).isEqualTo(1186);
+        assertThat(strategy.fairPriceMinor(1000, 778, 1.0)).isEqualTo(1039);
+        assertThat(strategy.fairPriceMinor(1000, 272, 15.0)).isLessThan(1050);
     }
 
     @Test
     void fairPriceViralSpikeIsCappedAtSixTimesBase() {
         QuotingStrategy strategy = calibrated();
 
-        // PIN-069-like: high index plus a strong viral momentum term, clamped at the max.
-        assertThat(strategy.fairPriceMinor(1000, 87_226, 12.15)).isEqualTo(6000);
+        assertThat(strategy.fairPriceMinor(1000, 87_226, 12.15)).isEqualTo(3878);
+        assertThat(strategy.fairPriceMinor(1000, 500_000, 10.0)).isEqualTo(6000);
     }
 
     @Test
     void fairPriceFadingHypeCanFallBelowBase() {
         QuotingStrategy strategy = calibrated();
 
-        // PIN-132-like: the index is no longer growing, so the negative momentum term dominates.
-        assertThat(strategy.fairPriceMinor(1000, 1_882, 0.08)).isEqualTo(500);
+        assertThat(strategy.fairPriceMinor(1000, 1_882, 0.08)).isEqualTo(929);
+        assertThat(strategy.fairPriceMinor(1000, 100_000, 0.1))
+                .isLessThan(strategy.fairPriceMinor(1000, 100_000, 3.0));
     }
 
     @Test
@@ -84,8 +86,8 @@ class QuotingStrategyTest {
     void planUsesMomentumForQuoting() {
         QuotingStrategy strategy = calibrated();
 
-        assertThat(strategy.plan("FADE", 1000, null, 1_882, 0.08, 0, 0).fairPriceMinor()).isEqualTo(500);
-        assertThat(strategy.plan("VIRAL", 1000, null, 87_226, 12.15, 0, 0).fairPriceMinor()).isEqualTo(6000);
+        assertThat(strategy.plan("FADE", 1000, 1_882, 0.08, 0, 0).fairPriceMinor()).isEqualTo(929);
+        assertThat(strategy.plan("VIRAL", 1000, 87_226, 12.15, 0, 0).fairPriceMinor()).isEqualTo(3878);
     }
 
     @Test
@@ -101,7 +103,7 @@ class QuotingStrategyTest {
     void planBuildsLevelsAroundFairWithConfiguredSpreadAndSize() {
         QuotingStrategy strategy = strategy(5, 3, 100, 0.0, 10.0, 1);
 
-        QuotePlan plan = strategy.plan("STONKS", 120, null, 0.0, 0, 0);
+        QuotePlan plan = strategy.plan("STONKS", 120, 0.0, 0, 0);
 
         assertThat(plan.ticker()).isEqualTo("STONKS");
         assertThat(plan.fairPriceMinor()).isEqualTo(120);
@@ -116,47 +118,40 @@ class QuotingStrategyTest {
     }
 
     @Test
-    void tradedPriceWinsOverTheListingPrice() {
-        QuotingStrategy strategy = strategy(1, 3, 100, 0.0, 10.0, 1);
+    void fairPriceIsAnchoredToListingPriceWithoutCompoundingTrades() {
+        QuotingStrategy strategy = calibrated();
 
-        QuotePlan plan = strategy.plan("STONKS", 120, 60L, 0.0, 0, 0);
+        // Fixed listing anchor: ordinary hype gives 1.039x the listing price, independent of fills.
+        assertThat(strategy.plan("STONKS", 1000, 778, 1.0, 0, 0).fairPriceMinor()).isEqualTo(1039L);
 
-        // Listing 120, market 60: quoting around the listing would post bids nobody would refuse.
-        assertThat(plan.fairPriceMinor()).isEqualTo(60);
-        assertThat(plan.bids()).extracting(QuoteLevel::priceMinor).containsExactly(59L, 58L, 57L);
-        assertThat(plan.asks()).extracting(QuoteLevel::priceMinor).containsExactly(61L, 62L, 63L);
-    }
-
-    @Test
-    void unusableTradedPriceFallsBackToTheListingPrice() {
-        QuotingStrategy strategy = strategy(1, 1, 100, 0.0, 10.0, 1);
-
-        assertThat(strategy.plan("STONKS", 120, null, 0.0, 0, 0).fairPriceMinor()).isEqualTo(120);
-        assertThat(strategy.plan("STONKS", 120, 0L, 0.0, 0, 0).fairPriceMinor()).isEqualTo(120);
+        QuotePlan plan = strategy.plan("STONKS", 120, 0.0, 0, 0);
+        assertThat(plan.fairPriceMinor()).isEqualTo(120);
+        assertThat(plan.bids()).extracting(QuoteLevel::priceMinor).containsExactly(119L, 118L, 117L);
+        assertThat(plan.asks()).extracting(QuoteLevel::priceMinor).containsExactly(121L, 122L, 123L);
     }
 
     @Test
     void longPositionSkewsFairDownAndShortPositionSkewsItUp() {
         QuotingStrategy strategy = strategy(1, 1, 100, 0.0, 10.0, 1, 0.2);
 
-        assertThat(strategy.plan("STONKS", 100, null, 0.0, 0, 1000).fairPriceMinor()).isEqualTo(100);
+        assertThat(strategy.plan("STONKS", 100, 0.0, 0, 1000).fairPriceMinor()).isEqualTo(100);
         // Long the whole limit: fair drops by skew * utilization = 20 %.
-        assertThat(strategy.plan("STONKS", 100, null, 0.0, 1000, 1000).fairPriceMinor()).isEqualTo(80);
+        assertThat(strategy.plan("STONKS", 100, 0.0, 1000, 1000).fairPriceMinor()).isEqualTo(80);
         // Half the limit: half the skew.
-        assertThat(strategy.plan("STONKS", 100, null, 0.0, 500, 1000).fairPriceMinor()).isEqualTo(90);
+        assertThat(strategy.plan("STONKS", 100, 0.0, 500, 1000).fairPriceMinor()).isEqualTo(90);
         // Short the whole limit: fair rises by the same amount.
-        assertThat(strategy.plan("STONKS", 100, null, 0.0, -1000, 1000).fairPriceMinor()).isEqualTo(120);
+        assertThat(strategy.plan("STONKS", 100, 0.0, -1000, 1000).fairPriceMinor()).isEqualTo(120);
     }
 
     @Test
     void positionAtTheCapStopsQuotingTheSideThatWouldGrowIt() {
         QuotingStrategy strategy = strategy(1, 2, 100, 0.0, 10.0, 1, 0.0);
 
-        QuotePlan long_ = strategy.plan("STONKS", 100, null, 0.0, 1000, 1000);
+        QuotePlan long_ = strategy.plan("STONKS", 100, 0.0, 1000, 1000);
         assertThat(long_.bids()).isEmpty();
         assertThat(long_.asks()).hasSize(2);
 
-        QuotePlan short_ = strategy.plan("STONKS", 100, null, 0.0, -1000, 1000);
+        QuotePlan short_ = strategy.plan("STONKS", 100, 0.0, -1000, 1000);
         assertThat(short_.bids()).hasSize(2);
         assertThat(short_.asks()).isEmpty();
     }
@@ -165,7 +160,7 @@ class QuotingStrategyTest {
     void zeroPositionLimitDisablesBothTheCapAndTheSkew() {
         QuotingStrategy strategy = strategy(1, 1, 100, 0.0, 10.0, 1, 0.2);
 
-        QuotePlan plan = strategy.plan("STONKS", 100, null, 0.0, 100_000, 0);
+        QuotePlan plan = strategy.plan("STONKS", 100, 0.0, 100_000, 0);
 
         assertThat(plan.fairPriceMinor()).isEqualTo(100);
         assertThat(plan.bids()).hasSize(1);
@@ -176,7 +171,7 @@ class QuotingStrategyTest {
     void planSkipsLevelsThatWouldReachZero() {
         QuotingStrategy strategy = strategy(1, 3, 5, 0.0, 10.0, 1);
 
-        QuotePlan plan = strategy.plan("TINY", 2, null, 0.0, 0, 0);
+        QuotePlan plan = strategy.plan("TINY", 2, 0.0, 0, 0);
 
         assertThat(plan.fairPriceMinor()).isEqualTo(2);
         assertThat(plan.bids()).containsExactly(new QuoteLevel(1, 5));
@@ -190,7 +185,7 @@ class QuotingStrategyTest {
     void planIsEmptyWithoutUsableBasePrice() {
         QuotingStrategy strategy = strategy(1, 3, 100, 0.5, 10.0, 1);
 
-        QuotePlan plan = strategy.plan("ODD", 0, null, 42.0, 0, 0);
+        QuotePlan plan = strategy.plan("ODD", 0, 42.0, 0, 0);
 
         assertThat(plan.fairPriceMinor()).isZero();
         assertThat(plan.bids()).isEmpty();
@@ -254,7 +249,7 @@ class QuotingStrategyTest {
     void planLevelCountMatchesConfiguration() {
         QuotingStrategy strategy = strategy(2, 4, 7, 0.0, 10.0, 1);
 
-        QuotePlan plan = strategy.plan("STONKS", 1000, null, 0.0, 0, 0);
+        QuotePlan plan = strategy.plan("STONKS", 1000, 0.0, 0, 0);
 
         assertThat(plan.bids()).hasSize(4);
         assertThat(plan.asks()).hasSize(4);

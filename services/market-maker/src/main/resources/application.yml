@@ -33,7 +33,7 @@ mm:
   levels: ${MM_LEVELS:3}
   level-size: ${MM_LEVEL_SIZE:100}
   fair-k: ${MM_FAIR_K:2.0}
-  fair-h0: ${MM_FAIR_H0:8000}
+  fair-h0: ${MM_FAIR_H0:40000}
   fair-momentum-weight: ${MM_FAIR_MOMENTUM_WEIGHT:0.4}
   fair-min-multiplier: ${MM_FAIR_MIN_MULTIPLIER:0.5}
   fair-max-multiplier: ${MM_FAIR_MAX_MULTIPLIER:6.0}
