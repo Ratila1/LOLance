@@ -26,6 +26,35 @@ docker compose ps -a
 
 Порты по умолчанию доступны только с локальной машины. Изменение порта хоста в `.env` не требует менять внутренние адреса Compose. Kafka внутри сети доступна на `kafka:29092`.
 
+## Доступ через Cloudflare Tunnel
+
+Публичный HTTPS-домен подключайте только к `web-ui` (nginx), а не к портам внутренних сервисов. В `deploy/.env` задайте:
+
+```dotenv
+PUBLIC_ORIGIN=https://<ваш-домен>
+PUBLIC_HOST=localhost
+```
+
+`PUBLIC_ORIGIN` используется для CORS, `APP_BASE_URL` и `MEME_PUBLIC_BASE_URL`. `PUBLIC_HOST` оставьте `localhost` — он нужен для внешнего адреса Kafka. API, GraphQL, SSE и WebSocket (`/ws/`) идут через тот же nginx.
+
+Запуск туннеля на хосте:
+
+```powershell
+cloudflared tunnel --url http://localhost:5173
+```
+
+Если `cloudflared` работает в отдельном контейнере, подключите его к сети стенда и направьте на `http://web-ui:8080` (либо используйте host networking и `http://127.0.0.1:5173`). Порт `5173` привязан к `127.0.0.1`, поэтому из обычного контейнера `host.docker.internal:5173` недоступен. В именованном туннеле Cloudflare для Public Hostname укажите Service `http://localhost:5173` (или `http://web-ui:8080`, если `cloudflared` в сети Compose).
+
+После изменения `.env` или конфигурации пересоздайте контейнеры без пересборки образов:
+
+```powershell
+docker compose up -d --wait
+```
+
+`nginx.conf` смонтирован в `web-ui`, поэтому изменения прокси применяются при пересоздании контейнера. JVM-сервисы получают `SERVER_FORWARD_HEADERS_STRATEGY=framework`, а nginx сохраняет входящий `X-Forwarded-Proto: https` — Spring видит тот же origin, что и браузер, и не отклоняет same-origin POST/SSE как CORS.
+
+Ошибка Cloudflare **530** означает, что Cloudflare не может подключиться к origin или разрешить его DNS; запрос не доходит до nginx и Spring. Проверьте Service/URL туннеля (`http://localhost:5173` с хоста, не `web-ui:8080` и не порты внутренних сервисов), доступность `http://localhost:5173` с машины с `cloudflared` и логи туннеля. Ошибка **403** от сервиса обычно означает, что `PUBLIC_ORIGIN` не совпадает с origin в адресной строке браузера или конфигурация ещё не применена.
+
 Notification по умолчанию пишет уведомления в лог. Для Telegram задайте имя и токен бота и переключите отправку и polling. Автоматический импорт Meme Source выключен по умолчанию. Чтобы включить его, задайте `MEME_SOURCE_ENABLE_SCHEDULER=true`.
 
 Тикеры в локальном стенде состоят из 2–16 символов. Первый символ — буква A–Z или цифра. В остальных позициях также допустим дефис. Обновляйте Exchange, BFF, Market Data, Market Maker, Crowd и каталог вместе.
