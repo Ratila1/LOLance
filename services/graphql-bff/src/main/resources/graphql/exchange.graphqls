@@ -40,6 +40,18 @@ enum PlayerKind {
     SYSTEM
 }
 
+enum MiniGameType {
+    ROULETTE
+    UPGRADER
+    SLOTS
+}
+
+enum RouletteColor {
+    RED
+    BLACK
+    GREEN
+}
+
 type PlayerSummary {
     playerId: ID!
     email: String
@@ -206,6 +218,69 @@ input CreateInstrumentInput {
     marketMakerPlayerId: ID!
 }
 
+type MiniGameConfig {
+    minStakeMinor: Long!
+    maxStakeMinor: Long!
+    upgraderRtpBps: Int!
+    upgraderMinMultiplierBps: Int!
+    upgraderMaxMultiplierBps: Int!
+    rouletteRedBlackMultiplierBps: Int!
+    rouletteGreenMultiplierBps: Int!
+    slotsMaxMultiplierBps: Int!
+}
+
+type MiniGameStats {
+    totalRounds: Long!
+    wonRounds: Long!
+    totalWageredMinor: Long!
+    totalPayoutMinor: Long!
+    netProfitMinor: Long!
+    biggestWinMinor: Long!
+}
+
+type MiniGameRound {
+    roundId: ID!
+    gameType: MiniGameType!
+    stakeMinor: Long!
+    payoutMinor: Long!
+    netMinor: Long!
+    won: Boolean!
+    multiplierBps: Int!
+    selection: String!
+    outcomeCode: String!
+    outcomeDetail: String!
+    balanceAfterMinor: Long!
+    treasuryBalanceAfterMinor: Long!
+    createdAt: String!
+}
+
+type MiniGameState {
+    balanceMinor: Long!
+    reservedMinor: Long!
+    availableMinor: Long!
+    treasuryBalanceMinor: Long!
+    config: MiniGameConfig!
+    stats: MiniGameStats!
+    recentRounds: [MiniGameRound!]!
+}
+
+input RoulettePlayInput {
+    stakeMinor: Long!
+    color: RouletteColor!
+    idempotencyKey: String
+}
+
+input UpgraderPlayInput {
+    stakeMinor: Long!
+    targetMultiplierBps: Int!
+    idempotencyKey: String
+}
+
+input SlotsPlayInput {
+    stakeMinor: Long!
+    idempotencyKey: String
+}
+
 extend type Query {
     instruments: [Instrument!]!
     instrumentsPage(page: Int! = 1, size: Int! = 10): InstrumentPage!
@@ -220,6 +295,8 @@ extend type Query {
     reconcilePortfolios: [PortfolioReconcileEntry!]!
     accountSummary(ordersStatus: OrderFilterStatus = ALL, ordersSize: Int! = 100, tradesSize: Int! = 50): AccountSummary!
     tickerLive(ticker: String!, depth: Int! = 5, tradeSize: Int! = 10): TickerLive!
+    miniGameState: MiniGameState!
+    miniGameHistory(gameType: MiniGameType, limit: Int! = 30): [MiniGameRound!]!
 }
 
 extend type Mutation {
@@ -233,4 +310,7 @@ extend type Mutation {
     createPlayer(input: CreatePlayerInput!): ApiKeyPayload!
     rotatePlayerApiKey(playerId: ID!): ApiKeyPayload!
     registerInstrument(input: CreateInstrumentInput!): Instrument!
+    playRoulette(input: RoulettePlayInput!): MiniGameRound!
+    playUpgrader(input: UpgraderPlayInput!): MiniGameRound!
+    playSlots(input: SlotsPlayInput!): MiniGameRound!
 }

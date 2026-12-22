@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import ConfirmEmailPage from './pages/ConfirmEmailPage'
 import ProfilePage from './pages/ProfilePage'
+import MiniGamesPage from './pages/MiniGamesPage'
 import AdminNotificationsPage from './pages/AdminNotificationsPage'
 import SocialPage from './pages/SocialPage'
 import PlaceholderPage from './pages/PlaceholderPage'
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="confirm-email" element={<ConfirmEmailPage />} />
             <Route path="social" element={<SocialPage />} />
             <Route path="profile" element={<ProfilePage />} />
+            <Route path="minigames" element={<MiniGamesPage />} />
             <Route path="admin" element={<AdminNotificationsPage />} />
             <Route path="wallet" element={<WalletPage />} />
             <Route path="*" element={<PlaceholderPage label="404" title="Не найдено" lead="Такой страницы нет." />} />

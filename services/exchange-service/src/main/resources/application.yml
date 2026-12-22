@@ -121,6 +121,10 @@ exchange:
     taker-bps: ${EXCHANGE_TAKER_FEE_BPS:10}
   market:
     min-last-price-qty: ${EXCHANGE_MIN_LAST_PRICE_QTY:5}
+  games:
+    min-stake-minor: ${EXCHANGE_GAMES_MIN_STAKE_MINOR:100}
+    max-stake-minor: ${EXCHANGE_GAMES_MAX_STAKE_MINOR:500000}
+    treasury-seed-minor: ${EXCHANGE_GAMES_TREASURY_SEED_MINOR:500000000}
   delisting:
     max-price-multiplier: ${EXCHANGE_DELIST_MAX_PRICE_MULTIPLIER:5}
     min-vwap-volume: ${EXCHANGE_DELIST_MIN_VWAP_VOLUME:10}

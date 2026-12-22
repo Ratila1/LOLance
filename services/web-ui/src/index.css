@@ -4,6 +4,7 @@
 @import './styles/exchange.css';
 @import './styles/social.css';
 @import './styles/notifications.css';
+@import './styles/minigames.css';
 @import './styles/motion.css';
 
 @tailwind base;

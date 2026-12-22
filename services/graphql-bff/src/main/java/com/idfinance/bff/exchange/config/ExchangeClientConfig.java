@@ -50,4 +50,9 @@ public class ExchangeClientConfig {
     public PortfolioClient portfolioClient() {
         return httpClientBuilder.createHttpClient(exchangeServiceUrl, PortfolioClient.class);
     }
+
+    @Bean
+    public MiniGameClient miniGameClient() {
+        return httpClientBuilder.createHttpClient(exchangeServiceUrl, MiniGameClient.class);
+    }
 }
