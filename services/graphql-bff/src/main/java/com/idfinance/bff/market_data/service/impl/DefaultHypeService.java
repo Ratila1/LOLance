@@ -26,7 +26,7 @@ public class DefaultHypeService implements HypeService {
     @Retry(name = "market-data-service")
     public HypeDto getHype(AuthContext auth, String ticker, String window) {
         validator.validateHype(ticker, window);
-        return hypeClient.getHype(auth.apiKey(), ticker, window);
+        return hypeClient.getHype(auth.normalizedBearer(), auth.apiKey(), ticker, window);
     }
 
     @Override
@@ -35,7 +35,7 @@ public class DefaultHypeService implements HypeService {
     public HypeBatchDto getHypeBatch(AuthContext auth, List<String> tickers, String window) {
         validator.validateWindow(window);
         String joinedTickers = validator.joinTickers(tickers);
-        return hypeClient.getHypeBatch(auth.apiKey(), joinedTickers, window);
+        return hypeClient.getHypeBatch(auth.normalizedBearer(), auth.apiKey(), joinedTickers, window);
     }
 
     @Override
@@ -43,6 +43,6 @@ public class DefaultHypeService implements HypeService {
     @Retry(name = "market-data-service")
     public HypeSeriesDto getHypeSeries(AuthContext auth, String ticker, String window, String step) {
         validator.validateHypeSeries(ticker, window, step);
-        return hypeClient.getHypeSeries(auth.apiKey(), ticker, window, step);
+        return hypeClient.getHypeSeries(auth.normalizedBearer(), auth.apiKey(), ticker, window, step);
     }
 }

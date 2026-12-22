@@ -1,6 +1,7 @@
 package com.idfinance.bff.meme.service;
 
 import com.idfinance.bff.core.exception.ExchangeApiException;
+import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.meme.dto.meme.CreateMemeRequest;
 import com.idfinance.bff.meme.dto.meme.MemeDto;
 import com.idfinance.bff.meme.dto.page.PageDto;
@@ -114,11 +115,12 @@ class DefaultMemeServiceTest {
     @Test
     void archiveMemeReturnsTrue() {
         UUID id = UUID.randomUUID();
-        when(memeClient.archiveMeme("admin-token", "internal-token", id))
+        AuthContext auth = new AuthContext("Bearer user-token", "user-api-key");
+        when(memeClient.archiveMeme("admin-token", "internal-token", "Bearer user-token", "user-api-key", id))
                 .thenReturn(ResponseEntity.noContent().build());
 
-        assertThat(service.archiveMeme("admin-token", "internal-token", id)).isTrue();
-        verify(memeClient).archiveMeme("admin-token", "internal-token", id);
+        assertThat(service.archiveMeme("admin-token", "internal-token", auth, id)).isTrue();
+        verify(memeClient).archiveMeme("admin-token", "internal-token", "Bearer user-token", "user-api-key", id);
     }
 
     @Test
@@ -151,7 +153,7 @@ class DefaultMemeServiceTest {
     void createMemeRejectsBlankTicker() {
         CreateMemeRequest request = new CreateMemeRequest(" ", "Title", null, "img/path", "image/png", null, null);
 
-        assertThatThrownBy(() -> service.createMeme(null, null, request))
+        assertThatThrownBy(() -> service.createMeme(null, null, new AuthContext(null, null), request))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("ticker");
         verifyNoInteractions(memeClient);
@@ -164,8 +166,10 @@ class DefaultMemeServiceTest {
         MemeDto created = new MemeDto(
                 UUID.randomUUID(), "STONKS", "Title", null, null, null, null, null, null,
                 0, null, null, 0, 64, 1, 1L, 0, null, null, null, null);
-        when(memeClient.createMeme("admin-token", "internal-token", request)).thenReturn(created);
+        AuthContext auth = new AuthContext("Bearer user-token", "user-api-key");
+        when(memeClient.createMeme("admin-token", "internal-token", "Bearer user-token", "user-api-key", request))
+                .thenReturn(created);
 
-        assertThat(service.createMeme("admin-token", "internal-token", request)).isSameAs(created);
+        assertThat(service.createMeme("admin-token", "internal-token", auth, request)).isSameAs(created);
     }
 }

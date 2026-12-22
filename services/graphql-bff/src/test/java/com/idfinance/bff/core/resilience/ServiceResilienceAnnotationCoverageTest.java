@@ -11,6 +11,7 @@ import com.idfinance.bff.market_data.service.impl.DefaultCandleService;
 import com.idfinance.bff.market_data.service.impl.DefaultHypeService;
 import com.idfinance.bff.market_data.service.impl.DefaultLeaderboardService;
 import com.idfinance.bff.market_data.service.impl.DefaultMarketQuoteService;
+import com.idfinance.bff.market_data.service.impl.DefaultMarketSeriesService;
 import com.idfinance.bff.market_data.service.impl.DefaultMoversService;
 import com.idfinance.bff.meme.service.impl.DefaultMemeAnalyticsService;
 import com.idfinance.bff.meme.service.impl.DefaultMemeReactionService;
@@ -27,6 +28,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,6 +39,7 @@ class ServiceResilienceAnnotationCoverageTest {
     private static final String MARKET_DATA_SERVICE = "market-data-service";
 
     private static final Map<Class<?>, String> HTTP_CALLING_SERVICES = new LinkedHashMap<>();
+    private static final Map<Class<?>, Set<String>> RETRY_METHODS = new LinkedHashMap<>();
 
     static {
         HTTP_CALLING_SERVICES.put(DefaultInstrumentService.class, EXCHANGE_SERVICE);
@@ -53,20 +56,44 @@ class ServiceResilienceAnnotationCoverageTest {
         HTTP_CALLING_SERVICES.put(DefaultNewsService.class, MEME_SERVICE);
 
         HTTP_CALLING_SERVICES.put(DefaultMarketQuoteService.class, MARKET_DATA_SERVICE);
+        HTTP_CALLING_SERVICES.put(DefaultMarketSeriesService.class, MARKET_DATA_SERVICE);
         HTTP_CALLING_SERVICES.put(DefaultCandleService.class, MARKET_DATA_SERVICE);
         HTTP_CALLING_SERVICES.put(DefaultHypeService.class, MARKET_DATA_SERVICE);
         HTTP_CALLING_SERVICES.put(DefaultMoversService.class, MARKET_DATA_SERVICE);
         HTTP_CALLING_SERVICES.put(DefaultLeaderboardService.class, MARKET_DATA_SERVICE);
+
+        retry(DefaultInstrumentService.class, "getInstruments", "getInstrumentsPage", "getInstrument");
+        retry(DefaultOrderService.class, "getOrderBook", "placeOrder", "getMyOrders", "getOrder");
+        retry(DefaultPlayerService.class, "getMe");
+        retry(DefaultPortfolioService.class, "getPortfolio", "reconcilePortfolios");
+        retry(DefaultQuoteService.class, "getQuotes");
+        retry(DefaultTradesService.class, "getTrades");
+
+        retry(DefaultMemeService.class, "getMemes", "searchMemes", "getMemeByIdOrTicker", "getMemesBatch", "getMeme");
+        retry(DefaultMemeAnalyticsService.class, "getMemeDetail", "getMemeAnalytics", "getViralityHistory");
+        retry(DefaultNewsService.class, "getNews");
+
+        retry(DefaultMarketQuoteService.class, "getQuotes", "getQuoteSeries");
+        retry(DefaultMarketSeriesService.class, "getSeries", "getSeriesBatch");
+        retry(DefaultCandleService.class, "getCandles");
+        retry(DefaultHypeService.class, "getHype", "getHypeBatch", "getHypeSeries");
+        retry(DefaultMoversService.class, "getTopMovers");
+        retry(DefaultLeaderboardService.class, "getLeaderboard");
+    }
+
+    private static void retry(Class<?> serviceClass, String... methods) {
+        RETRY_METHODS.put(serviceClass, Set.of(methods));
     }
 
     @Test
-    void everyPublicServiceMethodHasCircuitBreakerAndRetryWithExpectedInstanceName() {
+    void everyPublicServiceMethodHasCircuitBreakerAndSafeRetryPolicy() {
         HTTP_CALLING_SERVICES.forEach((serviceClass, expectedInstanceName) -> {
             List<Method> publicMethods = publicDeclaredMethods(serviceClass);
             assertThat(publicMethods)
                     .as("%s should declare public service methods", serviceClass.getSimpleName())
                     .isNotEmpty();
 
+            Set<String> expectedRetryMethods = RETRY_METHODS.getOrDefault(serviceClass, Set.of());
             for (Method method : publicMethods) {
                 String description = serviceClass.getSimpleName() + "." + method.getName();
 
@@ -82,15 +109,21 @@ class ServiceResilienceAnnotationCoverageTest {
                         .isEmpty();
 
                 Retry retry = method.getAnnotation(Retry.class);
-                assertThat(retry)
-                        .as("%s must be annotated with @Retry", description)
-                        .isNotNull();
-                assertThat(retry.name())
-                        .as("%s @Retry instance name", description)
-                        .isEqualTo(expectedInstanceName);
-                assertThat(retry.fallbackMethod())
-                        .as("%s @Retry must not declare a fallbackMethod", description)
-                        .isEmpty();
+                if (expectedRetryMethods.contains(method.getName())) {
+                    assertThat(retry)
+                            .as("%s must be annotated with @Retry", description)
+                            .isNotNull();
+                    assertThat(retry.name())
+                            .as("%s @Retry instance name", description)
+                            .isEqualTo(expectedInstanceName);
+                    assertThat(retry.fallbackMethod())
+                            .as("%s @Retry must not declare a fallbackMethod", description)
+                            .isEmpty();
+                } else {
+                    assertThat(retry)
+                            .as("%s must not be retried: mutation or non-idempotent operation", description)
+                            .isNull();
+                }
             }
         });
     }

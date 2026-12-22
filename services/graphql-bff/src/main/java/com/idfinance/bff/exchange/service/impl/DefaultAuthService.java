@@ -5,7 +5,6 @@ import com.idfinance.bff.exchange.client.AuthClient;
 import com.idfinance.bff.exchange.dto.auth.*;
 import com.idfinance.bff.exchange.service.AuthService;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
-import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -18,7 +17,6 @@ public class DefaultAuthService implements AuthService {
 
     @Override
     @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
     public AuthResponse login(LoginRequest request) {
         validator.validateLogin(request);
         return authClient.login(request);
@@ -26,7 +24,6 @@ public class DefaultAuthService implements AuthService {
 
     @Override
     @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
     public RegisterResponse register(RegisterRequest request) {
         validator.validateRegister(request);
         return authClient.register(request);
@@ -34,7 +31,6 @@ public class DefaultAuthService implements AuthService {
 
     @Override
     @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
     public AuthResponse confirmEmail(String email, String code) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("email is required");
@@ -47,7 +43,6 @@ public class DefaultAuthService implements AuthService {
 
     @Override
     @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
     public boolean resendVerification(String email) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("email is required");
@@ -58,7 +53,6 @@ public class DefaultAuthService implements AuthService {
 
     @Override
     @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
     public ApiKeyResponse rotateMyApiKey(AuthContext auth) {
         return authClient.rotateMyApiKey(auth.normalizedBearer(), auth.apiKey());
     }

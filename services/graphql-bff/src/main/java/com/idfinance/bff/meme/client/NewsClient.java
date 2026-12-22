@@ -15,6 +15,8 @@ public interface NewsClient {
 
     @GetExchange("/api/news")
     PageDto<NewsDto> getNews(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @RequestParam(value = "ticker", required = false) String ticker,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size
@@ -22,6 +24,8 @@ public interface NewsClient {
 
     @PostExchange("/admin/sync/news")
     Map<String, Integer> syncNews(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @RequestHeader(value = "X-Admin-Token", required = false) String adminToken
     );
 }

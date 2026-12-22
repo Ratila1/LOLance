@@ -1,6 +1,7 @@
 package com.idfinance.bff.core.util;
 
 import com.idfinance.bff.core.exception.ExchangeApiException;
+import com.idfinance.bff.core.exception.TransientUpstreamException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRequest;
@@ -23,6 +24,13 @@ public class ApiExceptionResolver {
         int status = response.getStatusCode().value();
         HttpHeaders headers = response.getHeaders();
         String body = new String(response.getBody().readAllBytes(), charset(headers));
+        if (status >= 500) {
+            String traceId = extractTraceId(body);
+            if (status == 504) {
+                throw TransientUpstreamException.timeout(traceId, null);
+            }
+            throw TransientUpstreamException.unavailable(traceId, null);
+        }
         throw parseProblem(status, body, headers);
     }
 
@@ -57,6 +65,18 @@ public class ApiExceptionResolver {
             );
         } catch (Exception ignored) {
             return new ExchangeApiException(status, null, "HTTP " + status, body, null, headers);
+        }
+    }
+
+    private String extractTraceId(String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(body);
+            return textOrNull(node, "traceId");
+        } catch (Exception ignored) {
+            return null;
         }
     }
 

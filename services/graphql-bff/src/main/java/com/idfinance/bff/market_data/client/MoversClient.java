@@ -11,6 +11,7 @@ public interface MoversClient {
 
     @GetExchange("/api/analytics/top-movers")
     MoversDto getTopMovers(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
             @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @RequestParam(value = "window", defaultValue = "15m") String window,
             @RequestParam(value = "by", defaultValue = "price") String by,

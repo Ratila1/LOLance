@@ -44,10 +44,10 @@ class DefaultHypeServiceTest {
     void getHypeDelegatesWithApiKey() {
         HypeDto hype = new HypeDto("PEPE", "15m", 10.5, 3, 1.25, 2.0, "VIRAL",
                 new HypeTotalsDto(100, 20, 5), "2026-01-01T00:00:00Z");
-        when(hypeClient.getHype("api-key", "PEPE", "15m")).thenReturn(hype);
+        when(hypeClient.getHype("Bearer token", "api-key", "PEPE", "15m")).thenReturn(hype);
 
         assertThat(service.getHype(AUTH, "PEPE", "15m")).isSameAs(hype);
-        verify(hypeClient).getHype("api-key", "PEPE", "15m");
+        verify(hypeClient).getHype("Bearer token", "api-key", "PEPE", "15m");
     }
 
     @Test
@@ -65,11 +65,11 @@ class DefaultHypeServiceTest {
     @Test
     void getHypeBatchNormalizesAndJoinsTickers() {
         HypeBatchDto batch = new HypeBatchDto(List.of());
-        when(hypeClient.getHypeBatch("api-key", "PEPE,DOGE", "15m")).thenReturn(batch);
+        when(hypeClient.getHypeBatch("Bearer token", "api-key", "PEPE,DOGE", "15m")).thenReturn(batch);
 
         assertThat(service.getHypeBatch(AUTH, List.of(" PEPE ", "DOGE", "PEPE"), "15m"))
                 .isSameAs(batch);
-        verify(hypeClient).getHypeBatch("api-key", "PEPE,DOGE", "15m");
+        verify(hypeClient).getHypeBatch("Bearer token", "api-key", "PEPE,DOGE", "15m");
     }
 
     @Test
@@ -104,10 +104,11 @@ class DefaultHypeServiceTest {
     void getHypeSeriesDelegatesWithApiKey() {
         HypeSeriesDto series = new HypeSeriesDto("PEPE", "5m",
                 List.of(new HypePointDto("2026-01-01T00:00:00Z", 12.5)));
-        when(hypeClient.getHypeSeries("api-key", "PEPE", "1h", "5m")).thenReturn(series);
+        when(hypeClient.getHypeSeries("Bearer token", "api-key", "PEPE", "1h", "5m"))
+                .thenReturn(series);
 
         assertThat(service.getHypeSeries(AUTH, "PEPE", "1h", "5m")).isSameAs(series);
-        verify(hypeClient).getHypeSeries("api-key", "PEPE", "1h", "5m");
+        verify(hypeClient).getHypeSeries("Bearer token", "api-key", "PEPE", "1h", "5m");
     }
 
     @Test

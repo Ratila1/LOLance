@@ -19,17 +19,23 @@ import java.net.SocketTimeoutException;
 import java.net.http.HttpClient;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import java.util.Map;
 
 @Component
 @RequiredArgsConstructor
 public class HttpClientBuilder {
 
-    private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(2);
     private static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofSeconds(5);
 
     private final ApiExceptionResolver apiExceptionResolver;
+    private final Map<ClientKey, RestClient> restClients = new ConcurrentHashMap<>();
+
+    private record ClientKey(String baseUrl, Duration connectTimeout, Duration responseTimeout) {
+    }
 
     public <T> T createHttpClient(String baseUrl, Class<T> clientType) {
         return createHttpClient(baseUrl, clientType, DEFAULT_CONNECT_TIMEOUT, DEFAULT_RESPONSE_TIMEOUT);
@@ -41,25 +47,30 @@ public class HttpClientBuilder {
             Duration connectTimeout,
             Duration responseTimeout
     ) {
+        ClientKey key = new ClientKey(baseUrl, connectTimeout, responseTimeout);
+        RestClient restClient = restClients.computeIfAbsent(key, this::buildRestClient);
+        RestClientAdapter adapter = RestClientAdapter.create(restClient);
+        HttpServiceProxyFactory factory = HttpServiceProxyFactory
+                .builderFor(transientErrorTranslationFilter(adapter))
+                .build();
+        return factory.createClient(clientType);
+    }
+
+    private RestClient buildRestClient(ClientKey key) {
         HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(connectTimeout)
+                .connectTimeout(key.connectTimeout())
                 .build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(responseTimeout);
+        requestFactory.setReadTimeout(key.responseTimeout());
 
-        RestClient restClient = RestClient.builder()
-                .baseUrl(baseUrl)
+        return RestClient.builder()
+                .baseUrl(key.baseUrl())
                 .requestFactory(requestFactory)
                 .defaultStatusHandler(
                         status -> status.is4xxClientError() || status.is5xxServerError(),
                         apiExceptionResolver::toExchangeApiException
                 )
                 .build();
-        RestClientAdapter adapter = RestClientAdapter.create(restClient);
-        HttpServiceProxyFactory factory = HttpServiceProxyFactory
-                .builderFor(transientErrorTranslationFilter(adapter))
-                .build();
-        return factory.createClient(clientType);
     }
 
     static HttpExchangeAdapter transientErrorTranslationFilter(HttpExchangeAdapter delegate) {
@@ -121,7 +132,13 @@ public class HttpClientBuilder {
     }
 
     static Throwable translateTransientFailure(Throwable throwable) {
-        if (throwable instanceof ExchangeApiException || throwable instanceof TransientUpstreamException) {
+        if (throwable instanceof ExchangeApiException apiException) {
+            if (apiException.getStatus() >= 500) {
+                return TransientUpstreamException.unavailable(apiException.getTraceId(), apiException);
+            }
+            return throwable;
+        }
+        if (throwable instanceof TransientUpstreamException) {
             return throwable;
         }
         if (hasTimeoutCause(throwable)) {

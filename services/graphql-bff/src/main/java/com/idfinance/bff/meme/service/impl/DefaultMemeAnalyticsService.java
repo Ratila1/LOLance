@@ -1,5 +1,6 @@
 package com.idfinance.bff.meme.service.impl;
 
+import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.meme.dto.meme.MemeAnalyticsDto;
 import com.idfinance.bff.meme.dto.meme.MemeDetailDto;
 import com.idfinance.bff.meme.dto.meme.ViralitySnapshotDto;
@@ -24,27 +25,42 @@ public class DefaultMemeAnalyticsService implements MemeAnalyticsService {
     @Override
     @CircuitBreaker(name = "meme-service")
     @Retry(name = "meme-service")
-    public MemeDetailDto getMemeDetail(UUID id, int historyLimit) {
+    public MemeDetailDto getMemeDetail(AuthContext auth, UUID id, int historyLimit) {
         validator.validateId(id);
         validator.validateHistoryLimit(historyLimit);
-        return memeAnalyticsClient.getMemeDetail(id, historyLimit);
+        return memeAnalyticsClient.getMemeDetail(
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                id,
+                historyLimit
+        );
     }
 
     @Override
     @CircuitBreaker(name = "meme-service")
     @Retry(name = "meme-service")
-    public MemeAnalyticsDto getMemeAnalytics(UUID id, int historyLimit) {
+    public MemeAnalyticsDto getMemeAnalytics(AuthContext auth, UUID id, int historyLimit) {
         validator.validateId(id);
         validator.validateHistoryLimit(historyLimit);
-        return memeAnalyticsClient.getMemeAnalytics(id, historyLimit);
+        return memeAnalyticsClient.getMemeAnalytics(
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                id,
+                historyLimit
+        );
     }
 
     @Override
     @CircuitBreaker(name = "meme-service")
     @Retry(name = "meme-service")
-    public List<ViralitySnapshotDto> getViralityHistory(UUID id, int limit) {
+    public List<ViralitySnapshotDto> getViralityHistory(AuthContext auth, UUID id, int limit) {
         validator.validateId(id);
         validator.validateViralityLimit(limit);
-        return memeAnalyticsClient.getViralityHistory(id, limit);
+        return memeAnalyticsClient.getViralityHistory(
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                id,
+                limit
+        );
     }
 }

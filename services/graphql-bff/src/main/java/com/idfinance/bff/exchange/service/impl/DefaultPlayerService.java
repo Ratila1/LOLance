@@ -28,14 +28,12 @@ public class DefaultPlayerService implements PlayerService {
 
     @Override
     @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
     public ApiKeyResponse createPlayer(String adminToken, CreatePlayerRequest request) {
         return playerClient.createPlayer(adminToken, request);
     }
 
     @Override
     @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
     public ApiKeyResponse rotatePlayerApiKey(String adminToken, UUID playerId) {
         return playerClient.rotatePlayerApiKey(adminToken, playerId);
     }

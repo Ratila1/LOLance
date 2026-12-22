@@ -64,7 +64,6 @@ public class DefaultOrderService implements OrderService {
 
     @Override
     @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
     public OrderDto cancelOrder(AuthContext auth, UUID orderId) {
         return orderClient.cancelOrder(auth.normalizedBearer(), auth.apiKey(), orderId);
     }

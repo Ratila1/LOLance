@@ -39,10 +39,11 @@ class DefaultMoversServiceTest {
     void getTopMoversDelegatesWithApiKey() {
         MoversDto movers = new MoversDto("15m", List.of(
                 new MoverDto("PEPE", 5.0, 12345L, 10.5, 2.0, "VIRAL")));
-        when(moversClient.getTopMovers("api-key", "15m", "hype", 10, 2)).thenReturn(movers);
+        when(moversClient.getTopMovers("Bearer token", "api-key", "15m", "hype", 10, 2))
+                .thenReturn(movers);
 
         assertThat(service.getTopMovers(AUTH, "15m", "hype", 10, 2)).isSameAs(movers);
-        verify(moversClient).getTopMovers("api-key", "15m", "hype", 10, 2);
+        verify(moversClient).getTopMovers("Bearer token", "api-key", "15m", "hype", 10, 2);
     }
 
     @Test

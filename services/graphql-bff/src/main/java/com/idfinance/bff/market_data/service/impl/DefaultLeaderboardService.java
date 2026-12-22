@@ -22,6 +22,10 @@ public class DefaultLeaderboardService implements LeaderboardService {
     @Retry(name = "market-data-service")
     public LeaderboardDto getLeaderboard(AuthContext auth, int limit) {
         validator.validateLeaderboard(limit);
-        return leaderboardClient.getLeaderboard(auth.apiKey(), limit);
+        return leaderboardClient.getLeaderboard(
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                limit
+        );
     }
 }

@@ -42,9 +42,9 @@ class Resilience4jConfigurationTest {
     private RetryAspect retryAspect;
 
     @Test
-    void aspectOrderPlacesCircuitBreakerOutsideRetry() {
-        assertThat(circuitBreakerAspect.getOrder()).isEqualTo(0);
-        assertThat(retryAspect.getOrder()).isEqualTo(1);
+    void aspectOrderPlacesRetryOutsideCircuitBreaker() {
+        assertThat(retryAspect.getOrder()).isEqualTo(0);
+        assertThat(circuitBreakerAspect.getOrder()).isEqualTo(1);
     }
 
     @Test

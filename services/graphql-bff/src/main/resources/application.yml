@@ -7,7 +7,7 @@ spring:
 
 resilience4j:
   circuitbreaker:
-    circuit-breaker-aspect-order: 0
+    circuit-breaker-aspect-order: 1
     instances:
       exchange-service:
         sliding-window-size: 20
@@ -49,12 +49,17 @@ resilience4j:
           - jakarta.validation.ConstraintViolationException
           - io.github.resilience4j.circuitbreaker.CallNotPermittedException
   retry:
-    retry-aspect-order: 1
+    retry-aspect-order: 0
     instances:
       exchange-service:
         max-attempts: 3
         wait-duration: 500ms
         fail-after-max-attempts: false
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        exponential-max-wait-duration: 2s
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
         retry-exceptions:
           - com.idfinance.bff.core.exception.TransientUpstreamException
         ignore-exceptions:
@@ -66,6 +71,11 @@ resilience4j:
         max-attempts: 3
         wait-duration: 500ms
         fail-after-max-attempts: false
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        exponential-max-wait-duration: 2s
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
         retry-exceptions:
           - com.idfinance.bff.core.exception.TransientUpstreamException
         ignore-exceptions:
@@ -77,6 +87,11 @@ resilience4j:
         max-attempts: 3
         wait-duration: 500ms
         fail-after-max-attempts: false
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        exponential-max-wait-duration: 2s
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
         retry-exceptions:
           - com.idfinance.bff.core.exception.TransientUpstreamException
         ignore-exceptions:

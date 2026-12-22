@@ -26,9 +26,15 @@ resilience4j:
       exchange-service:
         max-attempts: 2
         wait-duration: 1ms
+        enable-exponential-backoff: false
+        enable-randomized-wait: false
       meme-service:
         max-attempts: 2
         wait-duration: 1ms
+        enable-exponential-backoff: false
+        enable-randomized-wait: false
       market-data-service:
         max-attempts: 2
         wait-duration: 1ms
+        enable-exponential-backoff: false
+        enable-randomized-wait: false

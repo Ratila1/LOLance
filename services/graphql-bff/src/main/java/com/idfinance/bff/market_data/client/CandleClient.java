@@ -14,6 +14,7 @@ public interface CandleClient {
 
     @GetExchange("/api/candles/{ticker}")
     List<CandleDto> getCandles(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
             @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @PathVariable("ticker") String ticker,
             @RequestParam(value = "interval", defaultValue = "1m") String interval,

@@ -41,6 +41,8 @@ public interface MemeClient {
     MemeDto createMeme(
             @RequestHeader(value = "X-Admin-Token", required = false) String adminToken,
             @RequestHeader(value = "X-Internal-Token", required = false) String internalToken,
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @RequestBody CreateMemeRequest request
     );
 
@@ -62,6 +64,8 @@ public interface MemeClient {
     ResponseEntity<Void> archiveMeme(
             @RequestHeader(value = "X-Admin-Token", required = false) String adminToken,
             @RequestHeader(value = "X-Internal-Token", required = false) String internalToken,
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @PathVariable("id") UUID id
     );
 

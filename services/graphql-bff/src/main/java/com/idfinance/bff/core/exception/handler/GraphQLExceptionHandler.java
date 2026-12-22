@@ -32,6 +32,20 @@ public class GraphQLExceptionHandler extends DataFetcherExceptionResolverAdapter
     @Override
     protected GraphQLError resolveToSingleError(Throwable ex, DataFetchingEnvironment env) {
         if (ex instanceof ExchangeApiException apiEx) {
+            if (apiEx.getStatus() >= 500) {
+                return graphQlError(
+                        ErrorType.DataFetchingException,
+                        TransientUpstreamException.UNAVAILABLE_MESSAGE,
+                        problemExtensions(
+                                TransientUpstreamException.UNAVAILABLE_TITLE,
+                                TransientUpstreamException.UNAVAILABLE_STATUS,
+                                TransientUpstreamException.UNAVAILABLE_MESSAGE,
+                                UPSTREAM_UNAVAILABLE_CODE,
+                                apiEx.getTraceId()
+                        ),
+                        env
+                );
+            }
             return graphQlError(
                     mapErrorType(apiEx.getStatus()),
                     apiEx.getMessage(),

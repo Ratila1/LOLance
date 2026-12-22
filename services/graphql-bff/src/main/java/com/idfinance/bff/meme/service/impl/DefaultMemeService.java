@@ -1,5 +1,6 @@
 package com.idfinance.bff.meme.service.impl;
 
+import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.meme.dto.meme.CreateMemeRequest;
 import com.idfinance.bff.meme.dto.meme.MemeDto;
 import com.idfinance.bff.meme.dto.page.PageDto;
@@ -70,24 +71,33 @@ public class DefaultMemeService implements MemeService {
 
     @Override
     @CircuitBreaker(name = "meme-service")
-    @Retry(name = "meme-service")
-    public MemeDto createMeme(String adminToken, String internalToken, CreateMemeRequest request) {
+    public MemeDto createMeme(String adminToken, String internalToken, AuthContext auth, CreateMemeRequest request) {
         validator.validateCreateMeme(request);
-        return memeClient.createMeme(adminToken, internalToken, request);
+        return memeClient.createMeme(
+                adminToken,
+                internalToken,
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                request
+        );
     }
 
     @Override
     @CircuitBreaker(name = "meme-service")
-    @Retry(name = "meme-service")
-    public boolean archiveMeme(String adminToken, String internalToken, UUID id) {
+    public boolean archiveMeme(String adminToken, String internalToken, AuthContext auth, UUID id) {
         validator.validateId(id);
-        memeClient.archiveMeme(adminToken, internalToken, id);
+        memeClient.archiveMeme(
+                adminToken,
+                internalToken,
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                id
+        );
         return true;
     }
 
     @Override
     @CircuitBreaker(name = "meme-service")
-    @Retry(name = "meme-service")
     public int syncStarterMemes(String adminToken) {
         validator.validateAdminToken(adminToken);
         Map<String, Integer> result = memeClient.syncStarterMemes(adminToken);
@@ -96,7 +106,6 @@ public class DefaultMemeService implements MemeService {
 
     @Override
     @CircuitBreaker(name = "meme-service")
-    @Retry(name = "meme-service")
     public boolean delistMeme(String adminToken, String idOrTicker) {
         validator.validateAdminToken(adminToken);
         validator.validateIdOrTicker(idOrTicker);

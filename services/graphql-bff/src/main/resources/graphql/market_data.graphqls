@@ -3,8 +3,22 @@ type MarketQuote {
     lastPriceMinor: Long!
     change1mPct: Float!
     change15mPct: Float!
+    change24hPct: Float
     volume15m: Long!
     asOf: String!
+    fairPriceMinor: Long
+    fairChange1mPct: Float
+    fairChange15mPct: Float
+    fairChange24hPct: Float
+    hasTrades: Boolean
+    initialPriceMinor: Long
+}
+
+type MarketSeries {
+    ticker: String!
+    interval: String!
+    candles: [Candle!]!
+    indicative: Boolean!
 }
 
 type Candle {
@@ -83,6 +97,8 @@ type Leaderboard {
 extend type Query {
     marketQuotes: [MarketQuote!]!
     marketCandles(ticker: String!, interval: String! = "1m", from: String, to: String, limit: Int! = 100): [Candle!]!
+    marketSeries(ticker: String!, interval: String! = "1m", limit: Int! = 30): MarketSeries!
+    marketSeriesBatch(tickers: [String!]!, interval: String! = "1m", limit: Int! = 30): [MarketSeries!]!
     marketHype(ticker: String!, window: String! = "15m"): Hype!
     marketHypeBatch(tickers: [String!]!, window: String! = "15m"): HypeBatch!
     marketHypeSeries(ticker: String!, window: String! = "1h", step: String! = "1m"): HypeSeries!

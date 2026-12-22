@@ -41,10 +41,10 @@ class DefaultLeaderboardServiceTest {
         LeaderboardDto leaderboard = new LeaderboardDto("2026-01-01T00:00:00Z", List.of(
                 new LeaderboardEntryDto(1, UUID.fromString("11111111-1111-1111-1111-111111111111"),
                         "Alice", 1000000, 500000, 500000)));
-        when(leaderboardClient.getLeaderboard("api-key", 50)).thenReturn(leaderboard);
+        when(leaderboardClient.getLeaderboard("Bearer token", "api-key", 50)).thenReturn(leaderboard);
 
         assertThat(service.getLeaderboard(AUTH, 50)).isSameAs(leaderboard);
-        verify(leaderboardClient).getLeaderboard("api-key", 50);
+        verify(leaderboardClient).getLeaderboard("Bearer token", "api-key", 50);
     }
 
     @Test

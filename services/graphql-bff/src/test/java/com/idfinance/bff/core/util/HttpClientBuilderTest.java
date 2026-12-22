@@ -80,25 +80,28 @@ class HttpClientBuilderTest {
     }
 
     @Test
-    void serverErrorIsPassedThroughAsProblemDetails() {
+    void serverErrorIsTranslatedToUnavailableTransientException() {
         ProbeClient client = builder.createHttpClient(baseUrl(), ProbeClient.class);
 
         assertThatThrownBy(client::failure)
-                .isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
-                    assertThat(ex.getStatus()).isEqualTo(500);
-                    assertThat(ex.getTitle()).isEqualTo("Internal secret failure");
-                    assertThat(ex.getDetail()).isEqualTo("Database at internal-secret-host:5432 failed");
-                    assertThat(ex.getCode()).isEqualTo("INTERNAL_ERROR");
+                .isInstanceOfSatisfying(TransientUpstreamException.class, ex -> {
+                    assertThat(ex.getKind()).isEqualTo(TransientUpstreamException.Kind.UNAVAILABLE);
+                    assertThat(ex.getHttpStatus()).isEqualTo(503);
+                    assertThat(ex.getCode()).isEqualTo("UPSTREAM_UNAVAILABLE");
+                    assertThat(ex.getMessage()).isEqualTo("Upstream service is unavailable");
                     assertThat(ex.getTraceId()).isEqualTo("trace-5xx");
+                    assertThat(ex.getMessage()).doesNotContain("internal-secret-host");
                     assertThat(ex.getExtensions())
-                            .containsEntry("title", "Internal secret failure")
-                            .containsEntry("status", 500)
-                            .containsEntry("detail", "Database at internal-secret-host:5432 failed")
-                            .containsEntry("httpStatus", 500)
-                            .containsEntry("code", "INTERNAL_ERROR")
-                            .containsEntry("traceId", "trace-5xx");
-                })
-                .isNotInstanceOf(TransientUpstreamException.class);
+                            .containsEntry("type", "about:blank")
+                            .containsEntry("title", "Service Unavailable")
+                            .containsEntry("status", 503)
+                            .containsEntry("detail", "Upstream service is unavailable")
+                            .containsEntry("httpStatus", 503)
+                            .containsEntry("code", "UPSTREAM_UNAVAILABLE")
+                            .containsEntry("traceId", "trace-5xx")
+                            .doesNotContainValue("Database at internal-secret-host:5432 failed")
+                            .doesNotContainValue("Internal secret failure");
+                });
     }
 
     @Test
