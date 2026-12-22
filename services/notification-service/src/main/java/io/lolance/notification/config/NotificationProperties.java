@@ -58,7 +58,9 @@ public record NotificationProperties(
     public record Digest(
             ZoneId zone,
             String enqueueCron,
-            java.time.LocalTime deliveryTime
+            java.time.LocalTime deliveryTime,
+            Duration portfolioConnectTimeout,
+            Duration portfolioReadTimeout
     ) {}
 
     public record Retry(

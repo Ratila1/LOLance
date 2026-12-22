@@ -14,6 +14,8 @@ import java.util.concurrent.ThreadLocalRandom;
 public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
 
     private static final int MAX_RETRIES = 2;
+    private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(10);
 
     private final RestClient restClient;
 
@@ -22,9 +24,19 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
     }
 
     public ExchangePortfolioClientImpl(NotificationProperties props, RestClient.Builder restClientBuilder) {
+        var digest = props.digest();
+        Duration connectTimeout = resolveTimeout(
+                digest != null ? digest.portfolioConnectTimeout() : null,
+                DEFAULT_CONNECT_TIMEOUT
+        );
+        Duration readTimeout = resolveTimeout(
+                digest != null ? digest.portfolioReadTimeout() : null,
+                DEFAULT_READ_TIMEOUT
+        );
+
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(1));
-        factory.setReadTimeout(Duration.ofSeconds(2));
+        factory.setConnectTimeout(connectTimeout);
+        factory.setReadTimeout(readTimeout);
 
         this.restClient = restClientBuilder.clone()
                 .baseUrl(props.exchangeUrl())
@@ -117,6 +129,10 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
             positions.put(String.valueOf(posEntry.getKey()), new Position(quantity, reservedQuantity, avgPriceMinor));
         }
         return positions;
+    }
+
+    private static Duration resolveTimeout(Duration configured, Duration fallback) {
+        return configured != null && !configured.isZero() && !configured.isNegative() ? configured : fallback;
     }
 
     private static long numberOrZero(Object value) {

@@ -34,7 +34,7 @@ spring:
     virtual-host: /
     listener:
       simple:
-        concurrency: ${KAFKA_LISTENER_CONCURRENCY:6}
+        concurrency: ${RABBITMQ_LISTENER_CONCURRENCY:6}
         max-concurrency: 30
         prefetch: 50
         default-requeue-rejected: false
@@ -133,6 +133,8 @@ notification:
     zone: ${NOTIFICATION_DIGEST_ZONE:Europe/Minsk}
     enqueue-cron: "0 55 18 * * *"
     delivery-time: "19:00"
+    portfolio-connect-timeout: ${NOTIFICATION_DIGEST_PORTFOLIO_CONNECT_TIMEOUT:2s}
+    portfolio-read-timeout: ${NOTIFICATION_DIGEST_PORTFOLIO_READ_TIMEOUT:10s}
   retry:
     intervals-ms: [5000, 15000, 45000, 120000, 300000]
   bus:
