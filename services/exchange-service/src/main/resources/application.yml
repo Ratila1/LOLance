@@ -79,7 +79,7 @@ logging:
 exchange:
   kafka:
     enabled: ${EXCHANGE_KAFKA_ENABLED:true}
-    memes-topic: ${EXCHANGE_MEMES_TOPIC:memes}
+    memes-topic: ${EXCHANGE_MEMES_TOPIC:MEME_PUBLISH}
   security:
     internal-token: ${INTERNAL_TOKEN}
     admin-token: ${ADMIN_TOKEN}
@@ -98,19 +98,20 @@ exchange:
   bootstrap:
     market-maker-api-key: ${BOOTSTRAP_MM_API_KEY:}
     initial-balance-minor: ${INITIAL_BALANCE_MINOR:1000000}
+  fees:
+    maker-bps: ${EXCHANGE_MAKER_FEE_BPS:10}
+    taker-bps: ${EXCHANGE_TAKER_FEE_BPS:10}
+  market:
+    min-last-price-qty: ${EXCHANGE_MIN_LAST_PRICE_QTY:5}
+  delisting:
+    max-price-multiplier: ${EXCHANGE_DELIST_MAX_PRICE_MULTIPLIER:5}
+    min-vwap-volume: ${EXCHANGE_DELIST_MIN_VWAP_VOLUME:10}
+    vwap-lookback-hours: ${EXCHANGE_DELIST_VWAP_LOOKBACK_HOURS:24}
   rate-limit:
     default-rps: ${EXCHANGE_RATE_LIMIT_DEFAULT_RPS:10}
     market-maker-rps: ${EXCHANGE_RATE_LIMIT_MM_RPS:50}
     # Only behind a trusted proxy that sets/strips X-Forwarded-For; default: ignore XFF.
     trust-forwarded-for: ${RATE_LIMIT_TRUST_XFF:false}
-  outbox:
-    publisher:
-      enabled: ${OUTBOX_PUBLISHER_ENABLED:true}
-      batch-size: ${OUTBOX_PUBLISHER_BATCH_SIZE:20}
-      lease-seconds: ${OUTBOX_PUBLISHER_LEASE_SECONDS:120}
-      max-attempts: ${OUTBOX_PUBLISHER_MAX_ATTEMPTS:5}
-      send-timeout-seconds: ${OUTBOX_PUBLISHER_SEND_TIMEOUT_SECONDS:5}
-      poll-interval-ms: ${OUTBOX_PUBLISHER_POLL_INTERVAL_MS:1000}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
     allowed-methods: ${CORS_ALLOWED_METHODS:GET,POST,PUT,DELETE,OPTIONS,PATCH}

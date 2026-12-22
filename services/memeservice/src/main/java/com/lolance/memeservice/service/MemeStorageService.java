@@ -10,6 +10,9 @@ public interface MemeStorageService {
 
     Resource loadAsResource(String relativePath);
 
+    default void deleteQuietly(String relativePath) {
+    }
+
     record StoredImage(String relativePath, long sizeBytes) {
     }
 }

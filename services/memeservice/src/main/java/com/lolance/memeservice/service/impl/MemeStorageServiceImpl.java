@@ -69,6 +69,18 @@ public class MemeStorageServiceImpl implements MemeStorageService {
         }
     }
 
+    @Override
+    public void deleteQuietly(String relativePath) {
+        if (relativePath == null || relativePath.isBlank()) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(resolveSafePath(relativePath));
+        } catch (IOException | MemeStorageException ex) {
+            log.warn("Failed to delete orphaned meme image {}: {}", relativePath, ex.getMessage());
+        }
+    }
+
     private Path resolveSafePath(String relativePath) {
         Path resolved = rootPath.resolve(relativePath).normalize();
         if (!resolved.startsWith(rootPath)) {

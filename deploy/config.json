@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "${env:DEBEZIUM_CONNECTOR_NAME}",
   "config": {
     "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
@@ -6,6 +6,9 @@
 
     "config.providers": "env",
     "config.providers.env.class": "org.apache.kafka.common.config.provider.EnvVarConfigProvider",
+
+    "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+    "value.converter": "org.apache.kafka.connect.storage.StringConverter",
 
     "database.hostname": "${env:POSTGRES_HOST}",
     "database.port": "${env:POSTGRES_PORT}",

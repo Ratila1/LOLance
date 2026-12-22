@@ -39,7 +39,6 @@ services:
       STARTER_DB_PASSWORD: "${STARTER_DB_PASSWORD:?Set STARTER_DB_PASSWORD in deploy/.env}"
       KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
       MEME_KAFKA_ENABLED: "true"
-      MEME_KAFKA_OUTBOX_ENABLED: "${MEME_KAFKA_OUTBOX_ENABLED:-false}"
       EXCHANGE_URL: "http://exchange:8081"
       MEME_SOURCE_URL: "http://meme-source:8090"
       HYPE_NEWS_URL: "http://hype-news:8092"
@@ -81,6 +80,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       KAFKA_BOOTSTRAP: kafka:29092
+      EXCHANGE_MEMES_TOPIC: "${EXCHANGE_MEMES_TOPIC:-MEME_PUBLISH}"
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}
       ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in deploy/.env}
@@ -334,6 +334,7 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:${EXCHANGE_DB_PORT:-5433}:5432"
     volumes:
       - exchange-postgres-data:/var/lib/postgresql/data
+    command: ["postgres", "-c", "wal_level=logical"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
@@ -496,7 +497,7 @@ services:
       - |
         set -e
         BOOTSTRAP="kafka:29092"
-        TOPICS="trades orders memes hype news players"
+        TOPICS="trades orders memes MEME_PUBLISH hype news players"
 
         for topic in $$TOPICS; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" \
@@ -512,8 +513,8 @@ services:
             --replication-factor 1
         done
 
-        # Reconfigure existing topics too. Crowd replays the listing state from Kafka.
-        for topic in memes players; do
+        # Reconfigure existing topics too. Crowd and exchange replay listing state from Kafka.
+        for topic in memes MEME_PUBLISH players; do
           /opt/kafka/bin/kafka-configs.sh --bootstrap-server "$$BOOTSTRAP" \
             --entity-type topics --entity-name "$$topic" --alter --add-config cleanup.policy=compact
         done
@@ -531,6 +532,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      exchange-postgres:
+        condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
     ports:
@@ -546,10 +549,8 @@ services:
       CONFIG_STORAGE_REPLICATION_FACTOR: "1"
       OFFSET_STORAGE_REPLICATION_FACTOR: "1"
       STATUS_STORAGE_REPLICATION_FACTOR: "1"
-      KEY_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
-      VALUE_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
-      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
-      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      KEY_CONVERTER: "org.apache.kafka.connect.storage.StringConverter"
+      VALUE_CONVERTER: "org.apache.kafka.connect.storage.StringConverter"
       KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
       DEBEZIUM_CONNECTOR_NAME: "${DEBEZIUM_CONNECTOR_NAME:-multi-table-outbox-connector}"
       DEBEZIUM_TASKS_MAX: "${DEBEZIUM_TASKS_MAX:-1}"
@@ -568,7 +569,19 @@ services:
       OUTBOX_FIELD_TYPE: "${OUTBOX_FIELD_TYPE:-event_type}"
       OUTBOX_FIELD_PAYLOAD: "${OUTBOX_FIELD_PAYLOAD:-payload}"
       OUTBOX_ROUTE_BY_FIELD: "${OUTBOX_ROUTE_BY_FIELD:-topic}"
-      OUTBOX_ADDITIONAL_PLACEMENT: "${OUTBOX_ADDITIONAL_PLACEMENT:-id:header,event_type:header,event_key:header}"
+      OUTBOX_ADDITIONAL_PLACEMENT: "${OUTBOX_ADDITIONAL_PLACEMENT:-id:header:event-id,event_type:header:event-type,event_key:header:event_key}"
+      EXCHANGE_DEBEZIUM_CONNECTOR_NAME: "${EXCHANGE_DEBEZIUM_CONNECTOR_NAME:-exchange-outbox-connector}"
+      EXCHANGE_POSTGRES_HOST: exchange-postgres
+      EXCHANGE_POSTGRES_PORT: "5432"
+      EXCHANGE_POSTGRES_USER: "${EXCHANGE_DB_USER:-exchange}"
+      EXCHANGE_POSTGRES_PASSWORD: "${EXCHANGE_DB_PASSWORD:?Set EXCHANGE_DB_PASSWORD in deploy/.env}"
+      EXCHANGE_POSTGRES_DB: "${EXCHANGE_DB_NAME:-exchange}"
+      EXCHANGE_DEBEZIUM_TOPIC_PREFIX: "${EXCHANGE_DEBEZIUM_TOPIC_PREFIX:-exchange-outbox}"
+      EXCHANGE_DEBEZIUM_SCHEMA_INCLUDE: "${EXCHANGE_DEBEZIUM_SCHEMA_INCLUDE:-public}"
+      EXCHANGE_DEBEZIUM_TABLE_INCLUDE: "${EXCHANGE_DEBEZIUM_TABLE_INCLUDE:-public.outbox}"
+      EXCHANGE_DEBEZIUM_SLOT_NAME: "${EXCHANGE_DEBEZIUM_SLOT_NAME:-debezium_exchange_outbox_slot}"
+      EXCHANGE_DEBEZIUM_PUBLICATION_NAME: "${EXCHANGE_DEBEZIUM_PUBLICATION_NAME:-debezium_exchange_outbox_pub}"
+      EXCHANGE_OUTBOX_ADDITIONAL_PLACEMENT: "${EXCHANGE_OUTBOX_ADDITIONAL_PLACEMENT:-id:header:event-id,event_type:header:event-type,trace_context:header:traceparent}"
     volumes:
       - debezium_data:/kafka/data
     healthcheck:
@@ -577,6 +590,44 @@ services:
       timeout: 5s
       retries: 15
       start_period: 20s
+
+  debezium-init:
+    container_name: debezium-init
+    image: curlimages/curl:8.11.1
+    restart: "no"
+    depends_on:
+      debezium-connect:
+        condition: service_healthy
+      meme-service:
+        condition: service_healthy
+      exchange:
+        condition: service_healthy
+    environment:
+      DEBEZIUM_CONNECTOR_NAME: "${DEBEZIUM_CONNECTOR_NAME:-multi-table-outbox-connector}"
+      EXCHANGE_DEBEZIUM_CONNECTOR_NAME: "${EXCHANGE_DEBEZIUM_CONNECTOR_NAME:-exchange-outbox-connector}"
+    volumes:
+      - ./config.json:/configs/memeservice.json:ro
+      - ./exchange-connector.json:/configs/exchange.json:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        CONNECT_URL="http://debezium-connect:8083"
+        register() {
+          name="$$1"
+          file="$$2"
+          echo "Registering Debezium connector: $$name from $$file"
+          payload="$$(awk 'BEGIN{p=0} /"config": \{/{print "{"; p=1; next} p{if ($$0 ~ /^  \}/) {print "}"; p=0} else print}' "$$file")"
+          curl -sf -X PUT -H "Content-Type: application/json" \
+            --data-binary "$$payload" \
+            "$$CONNECT_URL/connectors/$$name/config" >/dev/null
+        }
+        register "$$DEBEZIUM_CONNECTOR_NAME" /configs/memeservice.json
+        register "$$EXCHANGE_DEBEZIUM_CONNECTOR_NAME" /configs/exchange.json
+        echo "Active connectors:"
+        curl -sf "$$CONNECT_URL/connectors"
+        echo ""
 
   minio:
     container_name: minio

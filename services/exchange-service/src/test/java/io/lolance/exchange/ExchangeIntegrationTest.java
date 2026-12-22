@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "exchange.bootstrap.initial-balance-minor=1000000",
                 "exchange.rate-limit.default-rps=100000",
                 "exchange.rate-limit.market-maker-rps=100000",
+                "exchange.market.min-last-price-qty=1",
                 "spring.mail.host=localhost",
                 "spring.mail.port=1025"
         })
@@ -121,9 +122,9 @@ class ExchangeIntegrationTest {
         assertThat(conflict.status).isEqualTo(422);
         assertThat(conflict.map().get("code")).isEqualTo("IDEMPOTENCY_KEY_REUSED");
 
-        // portfolios
+        // portfolios (4 * 150 = 600; taker fee = 1, maker fee = 1)
         Map<String, Object> buyerPortfolio = getPortfolio(buyerKey);
-        assertThat(((Number) buyerPortfolio.get("balanceMinor")).longValue()).isEqualTo(999400L);
+        assertThat(((Number) buyerPortfolio.get("balanceMinor")).longValue()).isEqualTo(999399L);
         assertThat(((Number) buyerPortfolio.get("reservedMinor")).longValue()).isEqualTo(0L);
         List<Map<String, Object>> buyerPos = (List<Map<String, Object>>) buyerPortfolio.get("positions");
         assertThat(buyerPos).hasSize(1);
@@ -131,7 +132,7 @@ class ExchangeIntegrationTest {
         assertThat(((Number) buyerPos.get(0).get("avgPriceMinor")).longValue()).isEqualTo(150L);
 
         Map<String, Object> mmPortfolio = getPortfolio(mmKey);
-        assertThat(((Number) mmPortfolio.get("balanceMinor")).longValue()).isEqualTo(1000600L);
+        assertThat(((Number) mmPortfolio.get("balanceMinor")).longValue()).isEqualTo(1000599L);
         List<Map<String, Object>> mmPos = (List<Map<String, Object>>) mmPortfolio.get("positions");
         assertThat(((Number) mmPos.get(0).get("quantity")).longValue()).isEqualTo(996L);
         assertThat(((Number) mmPos.get(0).get("reservedQuantity")).longValue()).isEqualTo(6L);
@@ -184,7 +185,8 @@ class ExchangeIntegrationTest {
         assertThat(selfBuy.status).isEqualTo(201);
         assertThat(selfBuy.map().get("status")).isEqualTo("OPEN");
         Map<String, Object> mmAfterSelf = getPortfolio(mmKey);
-        assertThat(((Number) mmAfterSelf.get("reservedMinor")).longValue()).isEqualTo(100L);
+        // 1 * 100 notional + ceil(100 * 10 / 10_000) fee reserve = 101
+        assertThat(((Number) mmAfterSelf.get("reservedMinor")).longValue()).isEqualTo(101L);
 
         // get order / list orders / my trades
         Resp got = get("/api/orders/" + selfBuy.map().get("orderId"), apiHeaders(mmKey));

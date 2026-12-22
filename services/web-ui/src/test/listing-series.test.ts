@@ -40,7 +40,7 @@ describe('listing baseline series', () => {
       price: 10,
       change24h: 0,
       listedAt: '2026-12-17T12:19:00Z',
-    })
+    }, { now: Date.parse('2026-12-18T08:00:00Z') })
 
     expect(series).toHaveLength(2)
     expect(series.map((candle) => candle.close)).toEqual([1000, 1000])
@@ -53,7 +53,7 @@ describe('listing baseline series', () => {
       price: 150,
       change24h: 0,
       listedAt: '2026-12-17T12:19:00Z',
-    })
+    }, { now: Date.parse('2026-12-18T08:00:00Z') })
 
     expect(series.map((candle) => candle.close)).toEqual([100])
   })
@@ -64,7 +64,7 @@ describe('listing baseline series', () => {
       price: 10,
       change24h: 0,
       listedAt: '2026-12-17T12:19:00Z',
-    })
+    }, { now: Date.parse('2026-12-18T08:00:00Z') })
 
     expect(series).toHaveLength(1)
     expect(series[0].interval).toBe('5m')

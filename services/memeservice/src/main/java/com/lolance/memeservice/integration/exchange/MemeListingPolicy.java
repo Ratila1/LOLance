@@ -1,6 +1,7 @@
 package com.lolance.memeservice.integration.exchange;
 
 import com.lolance.memeservice.dto.MemeResponse;
+import com.lolance.memeservice.event.MemeExchangePublishRequested;
 import com.lolance.memeservice.event.MemeListed;
 import com.lolance.memeservice.model.Meme;
 import com.lolance.memeservice.model.enums.MemeStatus;
@@ -53,19 +54,31 @@ public class MemeListingPolicy {
         publishListed(response, publisher, initialPriceMinor);
     }
 
+    public void publishCreated(
+        MemeResponse response,
+        ApplicationEventPublisher publisher,
+        long initialPriceMinor
+    ) {
+        publisher.publishEvent(toMemeListed(response, initialPriceMinor));
+    }
+
     public void publishListed(
         MemeResponse response,
         ApplicationEventPublisher publisher,
         long initialPriceMinor
     ) {
+        publisher.publishEvent(new MemeExchangePublishRequested(toMemeListed(response, initialPriceMinor)));
+    }
+
+    private MemeListed toMemeListed(MemeResponse response, long initialPriceMinor) {
         List<String> tags = response.tags() != null ? List.copyOf(response.tags()) : List.of();
-        publisher.publishEvent(MemeListed.of(
+        return MemeListed.of(
             response.id(),
             response.ticker(),
             response.title(),
             response.imageUrl(),
             tags,
             initialPriceMinor
-        ));
+        );
     }
 }

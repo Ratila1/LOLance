@@ -32,21 +32,25 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.sql.SQLException;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -72,7 +76,13 @@ public class TradingService {
     private final PlayerRepository playerRepository;
     private final MeterRegistry meterRegistry;
     private final TraceContextPropagator traceContextPropagator;
+    private final MemeEventService memeEventService;
+    private final int makerFeeBps;
+    private final int takerFeeBps;
+    private final long minLastPriceTradeQty;
     private final Counter idempotentReplaysTotal;
+    private final Counter makerFeesCollectedTotal;
+    private final Counter takerFeesCollectedTotal;
     // Striped locks: fixed array indexed by ticker hash — bounded memory
     // (no unbounded per-ticker map growth); unrelated tickers sharing a
     // stripe merely serialize briefly.
@@ -99,9 +109,22 @@ public class TradingService {
                           TransactionTemplate tx,
                           ObjectMapper objectMapper,
                           TradeBroadcastPublisher broadcast,
-PlayerRepository playerRepository,
-                 MeterRegistry meterRegistry,
-                 TraceContextPropagator traceContextPropagator) {
+                          PlayerRepository playerRepository,
+                          MeterRegistry meterRegistry,
+                          TraceContextPropagator traceContextPropagator,
+                          MemeEventService memeEventService,
+                          @Value("${exchange.fees.maker-bps:10}") int makerFeeBps,
+                          @Value("${exchange.fees.taker-bps:10}") int takerFeeBps,
+                          @Value("${exchange.market.min-last-price-qty:5}") long minLastPriceTradeQty) {
+        if (makerFeeBps < 0 || makerFeeBps > 1000) {
+            throw new IllegalArgumentException("exchange.fees.maker-bps must be in [0, 1000]");
+        }
+        if (takerFeeBps < 0 || takerFeeBps > 1000) {
+            throw new IllegalArgumentException("exchange.fees.taker-bps must be in [0, 1000]");
+        }
+        if (minLastPriceTradeQty < 1) {
+            throw new IllegalArgumentException("exchange.market.min-last-price-qty must be >= 1");
+        }
         this.orderRepository = orderRepository;
         this.tradeRepository = tradeRepository;
         this.accountRepository = accountRepository;
@@ -115,8 +138,20 @@ PlayerRepository playerRepository,
         this.playerRepository = playerRepository;
         this.meterRegistry = meterRegistry;
         this.traceContextPropagator = traceContextPropagator;
+        this.memeEventService = memeEventService;
+        this.makerFeeBps = makerFeeBps;
+        this.takerFeeBps = takerFeeBps;
+        this.minLastPriceTradeQty = minLastPriceTradeQty;
         this.idempotentReplaysTotal = Counter.builder("exchange_idempotent_replays_total")
                 .description("Total idempotent order placement replays")
+                .register(meterRegistry);
+        this.makerFeesCollectedTotal = Counter.builder("exchange_fees_collected_minor_total")
+                .tag("role", "maker")
+                .description("Total trading fees collected by the exchange (minor units)")
+                .register(meterRegistry);
+        this.takerFeesCollectedTotal = Counter.builder("exchange_fees_collected_minor_total")
+                .tag("role", "taker")
+                .description("Total trading fees collected by the exchange (minor units)")
                 .register(meterRegistry);
     }
 
@@ -432,7 +467,17 @@ PlayerRepository playerRepository,
 
             long buyerReservedRelease;
             if (isBuy) {
-                buyerReservedRelease = (current.type() == OrderType.LIMIT) ? Math.multiplyExact(fillQty, limitPrice) : Math.multiplyExact(fillQty, execPrice);
+                if (current.type() == OrderType.LIMIT) {
+                    long perShareFee = computeFeeMinor(limitPrice, maxFeeBps());
+                    buyerReservedRelease = Math.addExact(
+                            Math.multiplyExact(fillQty, limitPrice),
+                            Math.multiplyExact(fillQty, perShareFee));
+                } else {
+                    long perShareFee = computeFeeMinor(execPrice, takerFeeBps);
+                    buyerReservedRelease = Math.addExact(
+                            Math.multiplyExact(fillQty, execPrice),
+                            Math.multiplyExact(fillQty, perShareFee));
+                }
                 if (unusedBuyReserve < buyerReservedRelease) {
                     // Should not happen for LIMIT (we reserved exact). For MARKET we reserved exact sum; guard anyway.
                     throw new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_FUNDS", "Insufficient reserved funds for fill");
@@ -440,18 +485,29 @@ PlayerRepository playerRepository,
                 unusedBuyReserve -= buyerReservedRelease;
             } else {
                 // SELL aggressor: buyer is resting side. Resting buy reserved release depends on resting order type.
-                buyerReservedRelease = (resting.type() == OrderType.LIMIT)
-                        ? Math.multiplyExact(fillQty, resting.priceMinor())
-                        : Math.multiplyExact(fillQty, execPrice);
+                if (resting.type() == OrderType.LIMIT) {
+                    long perShareFee = computeFeeMinor(resting.priceMinor(), maxFeeBps());
+                    buyerReservedRelease = Math.addExact(
+                            Math.multiplyExact(fillQty, resting.priceMinor()),
+                            Math.multiplyExact(fillQty, perShareFee));
+                } else {
+                    long perShareFee = computeFeeMinor(execPrice, takerFeeBps);
+                    buyerReservedRelease = Math.addExact(
+                            Math.multiplyExact(fillQty, execPrice),
+                            Math.multiplyExact(fillQty, perShareFee));
+                }
             }
 
             UUID buyerId = isBuy ? current.playerId() : resting.playerId();
             UUID sellerId = isBuy ? resting.playerId() : current.playerId();
             UUID buyOrderId = isBuy ? current.id() : resting.id();
             UUID sellOrderId = isBuy ? resting.id() : current.id();
+            int buyerFeeBps = isBuy ? takerFeeBps : makerFeeBps;
+            int sellerFeeBps = isBuy ? makerFeeBps : takerFeeBps;
 
-            // Apply balances/positions.
-            applyTrade(current.ticker(), buyerId, sellerId, fillQty, execPrice, buyerReservedRelease);
+            // Apply balances/positions (including exchange fees).
+            applyTrade(current.ticker(), buyerId, sellerId, fillQty, execPrice, buyerReservedRelease,
+                    buyerFeeBps, sellerFeeBps, isBuy, now);
 
             // Persist trade.
             long tradeSeq = tradeRepository.nextSequence(current.ticker());
@@ -526,9 +582,12 @@ PlayerRepository playerRepository,
     private long computeBuyReserve(UUID playerId, ExchangeDtos.PlaceOrderRequest request, String ticker) {
         if (request.side() != OrderSide.BUY) return 0L;
         if (request.type() == OrderType.LIMIT) {
-            return Math.multiplyExact(request.quantity(), request.priceMinor());
+            long notional = Math.multiplyExact(request.quantity(), request.priceMinor());
+            // Per-share ceiling bound guarantees reserve covers any partial-fill split (even qty x 1-share fills).
+            long feeReserve = Math.multiplyExact(request.quantity(), computeFeeMinor(request.priceMinor(), maxFeeBps()));
+            return Math.addExact(notional, feeReserve);
         }
-        // MARKET BUY: reserve based on available opposite liquidity (sum of qty*price for needed qty).
+        // MARKET BUY: reserve based on available opposite liquidity (sum of qty*price + per-share taker fee).
         List<Order> asks = loadOppositeBook(ticker, OrderSide.BUY, playerId, request.quantity()); // opposite of BUY is SELL
         long remaining = request.quantity();
         long reserve = 0L;
@@ -537,7 +596,9 @@ PlayerRepository playerRepository,
             if (ask.playerId().equals(playerId)) continue; // skip self
             if (ask.priceMinor() == null) continue;
             long fill = Math.min(remaining, ask.remainingQuantity());
-            reserve = Math.addExact(reserve, Math.multiplyExact(fill, ask.priceMinor()));
+            long levelCost = Math.multiplyExact(fill, ask.priceMinor());
+            long levelFee = Math.multiplyExact(fill, computeFeeMinor(ask.priceMinor(), takerFeeBps));
+            reserve = Math.addExact(reserve, Math.addExact(levelCost, levelFee));
             remaining -= fill;
         }
         if (reserve <= 0) {
@@ -547,6 +608,24 @@ PlayerRepository playerRepository,
         // If book doesn't have enough visible liquidity, reserve for what exists; remainder will cancel.
         // Ensure player has this much.
         return reserve;
+    }
+
+    private int maxFeeBps() {
+        return Math.max(makerFeeBps, takerFeeBps);
+    }
+
+    /**
+     * Exact ceiling division: {@code ceil(costMinor * feeBps / 10_000)}.
+     * Rounds in favor of the exchange to prevent dust-order fee evasion and uses BigInteger to avoid overflow.
+     */
+    static long computeFeeMinor(long costMinor, int feeBps) {
+        if (costMinor <= 0 || feeBps <= 0) {
+            return 0L;
+        }
+        BigInteger num = BigInteger.valueOf(costMinor).multiply(BigInteger.valueOf(feeBps));
+        BigInteger[] divRem = num.divideAndRemainder(BigInteger.valueOf(10_000L));
+        BigInteger fee = divRem[1].signum() > 0 ? divRem[0].add(BigInteger.ONE) : divRem[0];
+        return fee.longValueExact();
     }
 
     private void reserveBuyFunds(UUID playerId, long amountMinor) {
@@ -592,32 +671,55 @@ PlayerRepository playerRepository,
     }
 
     private void applyTrade(String ticker, UUID buyerId, UUID sellerId, long quantity, long priceMinor,
-                            long buyerReservedReleaseMinor) {
+                            long buyerReservedReleaseMinor, int buyerFeeBps, int sellerFeeBps,
+                            boolean buyerIsTaker, Instant now) {
         if (buyerId.equals(sellerId)) {
             throw new ApiException(HttpStatus.CONFLICT, "SELF_TRADE", "Self-trade is not allowed");
         }
         long cost = Math.multiplyExact(quantity, priceMinor);
-
-        // Unified lock order: accounts by playerId asc, then positions by playerId asc.
-        Account buyer;
-        Account seller;
-        if (buyerId.compareTo(sellerId) < 0) {
-            buyer = accountRepository.findByPlayerIdForUpdate(buyerId)
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Buyer account not found"));
-            seller = accountRepository.findByPlayerIdForUpdate(sellerId)
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Seller account not found"));
-        } else {
-            seller = accountRepository.findByPlayerIdForUpdate(sellerId)
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Seller account not found"));
-            buyer = accountRepository.findByPlayerIdForUpdate(buyerId)
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Buyer account not found"));
+        long buyerFee = computeFeeMinor(cost, buyerFeeBps);
+        long sellerFee = computeFeeMinor(cost, sellerFeeBps);
+        long totalFee = Math.addExact(buyerFee, sellerFee);
+        long totalBuyerDebit = Math.addExact(cost, buyerFee);
+        long netSellerCredit = cost - sellerFee;
+        if (netSellerCredit < 0) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INVALID_FEE", "Seller fee exceeds trade notional");
         }
 
-        if (buyer.reservedMinor() < buyerReservedReleaseMinor || buyer.balanceMinor() < cost) {
+        UUID feeAccountId = totalFee > 0 ? memeEventService.ensureSystemPlayer(now) : null;
+
+        // Unified lock order: accounts by playerId asc (buyer, seller, optional fee account).
+        TreeSet<UUID> accountIds = new TreeSet<>();
+        accountIds.add(buyerId);
+        accountIds.add(sellerId);
+        if (feeAccountId != null) {
+            accountIds.add(feeAccountId);
+        }
+        Map<UUID, Account> lockedAccounts = new HashMap<>();
+        for (UUID id : accountIds) {
+            Account account = accountRepository.findByPlayerIdForUpdate(id)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Account not found: " + id));
+            lockedAccounts.put(id, account);
+        }
+        Account buyer = lockedAccounts.get(buyerId);
+        Account seller = lockedAccounts.get(sellerId);
+
+        if (buyer.reservedMinor() < buyerReservedReleaseMinor || buyer.balanceMinor() < totalBuyerDebit) {
             throw new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_FUNDS", "Buyer has insufficient funds/reserve");
         }
-        accountRepository.updateBalance(buyerId, buyer.balanceMinor() - cost, buyer.reservedMinor() - buyerReservedReleaseMinor);
-        accountRepository.updateBalance(sellerId, seller.balanceMinor() + cost, seller.reservedMinor());
+        accountRepository.updateBalance(buyerId, buyer.balanceMinor() - totalBuyerDebit, buyer.reservedMinor() - buyerReservedReleaseMinor);
+        accountRepository.updateBalance(sellerId, Math.addExact(seller.balanceMinor(), netSellerCredit), seller.reservedMinor());
+        if (feeAccountId != null) {
+            Account feeAccount = lockedAccounts.get(feeAccountId);
+            accountRepository.updateBalance(feeAccountId, Math.addExact(feeAccount.balanceMinor(), totalFee), feeAccount.reservedMinor());
+            if (buyerIsTaker) {
+                takerFeesCollectedTotal.increment(buyerFee);
+                makerFeesCollectedTotal.increment(sellerFee);
+            } else {
+                makerFeesCollectedTotal.increment(buyerFee);
+                takerFeesCollectedTotal.increment(sellerFee);
+            }
+        }
 
         Position sellerPos;
         Position buyerPos;
@@ -643,7 +745,10 @@ PlayerRepository playerRepository,
         ));
         positionRepository.upsert(buyerPos.acquired(quantity, priceMinor));
 
-        instrumentRepository.updateLastPrice(ticker, priceMinor);
+        // Ignore dust/tiny trades (e.g. qty=1 wash trades) when updating the headline last price.
+        if (quantity >= minLastPriceTradeQty) {
+            instrumentRepository.updateLastPrice(ticker, priceMinor);
+        }
     }
 
     private ExchangeDtos.OrderResponse cancelOrderTx(UUID playerId, UUID orderId, BroadcastBuffer broadcasts) {
@@ -662,7 +767,9 @@ PlayerRepository playerRepository,
                 // release remaining reserved for LIMIT BUY = remaining*limitPrice; for MARKET BUY reserve was per-cost but we release unused at end of place.
                 // MARKET orders should not remain OPEN; but be safe.
                 if (order.type() == OrderType.LIMIT && order.priceMinor() != null) {
-                    releaseBuyFunds(playerId, Math.multiplyExact(remaining, order.priceMinor()));
+                    long notional = Math.multiplyExact(remaining, order.priceMinor());
+                    long feeReserve = Math.multiplyExact(remaining, computeFeeMinor(order.priceMinor(), maxFeeBps()));
+                    releaseBuyFunds(playerId, Math.addExact(notional, feeReserve));
                 }
             } else {
                 releaseSellShares(playerId, order.ticker(), remaining);

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -57,6 +57,7 @@ function gqlResponse(data: unknown) {
 
 afterEach(() => {
   localStorage.clear()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -564,5 +565,69 @@ describe('SocialPage', () => {
     const reopened = await screen.findByRole('dialog')
     expect(await within(reopened).findByText('История виральности')).toBeInTheDocument()
     expect(within(reopened).getAllByText('95.5').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('polls memes every 10 seconds and updates likes without page reload', async () => {
+    vi.useFakeTimers()
+
+    let pollCount = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      const q = String(body.query ?? '')
+      if (q.includes('GetInstruments')) {
+        return Promise.resolve(gqlResponse({ instruments: [] }))
+      }
+      if (q.includes('GetMemes')) {
+        pollCount += 1
+        const likes = pollCount === 1 ? 123 : 456
+        return Promise.resolve(
+          gqlResponse({
+            memes: {
+              ...mockPageResponse,
+              content: [
+                { ...mockPageResponse.content[0], likesCount: likes },
+                { ...mockPageResponse.content[1], likesCount: 10 },
+              ],
+            },
+          }),
+        )
+      }
+      return Promise.reject(new Error('unmocked query'))
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/social']}>
+        <App />
+      </MemoryRouter>,
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    for (let i = 0; i < 10 && pollCount === 0; i += 1) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.getByRole('heading', { name: 'Капибара пережила понедельник' })).toBeInTheDocument()
+    expect(screen.getAllByText(/123/).length).toBeGreaterThan(0)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    for (let i = 0; i < 10 && pollCount < 2; i += 1) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(pollCount).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText(/456/).length).toBeGreaterThan(0)
   })
 })

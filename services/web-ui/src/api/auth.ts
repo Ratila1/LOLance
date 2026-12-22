@@ -108,14 +108,35 @@ export async function resendVerification(email: string): Promise<void> {
   }
 }
 
+export interface PlayerMeResponse {
+  playerId: string
+  displayName: string
+  kind: string
+  email: string | null
+  avatarUrl?: string | null
+}
+
 export function getMe(accessToken: string) {
-  return request<{ playerId: string; displayName: string; kind: string; email: string | null }>(
+  return request<PlayerMeResponse>(
     '/api/me',
     {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
+    },
+  )
+}
+
+export function updateAvatar(accessToken: string, avatarUrl: string | null) {
+  return request<PlayerMeResponse>(
+    '/api/me/avatar',
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ avatarUrl }),
     },
   )
 }

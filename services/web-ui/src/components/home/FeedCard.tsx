@@ -3,32 +3,51 @@ import { fetchMemes } from '@/api/memes'
 import { FEED_POSTS, type FeedPost } from '@/data/memes'
 import { ButtonLink } from '../ui/Button'
 
+const FEED_POLL_INTERVAL_MS = 10_000
+
 export function FeedCard() {
   const [posts, setPosts] = useState<FeedPost[]>(FEED_POSTS)
 
   useEffect(() => {
-    const controller = new AbortController()
-    fetchMemes({ page: 0, size: 2, sort: 'viralityScore,desc', signal: controller.signal })
-      .then((res) => {
-        if (controller.signal.aborted || res.content.length === 0) return
-        setPosts(
-          res.content.map((m, idx) => ({
-            id: m.id,
-            kicker: `Мем · ${m.ticker}`,
-            title: m.title,
-            text: m.description || `Индекс виральности ${m.viralityScore.toFixed(1)}`,
-            reactions: m.likesCount ?? Math.max(12, Math.round(m.viralityScore * 2.6)),
-            comments: m.commentsCount ?? Math.max(2, Math.round(m.viralityScore * 0.2)),
-            image: m.imageUrl,
-            imageAlt: m.title,
-            tone: idx % 2 === 1 ? 'pink' : 'paper',
-          })),
-        )
-      })
-      .catch(() => {
-        // fallback to FEED_POSTS
-      })
-    return () => controller.abort()
+    let active = true
+    let controller: AbortController | null = null
+
+    const loadFeed = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      controller?.abort()
+      const nextController = new AbortController()
+      controller = nextController
+
+      fetchMemes({ page: 0, size: 2, sort: 'viralityScore,desc', signal: nextController.signal })
+        .then((res) => {
+          if (!active || nextController.signal.aborted || res.content.length === 0) return
+          setPosts(
+            res.content.map((m, idx) => ({
+              id: m.id,
+              kicker: `Мем · ${m.ticker}`,
+              title: m.title,
+              text: m.description || `Индекс виральности ${m.viralityScore.toFixed(1)}`,
+              reactions: m.likesCount ?? Math.max(12, Math.round(m.viralityScore * 2.6)),
+              comments: m.commentsCount ?? Math.max(2, Math.round(m.viralityScore * 0.2)),
+              image: m.imageUrl,
+              imageAlt: m.title,
+              tone: idx % 2 === 1 ? 'pink' : 'paper',
+            })),
+          )
+        })
+        .catch(() => {
+          // keep current posts / fallback to FEED_POSTS
+        })
+    }
+
+    loadFeed()
+    const intervalId = window.setInterval(loadFeed, FEED_POLL_INTERVAL_MS)
+
+    return () => {
+      active = false
+      controller?.abort()
+      window.clearInterval(intervalId)
+    }
   }, [])
 
   return (

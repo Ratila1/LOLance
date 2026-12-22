@@ -23,11 +23,12 @@ public interface MemeRepository extends JpaRepository<Meme, UUID>, JpaSpecificat
     record MemeReactionRef(UUID id, String ticker, MemeStatus status) {
     }
 
-    @EntityGraph(attributePaths = "tags")
     Page<Meme> findByStatus(MemeStatus status, Pageable pageable);
 
-    @EntityGraph(attributePaths = "tags")
     Page<Meme> findDistinctByStatusAndTags_NameIn(MemeStatus status, Collection<String> tagNames, Pageable pageable);
+
+    @EntityGraph(attributePaths = "tags")
+    List<Meme> findWithTagsByIdIn(Collection<UUID> ids);
 
     @EntityGraph(attributePaths = "tags")
     Optional<Meme> findWithTagsById(UUID id);

@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -75,5 +76,31 @@ class ReactionBufferServiceTest {
 
         assertThatThrownBy(() -> service.enqueueReaction("STONKS", ReactionType.LIKE, 1))
             .isInstanceOf(MemeDelistedException.class);
+    }
+
+    @Test
+    void flush_restoresDeltasWhenDatabaseUpdateFails() {
+        when(transactionManager.getTransaction(any(TransactionDefinition.class)))
+            .thenReturn(new SimpleTransactionStatus());
+        UUID memeId = UUID.randomUUID();
+        when(memeRepository.findReactionRefByTicker("DOGE"))
+            .thenReturn(Optional.of(new MemeReactionRef(memeId, "DOGE", MemeStatus.ACTIVE)));
+        doThrow(new RuntimeException("DB down"))
+            .doReturn(1)
+            .when(memeRepository)
+            .applyReactionDelta(eq(memeId), eq(10L), eq(3L), eq(1L), anyDouble(), anyDouble(), any());
+
+        service.enqueueReaction("DOGE", ReactionType.VIEW, 10);
+        service.enqueueReaction("DOGE", ReactionType.LIKE, 3);
+        service.enqueueReaction("DOGE", ReactionType.REPOST, 1);
+
+        assertThatThrownBy(() -> service.flush())
+            .isInstanceOf(RuntimeException.class)
+            .hasMessageContaining("DB down");
+
+        service.flush();
+
+        verify(memeRepository, times(2))
+            .applyReactionDelta(eq(memeId), eq(10L), eq(3L), eq(1L), anyDouble(), anyDouble(), any());
     }
 }

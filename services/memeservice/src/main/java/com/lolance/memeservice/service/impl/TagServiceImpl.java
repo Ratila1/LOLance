@@ -39,11 +39,16 @@ public class TagServiceImpl implements TagService {
         Map<String, Tag> existingByName = tagRepository.findByNameInIgnoreCase(normalized).stream()
             .collect(Collectors.toMap(t -> t.getName().toLowerCase(Locale.ROOT), Function.identity()));
 
+        Set<String> missingNames = normalized.stream()
+            .filter(name -> !existingByName.containsKey(name))
+            .collect(Collectors.toSet());
+
         Set<Tag> result = new HashSet<>(existingByName.values());
-        for (String name : normalized) {
-            if (!existingByName.containsKey(name)) {
-                result.add(tagRepository.save(new Tag(name)));
+        if (!missingNames.isEmpty()) {
+            for (String name : missingNames) {
+                tagRepository.insertIgnore(name);
             }
+            result.addAll(tagRepository.findByNameInIgnoreCase(missingNames));
         }
         return result;
     }

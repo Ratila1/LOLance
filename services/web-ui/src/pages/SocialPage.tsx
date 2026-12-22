@@ -19,6 +19,7 @@ import {
 type FeedTab = 'hot' | 'fresh' | 'following'
 
 const PAGE_SIZE = 9
+const FEED_POLL_INTERVAL_MS = 10_000
 const FOLLOWING_STORAGE_KEY = 'lolance_social_following'
 
 const DEMO_MEMES: MemeApiItem[] = [
@@ -123,6 +124,10 @@ export default function SocialPage() {
     likes: new Set(),
     reposts: new Set(),
   })
+  const pageRef = useRef(0)
+  pageRef.current = page
+  const isBusyRef = useRef(false)
+  isBusyRef.current = loading || loadingMore || isDemoMode
   const [followedSources, setFollowedSources] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem(FOLLOWING_STORAGE_KEY)
@@ -177,6 +182,78 @@ export default function SocialPage() {
     loadPage(0, false, controller.signal)
     return () => controller.abort()
   }, [loadPage])
+
+  useEffect(() => {
+    let active = true
+    let pollController: AbortController | null = null
+
+    const mergeFreshMeme = (prev: MemeApiItem, fresh: MemeApiItem): MemeApiItem => {
+      const likeInFlight = inFlightReactionsRef.current.likes.has(prev.id)
+      const repostInFlight = inFlightReactionsRef.current.reposts.has(prev.id)
+      return {
+        ...prev,
+        ...fresh,
+        likesCount: likeInFlight ? prev.likesCount : fresh.likesCount,
+        repostsCount: repostInFlight ? prev.repostsCount : fresh.repostsCount,
+      }
+    }
+
+    const refreshMemes = async () => {
+      if (isBusyRef.current) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+
+      pollController?.abort()
+      const controller = new AbortController()
+      pollController = controller
+
+      const maxPage = pageRef.current
+      try {
+        const pages = await Promise.all(
+          Array.from({ length: maxPage + 1 }, (_, idx) =>
+            fetchMemes({
+              page: idx,
+              size: PAGE_SIZE,
+              sort: sortParam,
+              signal: controller.signal,
+            }),
+          ),
+        )
+        if (!active || controller.signal.aborted) return
+
+        const freshById = new Map<string, MemeApiItem>()
+        for (const res of pages) {
+          for (const item of res.content) {
+            freshById.set(item.id, item)
+          }
+        }
+        if (freshById.size === 0) return
+
+        setMemes((prev) =>
+          prev.map((m) => {
+            const fresh = freshById.get(m.id)
+            return fresh ? mergeFreshMeme(m, fresh) : m
+          }),
+        )
+        setSelectedMeme((prev) => {
+          if (!prev) return prev
+          const fresh = freshById.get(prev.id)
+          return fresh ? mergeFreshMeme(prev, fresh) : prev
+        })
+      } catch {
+        // ignore transient background refresh errors
+      }
+    }
+
+    const intervalId = window.setInterval(() => {
+      void refreshMemes()
+    }, FEED_POLL_INTERVAL_MS)
+
+    return () => {
+      active = false
+      pollController?.abort()
+      window.clearInterval(intervalId)
+    }
+  }, [sortParam])
 
   useEffect(() => {
     if (loading || loadingMore || isLastPage || isDemoMode) return

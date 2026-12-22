@@ -5,21 +5,29 @@ import com.lolance.memeservice.event.MemeListed;
 import com.lolance.memeservice.event.ReactionType;
 import com.lolance.memeservice.exception.MemeDelistedException;
 import com.lolance.memeservice.exception.MemeNotFoundException;
+import com.lolance.memeservice.integration.exchange.MemeListingPolicy;
+import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.enums.MemeStatus;
 import com.lolance.memeservice.repository.MemeRepository;
 import com.lolance.memeservice.repository.MemeRepository.MemeReactionRef;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
@@ -54,6 +62,16 @@ public class ReactionBufferService {
     private final ConcurrentHashMap<UUID, MemeReactionRef> byIdCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, MemeReactionRef> byTickerCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ReactionAccumulator> buffer = new ConcurrentHashMap<>();
+    private final Set<UUID> publishedToExchange = ConcurrentHashMap.newKeySet();
+
+    @Autowired(required = false)
+    private MemeListingPolicy listingPolicy;
+    @Autowired(required = false)
+    private MemeMapper memeMapper;
+    @Autowired(required = false)
+    private ApplicationEventPublisher applicationEventPublisher;
+    @Value("${meme.listing.initial-price-minor:1000}")
+    private long initialPriceMinor = MemeListed.DEFAULT_INITIAL_PRICE_MINOR;
 
     public ReactionBufferService(MemeRepository memeRepository, PlatformTransactionManager transactionManager) {
         this.memeRepository = memeRepository;
@@ -80,22 +98,79 @@ public class ReactionBufferService {
             return;
         }
         Instant now = Instant.now();
-        transactionTemplate.executeWithoutResult(status -> {
-            for (PendingDelta delta : batch) {
-                double boost = ViralityFormula.rawBoost(delta.views(), delta.likes(), delta.reposts());
-                double forecastBoost = ViralityFormula.bufferedForecastBoost(boost);
-                memeRepository.applyReactionDelta(
-                    delta.memeId(),
-                    delta.views(),
-                    delta.likes(),
-                    delta.reposts(),
-                    boost,
-                    forecastBoost,
-                    now
-                );
-            }
-        });
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                for (PendingDelta delta : batch) {
+                    double boost = ViralityFormula.rawBoost(delta.views(), delta.likes(), delta.reposts());
+                    double forecastBoost = ViralityFormula.bufferedForecastBoost(boost);
+                    memeRepository.applyReactionDelta(
+                        delta.memeId(),
+                        delta.views(),
+                        delta.likes(),
+                        delta.reposts(),
+                        boost,
+                        forecastBoost,
+                        now
+                    );
+                }
+                publishNewlyEligibleMemes(batch);
+            });
+        } catch (RuntimeException ex) {
+            restoreBatch(batch);
+            log.warn("Failed to flush reactions for {} memes; restored deltas to buffer", batch.size(), ex);
+            throw ex;
+        }
         log.debug("Flushed aggregated reactions for {} memes", batch.size());
+    }
+
+    private void restoreBatch(List<PendingDelta> batch) {
+        for (PendingDelta delta : batch) {
+            ReactionAccumulator acc = buffer.computeIfAbsent(delta.memeId(), ignored -> new ReactionAccumulator());
+            if (delta.views() > 0) {
+                acc.views.add(delta.views());
+            }
+            if (delta.likes() > 0) {
+                acc.likes.add(delta.likes());
+            }
+            if (delta.reposts() > 0) {
+                acc.reposts.add(delta.reposts());
+            }
+        }
+    }
+
+    private void publishNewlyEligibleMemes(List<PendingDelta> batch) {
+        if (listingPolicy == null || memeMapper == null || applicationEventPublisher == null) {
+            return;
+        }
+        List<UUID> newlyPublishedIds = new ArrayList<>();
+        for (PendingDelta delta : batch) {
+            if (delta.likes() <= 0 || publishedToExchange.contains(delta.memeId())) {
+                continue;
+            }
+            memeRepository.findWithTagsById(delta.memeId()).ifPresent(meme -> {
+                if (listingPolicy.isEligible(meme)) {
+                    listingPolicy.publishListed(
+                        memeMapper.toResponse(meme),
+                        applicationEventPublisher,
+                        initialPriceMinor
+                    );
+                    newlyPublishedIds.add(meme.getId());
+                }
+            });
+        }
+        if (newlyPublishedIds.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    publishedToExchange.addAll(newlyPublishedIds);
+                }
+            });
+        } else {
+            publishedToExchange.addAll(newlyPublishedIds);
+        }
     }
 
     @EventListener
@@ -112,6 +187,7 @@ public class ReactionBufferService {
         buffer.clear();
         byIdCache.clear();
         byTickerCache.clear();
+        publishedToExchange.clear();
     }
 
     private List<PendingDelta> drainBuffer() {

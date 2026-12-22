@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   fetchMemeDetail,
@@ -32,7 +32,7 @@ const FORECAST_LABELS: Record<ForecastDirectionType, string> = {
 }
 
 const MIN_HISTORY_SPAN_MS = 60_000
-const STATS_POLL_INTERVAL_MS = 15_000
+const STATS_POLL_INTERVAL_MS = 10_000
 
 function hasStatsTimeInterval(history: { recordedAt: string }[]): boolean {
   if (history.length < 2) return false
@@ -71,6 +71,7 @@ export function MemeDetailModal({
   const [error, setError] = useState<string | null>(null)
   const [authPrompt, setAuthPrompt] = useState<string | null>(null)
   const [submittingReaction, setSubmittingReaction] = useState<'like' | 'repost' | null>(null)
+  const inFlightReactionRef = useRef(false)
   const [localLiked, setLocalLiked] = useState(() =>
     loadUserReactionIds(user?.playerId, 'likes').has(meme.id),
   )
@@ -91,6 +92,10 @@ export function MemeDetailModal({
     let active = true
 
     const loadDetail = (showSpinner: boolean) => {
+      if (!showSpinner) {
+        if (inFlightReactionRef.current) return
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      }
       if (showSpinner) {
         setLoading(true)
         setError(null)
@@ -98,6 +103,7 @@ export function MemeDetailModal({
       fetchMemeDetail(meme.id, 12)
         .then((detailRes) => {
           if (!active) return
+          if (!showSpinner && inFlightReactionRef.current) return
           setDetail(detailRes)
           setLocalStats(null)
         })
@@ -149,6 +155,7 @@ export function MemeDetailModal({
     if (isDemo) return
 
     setSubmittingReaction(type)
+    inFlightReactionRef.current = true
     try {
       const updated = await reactToMeme(current.id, type === 'like' ? { likes: 1 } : { reposts: 1 })
       // Only update reaction counters immediately; virality/forecast refresh over a time interval.
@@ -181,6 +188,7 @@ export function MemeDetailModal({
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Не удалось отправить реакцию. Попробуйте ещё раз.')
     } finally {
+      inFlightReactionRef.current = false
       setSubmittingReaction(null)
     }
   }

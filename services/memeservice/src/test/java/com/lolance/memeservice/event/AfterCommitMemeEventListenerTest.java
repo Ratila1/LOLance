@@ -22,86 +22,78 @@ import static org.mockito.Mockito.verify;
 class AfterCommitMemeEventListenerTest {
 
     @Mock
-    private MemeEventPublisher eventPublisher;
-    @Mock
     private OutboxEventRepository outboxEventRepository;
 
     @Test
-    void writesOutboxEventBeforeCommitWhenOutboxEnabled() {
+    void writesOutboxEventsBeforeCommitForMemeDelisted() {
         AfterCommitMemeEventListener listener = new AfterCommitMemeEventListener(
-            eventPublisher,
             outboxEventRepository,
-            new ObjectMapper(),
-            true
+            new ObjectMapper()
         );
 
         MemeDelisted event = MemeDelisted.of(UUID.randomUUID(), "STONKS", DelistReason.BANNED, UUID.randomUUID());
         listener.onBeforeCommitMemeDelisted(event);
-        listener.onMemeDelisted(event);
 
         ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
-        verify(outboxEventRepository).save(captor.capture());
-        verify(eventPublisher, never()).publishMemeDelisted(any());
+        verify(outboxEventRepository, times(2)).save(captor.capture());
 
-        OutboxEvent saved = captor.getValue();
-        assertThat(saved.getId()).isEqualTo(event.eventId());
-        assertThat(saved.getTopic()).isEqualTo(KafkaTopics.MEMES);
-        assertThat(saved.getEventKey()).isEqualTo("STONKS");
-        assertThat(saved.getEventType()).isEqualTo("MemeDelisted");
-        assertThat(saved.getPayload()).contains("\"ticker\":\"STONKS\"").contains("\"reason\":\"BANNED\"");
+        assertThat(captor.getAllValues())
+            .extracting(OutboxEvent::getTopic, OutboxEvent::getEventKey, OutboxEvent::getEventType)
+            .containsExactlyInAnyOrder(
+                org.assertj.core.groups.Tuple.tuple(KafkaTopics.MEMES, "STONKS", "MemeDelisted"),
+                org.assertj.core.groups.Tuple.tuple(KafkaTopics.MEME_PUBLISH, "STONKS", "MemeDelisted"));
+        assertThat(captor.getAllValues().get(0).getPayload())
+            .contains("\"ticker\":\"STONKS\"")
+            .contains("\"reason\":\"BANNED\"");
     }
 
     @Test
-    void publishesDirectlyAfterCommitWhenOutboxDisabled() {
+    void writesOutboxHypeEventsForNonZeroReactions() {
         AfterCommitMemeEventListener listener = new AfterCommitMemeEventListener(
-            eventPublisher,
             outboxEventRepository,
-            new ObjectMapper(),
-            false
-        );
-
-        MemeDelisted event = MemeDelisted.of(UUID.randomUUID(), "STONKS", DelistReason.MANUAL, null);
-        listener.onBeforeCommitMemeDelisted(event);
-        listener.onMemeDelisted(event);
-
-        verify(outboxEventRepository, never()).save(any());
-        verify(eventPublisher).publishMemeDelisted(event);
-    }
-
-    @Test
-    void publishesHypeEventsForNonZeroReactions() {
-        AfterCommitMemeEventListener listener = new AfterCommitMemeEventListener(
-            eventPublisher,
-            outboxEventRepository,
-            new ObjectMapper(),
-            false
+            new ObjectMapper()
         );
 
         listener.onMemeReacted(new MemeReacted(
             UUID.randomUUID(), "STONKS", 2L, 3L, 4L, "test"));
 
-        ArgumentCaptor<HypeEvent> captor = ArgumentCaptor.forClass(HypeEvent.class);
-        verify(eventPublisher, times(3)).publishHypeEvent(captor.capture());
+        ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository, times(3)).save(captor.capture());
         assertThat(captor.getAllValues())
-            .extracting(HypeEvent::reactionType, HypeEvent::count)
-            .containsExactlyInAnyOrder(
-                org.assertj.core.groups.Tuple.tuple(ReactionType.VIEW, 2L),
-                org.assertj.core.groups.Tuple.tuple(ReactionType.LIKE, 3L),
-                org.assertj.core.groups.Tuple.tuple(ReactionType.REPOST, 4L));
+            .extracting(OutboxEvent::getTopic, OutboxEvent::getEventKey, OutboxEvent::getEventType)
+            .containsOnly(org.assertj.core.groups.Tuple.tuple(KafkaTopics.HYPE, "STONKS", "HypeEvent"));
     }
 
     @Test
-    void doesNotPublishHypeEventsWhenNoReaction() {
+    void writesOutboxHypeEventDirectlyWithTickerKey() {
         AfterCommitMemeEventListener listener = new AfterCommitMemeEventListener(
-            eventPublisher,
             outboxEventRepository,
-            new ObjectMapper(),
-            false
+            new ObjectMapper()
+        );
+
+        HypeEvent event = HypeEvent.of(UUID.randomUUID(), "DOGE", ReactionType.LIKE, 5L, "api");
+        listener.onHypeEvent(event);
+
+        ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository).save(captor.capture());
+        OutboxEvent saved = captor.getValue();
+        assertThat(saved.getId()).isEqualTo(event.eventId());
+        assertThat(saved.getTopic()).isEqualTo(KafkaTopics.HYPE);
+        assertThat(saved.getEventKey()).isEqualTo("DOGE");
+        assertThat(saved.getEventType()).isEqualTo("HypeEvent");
+        assertThat(saved.getPayload()).contains("\"ticker\":\"DOGE\"");
+    }
+
+    @Test
+    void doesNotWriteHypeEventsWhenNoReaction() {
+        AfterCommitMemeEventListener listener = new AfterCommitMemeEventListener(
+            outboxEventRepository,
+            new ObjectMapper()
         );
 
         listener.onMemeReacted(new MemeReacted(
             UUID.randomUUID(), "STONKS", 0L, 0L, 0L, "test"));
 
-        verify(eventPublisher, never()).publishHypeEvent(any());
+        verify(outboxEventRepository, never()).save(any());
     }
 }

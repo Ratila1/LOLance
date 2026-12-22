@@ -82,6 +82,17 @@ class IntrospectApiKeyVerifierTest {
     }
 
     @Test
+    void verify_doesNotCacheTransient503Failure() {
+        wireMock.stubFor(WireMock.get(urlPathEqualTo("/api/me"))
+            .withHeader("X-API-Key", equalTo("lol_dev_temp_fail"))
+            .willReturn(aResponse().withStatus(503)));
+
+        assertThat(verifier.verify("lol_dev_temp_fail")).isEmpty();
+        assertThat(verifier.verify("lol_dev_temp_fail")).isEmpty();
+        wireMock.verify(2, getRequestedFor(urlPathEqualTo("/api/me")));
+    }
+
+    @Test
     void verify_returnsEmptyForBlankKeyWithoutHttpCall() {
         assertThat(verifier.verify("   ")).isEmpty();
         wireMock.verify(0, getRequestedFor(urlPathEqualTo("/api/me")));

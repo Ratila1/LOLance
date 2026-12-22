@@ -8,6 +8,7 @@ interface AuthUser {
   email: string
   displayName: string
   kind?: string
+  avatarUrl?: string | null
 }
 
 interface AuthContextValue {
@@ -18,6 +19,7 @@ interface AuthContextValue {
   register: (displayName: string, email: string, password: string) => Promise<string>
   confirmEmail: (email: string, code: string) => Promise<void>
   resendVerification: (email: string) => Promise<void>
+  updateAvatar: (avatarUrl: string | null) => Promise<void>
   logout: () => void
 }
 
@@ -83,6 +85,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await authApi.resendVerification(email)
   }, [])
 
+  const updateAvatar = useCallback(async (avatarUrl: string | null) => {
+    if (!token) throw new Error('Authentication required')
+    const me = await authApi.updateAvatar(token, avatarUrl)
+    setUser((prev) => {
+      const next: AuthUser = {
+        playerId: me.playerId,
+        email: me.email ?? prev?.email ?? '',
+        displayName: me.displayName,
+        kind: me.kind,
+        avatarUrl: me.avatarUrl ?? null,
+      }
+      localStorage.setItem(USER_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [token])
+
   // Validate stored token on mount (best-effort).
   useEffect(() => {
     if (!token) return
@@ -96,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             email: me.email ?? prev?.email ?? '',
             displayName: me.displayName,
             kind: me.kind,
+            avatarUrl: me.avatarUrl ?? null,
           }
           localStorage.setItem(USER_KEY, JSON.stringify(next))
           return next
@@ -121,8 +140,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     register,
     confirmEmail,
     resendVerification,
+    updateAvatar,
     logout,
-  }), [user, token, login, register, confirmEmail, resendVerification, logout])
+  }), [user, token, login, register, confirmEmail, resendVerification, updateAvatar, logout])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

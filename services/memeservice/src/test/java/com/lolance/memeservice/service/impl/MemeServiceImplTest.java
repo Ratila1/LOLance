@@ -3,9 +3,10 @@ package com.lolance.memeservice.service.impl;
 import com.lolance.memeservice.dto.CreateMemeRequest;
 import com.lolance.memeservice.dto.IngestedMemeDto;
 import com.lolance.memeservice.dto.MemeReactionRequest;
-import com.lolance.memeservice.event.MemeEventPublisher;
 import com.lolance.memeservice.event.MemeReacted;
 import com.lolance.memeservice.exception.DuplicateMemeException;
+import com.lolance.memeservice.exception.MemeDelistedException;
+import com.lolance.memeservice.exception.MemeStorageException;
 import com.lolance.memeservice.integration.exchange.MemeListingPolicy;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.Meme;
@@ -58,9 +59,6 @@ class MemeServiceImplTest {
 
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
-
-    @Mock
-    private MemeEventPublisher memeEventPublisher;
 
     @Mock
     private ReactionBufferService reactionBufferService;
@@ -144,5 +142,43 @@ class MemeServiceImplTest {
         assertThatThrownBy(() -> service.createMeme(request))
             .isInstanceOf(DuplicateMemeException.class)
             .hasMessageContaining("distance=4");
+    }
+
+    @Test
+    void recordReactionsRejectsArchivedMeme() {
+        UUID id = UUID.randomUUID();
+        Meme meme = Meme.builder()
+            .ticker("BANNED")
+            .title("Banned meme")
+            .imagePath("banned.png")
+            .contentType("image/png")
+            .source(MemeSource.STARTER)
+            .status(MemeStatus.ARCHIVED)
+            .build();
+
+        when(memeRepository.findWithTagsById(id)).thenReturn(Optional.of(meme));
+
+        assertThatThrownBy(() -> service.recordReactions(id, new MemeReactionRequest(1L, 1L, 0L)))
+            .isInstanceOf(MemeDelistedException.class);
+    }
+
+    @Test
+    void createMemeRejectsDisallowedContentTypeEvenWithoutBase64() {
+        CreateMemeRequest request = new CreateMemeRequest(
+            "XSS1",
+            "XSS meme",
+            "desc",
+            "evil.svg",
+            "image/svg+xml",
+            100L,
+            java.util.Set.of(),
+            null,
+            null
+        );
+        when(memeRepository.findByTicker("XSS1")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.createMeme(request))
+            .isInstanceOf(MemeStorageException.class)
+            .hasMessageContaining("Unsupported image content type");
     }
 }

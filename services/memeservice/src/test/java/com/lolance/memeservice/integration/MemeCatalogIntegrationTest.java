@@ -5,24 +5,20 @@ import com.lolance.memeservice.dto.MemeResponse;
 import com.lolance.memeservice.dto.SpecReactionRequest;
 import com.lolance.memeservice.event.KafkaTopics;
 import com.lolance.memeservice.event.ReactionType;
+import com.lolance.memeservice.model.OutboxEvent;
 import com.lolance.memeservice.model.enums.MemeStatus;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.HttpClientErrorException;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.verify;
 
 class MemeCatalogIntegrationTest extends BaseIntegrationTest {
 
@@ -64,14 +60,12 @@ class MemeCatalogIntegrationTest extends BaseIntegrationTest {
         assertThat(batch).hasSize(1);
         assertThat(batch.getFirst().ticker()).isEqualTo("DOGE");
 
-        ArgumentCaptor<ProducerRecord<String, String>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
-        verify(kafkaTemplate, atLeastOnce()).send(captor.capture());
-        assertThat(captor.getAllValues())
-            .anySatisfy(record -> {
-                assertThat(record.topic()).isEqualTo(KafkaTopics.MEMES);
-                assertThat(record.key()).isEqualTo("DOGE");
-                assertThat(new String(record.headers().lastHeader("event-type").value(), StandardCharsets.UTF_8))
-                    .isEqualTo("MemeListed");
+        List<OutboxEvent> outboxEvents = outboxEventRepository.findAll();
+        assertThat(outboxEvents)
+            .anySatisfy(event -> {
+                assertThat(event.getTopic()).isEqualTo(KafkaTopics.MEMES);
+                assertThat(event.getEventKey()).isEqualTo("DOGE");
+                assertThat(event.getEventType()).isEqualTo("MemeListed");
             });
     }
 
@@ -122,10 +116,9 @@ class MemeCatalogIntegrationTest extends BaseIntegrationTest {
             .toBodilessEntity())
             .isInstanceOf(HttpClientErrorException.Conflict.class);
 
-        ArgumentCaptor<ProducerRecord<String, String>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
-        verify(kafkaTemplate, atLeastOnce()).send(captor.capture());
-        assertThat(captor.getAllValues())
-            .extracting(r -> new String(r.headers().lastHeader("event-type").value(), StandardCharsets.UTF_8))
+        List<OutboxEvent> outboxEvents = outboxEventRepository.findAll();
+        assertThat(outboxEvents)
+            .extracting(OutboxEvent::getEventType)
             .contains("MemeListed", "HypeEvent", "MemeDelisted");
     }
 }

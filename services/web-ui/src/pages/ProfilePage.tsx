@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError, rotateApiKey } from '@/api/auth'
 import { PageHero } from '@/components/layout/PageHero'
@@ -23,8 +23,17 @@ function resolveTab(raw: string | null): ProfileTab {
   return 'overview'
 }
 
+const MAX_AVATAR_FILE_BYTES = 180_000
+
+function userInitials(name: string | undefined): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+}
+
 export default function ProfilePage() {
-  const { user, token, isAuthenticated, logout } = useAuth()
+  const { user, token, isAuthenticated, updateAvatar, logout } = useAuth()
   const { instruments, holdings, cash, orders, trades, isLive } = useExchange()
   const { subscriptions, telegramStatus } = useNotifications()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -36,6 +45,11 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [demoGameOpen, setDemoGameOpen] = useState(false)
+  const [avatarUrlInput, setAvatarUrlInput] = useState('')
+  const [avatarSaving, setAvatarSaving] = useState(false)
+  const [avatarMessage, setAvatarMessage] = useState<string | null>(null)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
+  const avatarFileRef = useRef<HTMLInputElement | null>(null)
 
   const [following, setFollowing] = useState<string[]>(() => {
     try {
@@ -51,6 +65,52 @@ export default function ProfilePage() {
     (sum, m) => sum + (holdings[m.ticker.toUpperCase()]?.qty ?? 0) * m.price,
     0,
   )
+
+  async function saveAvatar(nextAvatarUrl: string | null, successText: string) {
+    setAvatarError(null)
+    setAvatarMessage(null)
+    setAvatarSaving(true)
+    try {
+      await updateAvatar(nextAvatarUrl)
+      setAvatarMessage(successText)
+      setAvatarUrlInput('')
+    } catch (err) {
+      setAvatarError(err instanceof ApiError ? err.message : 'Не удалось обновить аватар.')
+    } finally {
+      setAvatarSaving(false)
+    }
+  }
+
+  function onAvatarFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type)) {
+      setAvatarError('Поддерживаются PNG, JPEG, WEBP или GIF.')
+      return
+    }
+    if (file.size > MAX_AVATAR_FILE_BYTES) {
+      setAvatarError('Файл слишком большой (максимум 180 КБ).')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        void saveAvatar(reader.result, 'Аватар обновлён.')
+      }
+    }
+    reader.onerror = () => setAvatarError('Не удалось прочитать файл.')
+    reader.readAsDataURL(file)
+  }
+
+  function onSaveAvatarUrl() {
+    const trimmed = avatarUrlInput.trim()
+    if (!trimmed) {
+      setAvatarError('Укажите ссылку http(s) на изображение.')
+      return
+    }
+    void saveAvatar(trimmed, 'Аватар обновлён.')
+  }
 
   async function onRotate() {
     if (!token) return
@@ -189,11 +249,72 @@ export default function ProfilePage() {
               <Reveal>
                 <section className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div className="section-head">
-                    <div>
-                      <p className="eyebrow">01 / Аккаунт</p>
-                      <h2 className="section-title" style={{ marginTop: 6 }}>{user?.displayName}</h2>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div
+                        aria-label="Аватар профиля"
+                        style={{
+                          width: 56,
+                          height: 56,
+                          borderRadius: '50%',
+                          overflow: 'hidden',
+                          border: '2px solid var(--ink)',
+                          background: 'var(--lavender)',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontWeight: 700,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {user?.avatarUrl ? (
+                          <img
+                            src={user.avatarUrl}
+                            alt={`Аватар ${user.displayName}`}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        ) : (
+                          <span>{userInitials(user?.displayName)}</span>
+                        )}
+                      </div>
+                      <div>
+                        <p className="eyebrow">01 / Аккаунт</p>
+                        <h2 className="section-title" style={{ marginTop: 6 }}>{user?.displayName}</h2>
+                      </div>
                     </div>
                     <span className="tag tag--lavender">{user?.kind ?? 'USER'}</span>
+                  </div>
+
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    <input
+                      ref={avatarFileRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      style={{ display: 'none' }}
+                      aria-label="Загрузить файл аватара"
+                      onChange={onAvatarFileChange}
+                    />
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <input
+                        type="url"
+                        value={avatarUrlInput}
+                        onChange={(e) => setAvatarUrlInput(e.target.value)}
+                        placeholder="https://… ссылка на аватар"
+                        aria-label="Ссылка на аватар"
+                        style={{ flex: '1 1 180px', minWidth: 0, padding: '6px 10px', border: '2px solid var(--ink)', background: 'var(--paper)' }}
+                      />
+                      <button type="button" className="btn btn--sm btn--primary" onClick={onSaveAvatarUrl} disabled={avatarSaving}>
+                        Сохранить
+                      </button>
+                      <button type="button" className="btn btn--sm" onClick={() => avatarFileRef.current?.click()} disabled={avatarSaving}>
+                        Загрузить
+                      </button>
+                      {user?.avatarUrl && (
+                        <button type="button" className="btn btn--sm" onClick={() => void saveAvatar(null, 'Аватар удалён.')} disabled={avatarSaving}>
+                          Удалить
+                        </button>
+                      )}
+                    </div>
+                    {avatarError && <p role="alert" style={{ margin: 0, fontSize: '0.82rem', color: 'var(--down)' }}>{avatarError}</p>}
+                    {avatarMessage && <p role="status" style={{ margin: 0, fontSize: '0.82rem', color: 'var(--up)' }}>{avatarMessage}</p>}
                   </div>
 
                   <div style={{ display: 'grid', gap: 10, fontSize: '0.92rem' }}>

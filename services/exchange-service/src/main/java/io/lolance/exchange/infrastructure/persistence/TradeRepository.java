@@ -3,10 +3,13 @@ package io.lolance.exchange.infrastructure.persistence;
 import io.lolance.exchange.domain.enums.TradeKind;
 import io.lolance.exchange.domain.model.Trade;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -84,6 +87,39 @@ public class TradeRepository {
                 .offset(offset)
                 .fetch(this::map);
     }
+
+    /**
+     * Volume-weighted average price (VWAP) over recent MATCH trades for a ticker.
+     * Uses exact numeric sums to avoid long overflow.
+     */
+    public VwapResult computeMatchVwap(String ticker, Instant since) {
+        Field<BigDecimal> notionalExpr = DSL.coalesce(
+                DSL.sum(TRADES.PRICE_MINOR.cast(BigDecimal.class)
+                        .mul(TRADES.QUANTITY.cast(BigDecimal.class))),
+                BigDecimal.ZERO);
+        Field<BigDecimal> volumeExpr = DSL.coalesce(
+                DSL.sum(TRADES.QUANTITY.cast(BigDecimal.class)),
+                BigDecimal.ZERO);
+        var row = dsl.select(notionalExpr, volumeExpr)
+                .from(TRADES)
+                .where(TRADES.TICKER.eq(ticker))
+                .and(TRADES.KIND.eq(TradeKind.MATCH.name()))
+                .and(TRADES.EXECUTED_AT.ge(since.atOffset(ZoneOffset.UTC)))
+                .fetchOne();
+        if (row == null) {
+            return new VwapResult(0L, 0L);
+        }
+        BigDecimal notional = row.value1();
+        BigDecimal volume = row.value2();
+        if (notional == null || volume == null || volume.signum() <= 0) {
+            return new VwapResult(0L, 0L);
+        }
+        BigInteger totalVolume = volume.toBigInteger();
+        long vwap = notional.toBigInteger().divide(totalVolume).longValueExact();
+        return new VwapResult(vwap, totalVolume.min(BigInteger.valueOf(Long.MAX_VALUE)).longValueExact());
+    }
+
+    public record VwapResult(long vwapPriceMinor, long totalVolume) {}
 
     private Trade map(Record r) {
         return new Trade(

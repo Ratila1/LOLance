@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -42,6 +43,12 @@ public class MemeController {
 
     private static final int MAX_HISTORY_LIMIT = 200;
     private static final int MAX_VIRALITY_LIMIT = 500;
+    private static final Set<String> SAFE_IMAGE_MEDIA_TYPES = Set.of(
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/webp"
+    );
 
     private final MemeService memeService;
 
@@ -136,8 +143,15 @@ public class MemeController {
         if (contentType == null || contentType.isBlank()) {
             return MediaType.APPLICATION_OCTET_STREAM;
         }
+        String normalized = contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        if ("image/jpg".equals(normalized)) {
+            normalized = "image/jpeg";
+        }
+        if (!SAFE_IMAGE_MEDIA_TYPES.contains(normalized)) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
         try {
-            return MediaType.parseMediaType(contentType);
+            return MediaType.parseMediaType(normalized);
         } catch (InvalidMediaTypeException ex) {
             return MediaType.APPLICATION_OCTET_STREAM;
         }
