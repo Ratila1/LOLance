@@ -1,0 +1,24 @@
+# Overlay compose file for Telegram fault-injection & high-throughput synthetic stress.
+# Usage (from repo root):
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.loadtest.yml up -d telegram-proxy notification
+services:
+  telegram-proxy:
+    image: wiremock/wiremock:3.12.1
+    command: ["--port", "8080", "--global-response-templating"]
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${TELEGRAM_PROXY_PORT:-18089}:8080"
+    volumes:
+      - ../load-tests/notification/wiremock/mappings:/home/wiremock/mappings:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/__admin/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  notification:
+    environment:
+      TELEGRAM_API_BASE_URL: "http://telegram-proxy:8080"
+    depends_on:
+      telegram-proxy:
+        condition: service_healthy

@@ -1,7 +1,6 @@
 package io.lolance.marketmaker.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 import java.util.Objects;
 
@@ -25,6 +24,9 @@ public record MarketMakerProperties(
         long levelSize,
         double fairK,
         double fairH0,
+        double fairMomentumWeight,
+        double fairMinMultiplier,
+        double fairMaxMultiplier,
         long repriceThresholdMinor,
         double skewStrength,
         long maxPositionPerTicker,
@@ -36,45 +38,14 @@ public record MarketMakerProperties(
         long maxBackoffSeconds,
         int maxRequestsPerSecond,
         long failureBackoffMaxSeconds,
-        double repriceRelativeThreshold,
-        double maxAnchorStepRatio
+        double repriceRelativeThreshold
 ) {
 
-    public MarketMakerProperties(
-            String exchangeUrl,
-            String marketDataUrl,
-            String apiKey,
-            long refreshMs,
-            long initialDelayMs,
-            long spreadMinor,
-            int levels,
-            long levelSize,
-            double fairK,
-            double fairH0,
-            long repriceThresholdMinor,
-            double skewStrength,
-            long maxPositionPerTicker,
-            String hypeWindow,
-            long hypeMaxAgeSeconds,
-            long cycleBudgetMs,
-            long connectTimeoutMs,
-            long requestTimeoutMs,
-            long maxBackoffSeconds,
-            int maxRequestsPerSecond,
-            long failureBackoffMaxSeconds,
-            double repriceRelativeThreshold) {
-        this(exchangeUrl, marketDataUrl, apiKey, refreshMs, initialDelayMs, spreadMinor, levels, levelSize,
-                fairK, fairH0, repriceThresholdMinor, skewStrength, maxPositionPerTicker, hypeWindow,
-                hypeMaxAgeSeconds, cycleBudgetMs, connectTimeoutMs, requestTimeoutMs, maxBackoffSeconds,
-                maxRequestsPerSecond, failureBackoffMaxSeconds, repriceRelativeThreshold, 0.0);
-    }
-
-    @ConstructorBinding
     public MarketMakerProperties {
         Objects.requireNonNull(exchangeUrl, "mm.exchange-url must be set");
         Objects.requireNonNull(marketDataUrl, "mm.market-data-url must be set");
         apiKey = apiKey == null ? "" : apiKey;
-        hypeWindow = (hypeWindow == null || hypeWindow.isBlank()) ? "5m" : hypeWindow;
+        hypeWindow = (hypeWindow == null || hypeWindow.isBlank()) ? "1m" : hypeWindow;
         if (refreshMs < 100) {
             throw new IllegalArgumentException("mm.refresh-ms must be >= 100, got " + refreshMs);
         }
@@ -96,6 +67,16 @@ public record MarketMakerProperties(
         if (!Double.isFinite(fairH0) || fairH0 <= 0) {
             throw new IllegalArgumentException("mm.fair-h0 must be finite and > 0, got " + fairH0);
         }
+        // h0 is calibrated live to 40000 (see README); keep any positive value configurable.
+        if (!Double.isFinite(fairMomentumWeight) || fairMomentumWeight < 0) {
+            throw new IllegalArgumentException("mm.fair-momentum-weight must be finite and >= 0, got " + fairMomentumWeight);
+        }
+        if (!Double.isFinite(fairMinMultiplier) || fairMinMultiplier <= 0 || fairMinMultiplier > 1) {
+            throw new IllegalArgumentException("mm.fair-min-multiplier must be in (0, 1], got " + fairMinMultiplier);
+        }
+        if (!Double.isFinite(fairMaxMultiplier) || fairMaxMultiplier < 1 || fairMaxMultiplier < fairMinMultiplier) {
+            throw new IllegalArgumentException("mm.fair-max-multiplier must be >= max(1, mm.fair-min-multiplier), got " + fairMaxMultiplier);
+        }
         if (repriceThresholdMinor < 0) {
             throw new IllegalArgumentException(
                     "mm.reprice-threshold-minor must be >= 0, got " + repriceThresholdMinor);
@@ -103,10 +84,6 @@ public record MarketMakerProperties(
         if (!Double.isFinite(repriceRelativeThreshold) || repriceRelativeThreshold < 0 || repriceRelativeThreshold >= 1) {
             throw new IllegalArgumentException(
                     "mm.reprice-relative-threshold must be in [0, 1), got " + repriceRelativeThreshold);
-        }
-        if (!Double.isFinite(maxAnchorStepRatio) || maxAnchorStepRatio < 0 || maxAnchorStepRatio >= 1) {
-            throw new IllegalArgumentException(
-                    "mm.max-anchor-step-ratio must be in [0, 1), got " + maxAnchorStepRatio);
         }
         if (!Double.isFinite(skewStrength) || skewStrength < 0 || skewStrength > 1) {
             throw new IllegalArgumentException("mm.skew-strength must be in [0, 1], got " + skewStrength);
@@ -150,6 +127,9 @@ public record MarketMakerProperties(
                 + ", levelSize=" + levelSize
                 + ", fairK=" + fairK
                 + ", fairH0=" + fairH0
+                + ", fairMomentumWeight=" + fairMomentumWeight
+                + ", fairMinMultiplier=" + fairMinMultiplier
+                + ", fairMaxMultiplier=" + fairMaxMultiplier
                 + ", repriceThresholdMinor=" + repriceThresholdMinor
                 + ", skewStrength=" + skewStrength
                 + ", maxPositionPerTicker=" + maxPositionPerTicker

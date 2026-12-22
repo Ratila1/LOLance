@@ -251,6 +251,7 @@ describe('Notifications & Telegram UI', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Уведомления для CAPY' }))
     const dialog = await screen.findByRole('dialog')
+    expect(dialog.parentElement).toBe(document.body)
     expect(within(dialog).getByRole('heading', { name: /Капибара \(CAPY\)/ })).toBeInTheDocument()
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Подписаться' }))

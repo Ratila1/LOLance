@@ -50,4 +50,8 @@ work/
 scripts/
 .opencode
 .superpowers
-.swarm
+.swarm/
+
+# Notification load-test runtime artifacts
+load-tests/notification/reports/
+load-tests/notification/.tmp/
