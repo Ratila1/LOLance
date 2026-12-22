@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 public class TelegramSender implements NotificationSender {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramSender.class);
+    private static final LogMasker MASKER = new LogMasker();
 
     private final TelegramApiClient apiClient;
     private final CircuitBreaker circuitBreaker;
@@ -41,7 +42,8 @@ public class TelegramSender implements NotificationSender {
             metrics.incrementCircuitBreakerOpen("telegram");
             return new SendOutcome.TemporaryFailure(new RuntimeException("Circuit breaker open", ex));
         } catch (TelegramServerException | TelegramApiClientImpl.TelegramApiException ex) {
-            log.warn("Telegram temporary failure for notification={}: {}", notification.notificationId(), ex.getMessage());
+            log.warn("Telegram temporary failure for notification={}: {}",
+                    notification.notificationId(), MASKER.mask(ex.getMessage()));
             return new SendOutcome.TemporaryFailure(ex);
         }
     }
@@ -53,7 +55,7 @@ public class TelegramSender implements NotificationSender {
         log.debug("Telegram response: status={}, chatId={}", response.statusCode(), LogMasker.maskChatId(notification.chatId()));
 
         if (response.statusCode() >= 500) {
-            throw new TelegramServerException("HTTP " + response.statusCode() + ": " + response.body());
+            throw new TelegramServerException("HTTP " + response.statusCode() + ": " + MASKER.mask(response.body()));
         }
         return TelegramResponseMapper.parse(response.statusCode(), response.body(), response.parsed());
     }

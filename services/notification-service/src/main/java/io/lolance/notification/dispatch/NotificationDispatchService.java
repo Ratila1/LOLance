@@ -76,14 +76,20 @@ public class NotificationDispatchService {
             process(notification, effectiveAttempt, traceparent);
             channel.basicAck(deliveryTag, false);
         } catch (Exception ex) {
-            log.error("Unhandled error dispatching notification {} (attempt={}): {}",
-                    notification.notificationId(), effectiveAttempt, logMasker.mask(ex.getMessage()), ex);
+            log.error("Unhandled error dispatching notification {} (attempt={}): {} [type={}, cause={}]",
+                    notification.notificationId(),
+                    effectiveAttempt,
+                    logMasker.mask(ex.getMessage()),
+                    ex.getClass().getSimpleName(),
+                    ex.getCause() != null ? logMasker.mask(ex.getCause().getMessage()) : "none");
             try {
                 handleUnhandledFailure(notification, effectiveAttempt, traceparent, ex);
                 channel.basicAck(deliveryTag, false);
             } catch (Exception routingEx) {
-                log.error("Failed to route unhandled notification {} to retry/DLQ: {}",
-                        notification.notificationId(), logMasker.mask(routingEx.getMessage()), routingEx);
+                log.error("Failed to route unhandled notification {} to retry/DLQ: {} [type={}]",
+                        notification.notificationId(),
+                        logMasker.mask(routingEx.getMessage()),
+                        routingEx.getClass().getSimpleName());
                 channel.basicNack(deliveryTag, false, false);
             }
         } finally {

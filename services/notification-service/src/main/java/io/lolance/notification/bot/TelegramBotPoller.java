@@ -1,5 +1,7 @@
 package io.lolance.notification.bot;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.dispatch.TelegramApiClient;
 import io.lolance.notification.observability.LogMasker;
@@ -16,17 +18,23 @@ import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Component
 public class TelegramBotPoller {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramBotPoller.class);
     private static final LogMasker MASKER = new LogMasker();
+    private static final int MAX_START_ATTEMPTS_PER_WINDOW = 10;
 
     private final TelegramApiClient apiClient;
     private final TelegramCommandRouter commandRouter;
     private final NotificationProperties props;
     private final Duration errorBackoff;
+    private final Cache<Long, AtomicInteger> startAttemptCounters = Caffeine.newBuilder()
+            .expireAfterWrite(10, TimeUnit.MINUTES)
+            .maximumSize(50_000)
+            .build();
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(
             Thread.ofVirtual().name("telegram-poller-", 0).factory()
     );
@@ -115,6 +123,13 @@ public class TelegramBotPoller {
         if (chat == null) return;
 
         long chatId = ((Number) chat.get("id")).longValue();
+        Object chatTypeObj = chat.get("type");
+        String chatType = chatTypeObj != null ? chatTypeObj.toString() : null;
+        if (!"private".equals(chatType) || chatId <= 0) {
+            log.debug("Ignoring non-private Telegram update: chat={}, type={}",
+                    LogMasker.maskChatId(chatId), LogMasker.sanitizeLogValue(chatType));
+            return;
+        }
         String text = (String) message.get("text");
         if (text == null) return;
 
@@ -123,7 +138,7 @@ public class TelegramBotPoller {
         String[] args = java.util.Arrays.copyOfRange(parts, 1, parts.length);
 
         Optional<String> response = switch (command) {
-            case "/start" -> commandRouter.handleStart(args, chatId, (String) chat.get("username"));
+            case "/start" -> handleRateLimitedStart(args, chatId, (String) chat.get("username"));
             case "/stop" -> commandRouter.handleStop(chatId);
             case "/status" -> commandRouter.handleStatus(chatId);
             case "/help" -> commandRouter.handleHelp();
@@ -137,6 +152,17 @@ public class TelegramBotPoller {
                 log.error("Failed to send response to chat {}: {}", LogMasker.maskChatId(chatId), MASKER.mask(e.getMessage()));
             }
         });
+    }
+
+    private Optional<String> handleRateLimitedStart(String[] args, long chatId, String username) {
+        if (args.length == 1) {
+            AtomicInteger attempts = startAttemptCounters.get(chatId, ignored -> new AtomicInteger(0));
+            if (attempts.incrementAndGet() > MAX_START_ATTEMPTS_PER_WINDOW) {
+                log.warn("Rate-limited /start link attempts for chat={}", LogMasker.maskChatId(chatId));
+                return Optional.of("⚠️ Слишком много попыток привязки. Подождите 10 минут и попробуйте снова.");
+            }
+        }
+        return commandRouter.handleStart(args, chatId, username);
     }
 
     @PreDestroy

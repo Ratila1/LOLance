@@ -5,6 +5,7 @@ import io.lolance.security.ProblemAccessDeniedHandler;
 import io.lolance.security.ProblemAuthenticationEntryPoint;
 import io.lolance.security.SecurityStarterProperties;
 import io.lolance.security.StaticTokenFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -73,6 +74,7 @@ public class SecurityConfig {
                 .addFilterBefore(staticTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(apiKeyFilter, StaticTokenFilter.class)
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/prometheus",
                                 "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")

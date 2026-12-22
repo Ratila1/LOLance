@@ -4,14 +4,10 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.slf4j.MDC;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 
 import java.io.IOException;
-import java.time.Instant;
-import java.util.UUID;
 
 public class ProblemAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
@@ -35,29 +31,12 @@ public class ProblemAuthenticationEntryPoint implements AuthenticationEntryPoint
                     "service", serviceName,
                     "reason", "unauthorized").increment();
         }
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-
-        String traceId = MDC.get("traceId");
-        if (traceId == null || traceId.isBlank()) {
-            traceId = MDC.get("trace_id");
-        }
-        if (traceId == null || traceId.isBlank()) {
-            traceId = UUID.randomUUID().toString();
-        }
-
-        var body = """
-            {
-              "type": "about:blank",
-              "title": "Unauthorized",
-              "status": 401,
-              "code": "UNAUTHORIZED",
-              "detail": "Authentication required",
-              "traceId": "%s",
-              "timestamp": "%s"
-            }
-            """.formatted(traceId, Instant.now().toString());
-
-        response.getWriter().write(body);
+        ProblemJsonWriter.write(
+                response,
+                HttpServletResponse.SC_UNAUTHORIZED,
+                "Unauthorized",
+                "UNAUTHORIZED",
+                "Authentication required"
+        );
     }
 }

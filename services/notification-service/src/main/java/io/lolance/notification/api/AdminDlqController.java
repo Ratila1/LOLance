@@ -1,6 +1,7 @@
 package io.lolance.notification.api;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.rabbitmq.client.GetResponse;
 import io.lolance.notification.config.NotificationProperties;
 import io.lolance.notification.dispatch.NotificationPublisher;
@@ -50,6 +51,7 @@ public class AdminDlqController {
     private final SentNotificationRepository sentRepo;
     private final NotificationProperties props;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final LogMasker logMasker = new LogMasker();
     private final DefaultMessagePropertiesConverter propertiesConverter = new DefaultMessagePropertiesConverter();
 
     public AdminDlqController(RabbitTemplate rabbitTemplate,
@@ -99,8 +101,8 @@ public class AdminDlqController {
                 Map<String, Object> headers = response.getProps().getHeaders() != null
                         ? response.getProps().getHeaders()
                         : Map.of();
-                String payload = new String(response.getBody(), StandardCharsets.UTF_8);
-                result.add(new DlqMessageEntry(payload, headers));
+                String rawPayload = new String(response.getBody(), StandardCharsets.UTF_8);
+                result.add(new DlqMessageEntry(maskDlqPayload(rawPayload), headers));
             }
             for (long tag : tags) {
                 channel.basicNack(tag, false, true);
@@ -200,7 +202,7 @@ public class AdminDlqController {
         String safeId = LogMasker.sanitizeLogValue(notificationId);
         log.info("event=admin_call action=dlq_replay_one path=/admin/dlq/{}/replay notificationId={}", safeId, safeId);
         var record = sentRepo.findById(notificationId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "DLQ entry not found: " + notificationId));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "DLQ entry not found: " + safeId));
 
         String status = record.getStatus();
         if (!SentNotificationStatus.FAILED_PERMANENT.name().equals(status) || !Boolean.TRUE.equals(record.getInDlq())) {
@@ -249,6 +251,30 @@ public class AdminDlqController {
             }
             return null;
         });
+    }
+
+    private String maskDlqPayload(String rawPayload) {
+        if (rawPayload == null || rawPayload.isBlank()) {
+            return rawPayload;
+        }
+        try {
+            var node = objectMapper.readTree(rawPayload);
+            if (node instanceof ObjectNode obj) {
+                var chatIdNode = obj.get("chatId");
+                if (chatIdNode != null && !chatIdNode.isNull()) {
+                    if (chatIdNode.isIntegralNumber()) {
+                        obj.put("chatId", LogMasker.maskChatId(chatIdNode.asLong()));
+                    } else {
+                        String text = chatIdNode.asText();
+                        obj.put("chatId", "***" + text.substring(Math.max(0, text.length() - 4)));
+                    }
+                }
+                return objectMapper.writeValueAsString(obj);
+            }
+        } catch (Exception ignored) {
+            // Non-JSON payload fallback
+        }
+        return logMasker.mask(rawPayload);
     }
 
     private boolean matchesNotificationId(byte[] body, String notificationId) {

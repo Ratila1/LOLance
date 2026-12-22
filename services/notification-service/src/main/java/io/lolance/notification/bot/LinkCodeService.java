@@ -22,6 +22,24 @@ public class LinkCodeService {
     }
 
     @Transactional
+    public LinkCodeResult.Success findActiveOrIssue(UUID playerId) {
+        var existing = dsl.select(LINK_CODES.CODE, LINK_CODES.EXPIRES_AT)
+                .from(LINK_CODES)
+                .where(LINK_CODES.PLAYER_ID.eq(playerId))
+                .and(LINK_CODES.EXPIRES_AT.greaterThan(Instant.now()))
+                .orderBy(LINK_CODES.EXPIRES_AT.desc())
+                .limit(1)
+                .fetchOne();
+        if (existing != null) {
+            return new LinkCodeResult.Success(
+                    existing.get(LINK_CODES.CODE),
+                    existing.get(LINK_CODES.EXPIRES_AT)
+            );
+        }
+        return issue(playerId);
+    }
+
+    @Transactional
     public LinkCodeResult.Success issue(UUID playerId) {
         // Delete old codes for this player
         dsl.deleteFrom(LINK_CODES)
