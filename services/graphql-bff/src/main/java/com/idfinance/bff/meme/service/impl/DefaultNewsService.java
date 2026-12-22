@@ -1,5 +1,6 @@
 package com.idfinance.bff.meme.service.impl;
 
+import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.meme.dto.news.NewsDto;
 import com.idfinance.bff.meme.dto.page.PageDto;
 import com.idfinance.bff.meme.client.NewsClient;
@@ -22,19 +23,28 @@ public class DefaultNewsService implements NewsService {
     @Override
     @CircuitBreaker(name = "meme-service")
     @Retry(name = "meme-service")
-    public PageDto<NewsDto> getNews(String ticker, int page, int size) {
+    public PageDto<NewsDto> getNews(AuthContext auth, String ticker, int page, int size) {
         validator.validatePagination(page, size);
         validator.validateNewsTicker(ticker);
         String normalizedTicker = ticker != null ? ticker.trim() : null;
-        return newsClient.getNews(normalizedTicker, page, size);
+        return newsClient.getNews(
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                normalizedTicker,
+                page,
+                size
+        );
     }
 
     @Override
     @CircuitBreaker(name = "meme-service")
-    @Retry(name = "meme-service")
-    public int syncNews(String adminToken) {
+    public int syncNews(AuthContext auth, String adminToken) {
         validator.validateAdminToken(adminToken);
-        Map<String, Integer> result = newsClient.syncNews(adminToken);
+        Map<String, Integer> result = newsClient.syncNews(
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                adminToken
+        );
         return result != null ? result.getOrDefault("synced", 0) : 0;
     }
 }

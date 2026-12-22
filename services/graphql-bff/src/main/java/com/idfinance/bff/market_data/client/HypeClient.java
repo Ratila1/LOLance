@@ -14,6 +14,7 @@ public interface HypeClient {
 
     @GetExchange("/api/hype/{ticker}")
     HypeDto getHype(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
             @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @PathVariable("ticker") String ticker,
             @RequestParam(value = "window", defaultValue = "15m") String window
@@ -21,6 +22,7 @@ public interface HypeClient {
 
     @GetExchange("/api/hype")
     HypeBatchDto getHypeBatch(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
             @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @RequestParam("tickers") String tickers,
             @RequestParam(value = "window", defaultValue = "15m") String window
@@ -28,6 +30,7 @@ public interface HypeClient {
 
     @GetExchange("/api/hype/{ticker}/series")
     HypeSeriesDto getHypeSeries(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
             @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @PathVariable("ticker") String ticker,
             @RequestParam(value = "window", defaultValue = "1h") String window,

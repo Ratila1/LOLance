@@ -84,7 +84,7 @@ class ApiExceptionResolverTest {
     }
 
     @Test
-    void serverErrorPassesThroughUpstreamProblemDetails() {
+    void serverErrorProducesSanitizedTransientExceptionWithTraceId() {
         MockClientHttpResponse response = response(
                 HttpStatus.BAD_GATEWAY,
                 MediaType.APPLICATION_PROBLEM_JSON,
@@ -100,59 +100,58 @@ class ApiExceptionResolverTest {
         Throwable thrown = catchThrowable(
                 () -> resolver.toExchangeApiException(null, response));
 
-        assertThat(thrown).isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
-            assertThat(ex.getStatus()).isEqualTo(502);
-            assertThat(ex.getType()).isEqualTo("https://errors.example.com/upstream-failure");
-            assertThat(ex.getTitle()).isEqualTo("Upstream failure");
-            assertThat(ex.getDetail()).isEqualTo("Upstream database unavailable");
-            assertThat(ex.getInstance()).isEqualTo("/api/memes/STONKS");
-            assertThat(ex.getCode()).isEqualTo("STORAGE_ERROR");
+        assertThat(thrown).isInstanceOfSatisfying(TransientUpstreamException.class, ex -> {
+            assertThat(ex.getKind()).isEqualTo(TransientUpstreamException.Kind.UNAVAILABLE);
+            assertThat(ex.getHttpStatus()).isEqualTo(503);
+            assertThat(ex.getCode()).isEqualTo("UPSTREAM_UNAVAILABLE");
             assertThat(ex.getTraceId()).isEqualTo("trace-5xx");
-            assertThat(ex.getMessage()).isEqualTo("Upstream database unavailable");
+            assertThat(ex.getMessage()).isEqualTo("Upstream service is unavailable");
+            assertThat(ex.getCause()).isNull();
             assertThat(ex.getExtensions())
-                    .containsEntry("type", "https://errors.example.com/upstream-failure")
-                    .containsEntry("title", "Upstream failure")
-                    .containsEntry("status", 502)
-                    .containsEntry("detail", "Upstream database unavailable")
-                    .containsEntry("instance", "/api/memes/STONKS")
-                    .containsEntry("httpStatus", 502)
-                    .containsEntry("code", "STORAGE_ERROR")
-                    .containsEntry("traceId", "trace-5xx");
+                    .containsEntry("type", "about:blank")
+                    .containsEntry("title", "Service Unavailable")
+                    .containsEntry("status", 503)
+                    .containsEntry("detail", "Upstream service is unavailable")
+                    .containsEntry("httpStatus", 503)
+                    .containsEntry("code", "UPSTREAM_UNAVAILABLE")
+                    .containsEntry("traceId", "trace-5xx")
+                    .doesNotContainValue("Upstream database unavailable")
+                    .doesNotContainValue("STORAGE_ERROR")
+                    .doesNotContainValue("/api/memes/STONKS")
+                    .doesNotContainValue("https://errors.example.com/upstream-failure");
         });
-        assertThat(thrown).isNotInstanceOf(TransientUpstreamException.class);
+        assertThat(thrown).isNotInstanceOf(ExchangeApiException.class);
     }
 
     @Test
-    void serverErrorWithNonJsonBodyStillProducesExchangeApiException() {
+    void serverErrorWithNonJsonBodyDoesNotExposeRawBody() {
         MockClientHttpResponse response = response(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 MediaType.TEXT_PLAIN,
-                "upstream service unavailable"
+                "database at internal-secret-host:5432 failed"
         );
 
         Throwable thrown = catchThrowable(
                 () -> resolver.toExchangeApiException(null, response));
 
-        assertThat(thrown).isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
-            assertThat(ex.getStatus()).isEqualTo(503);
-            assertThat(ex.getTitle()).isEqualTo("HTTP 503");
-            assertThat(ex.getDetail()).isEqualTo("upstream service unavailable");
-            assertThat(ex.getCode()).isNull();
+        assertThat(thrown).isInstanceOfSatisfying(TransientUpstreamException.class, ex -> {
+            assertThat(ex.getKind()).isEqualTo(TransientUpstreamException.Kind.UNAVAILABLE);
+            assertThat(ex.getHttpStatus()).isEqualTo(503);
+            assertThat(ex.getCode()).isEqualTo("UPSTREAM_UNAVAILABLE");
             assertThat(ex.getTraceId()).isNull();
+            assertThat(ex.getMessage()).isEqualTo("Upstream service is unavailable");
+            assertThat(ex.getMessage()).doesNotContain("internal-secret-host");
             assertThat(ex.getExtensions())
-                    .containsEntry("type", "about:blank")
-                    .containsEntry("title", "HTTP 503")
                     .containsEntry("status", 503)
-                    .containsEntry("detail", "upstream service unavailable")
-                    .containsEntry("httpStatus", 503)
-                    .doesNotContainKey("code")
-                    .doesNotContainKey("traceId");
+                    .containsEntry("code", "UPSTREAM_UNAVAILABLE")
+                    .doesNotContainKey("traceId")
+                    .doesNotContainValue("database at internal-secret-host:5432 failed");
         });
-        assertThat(thrown).isNotInstanceOf(TransientUpstreamException.class);
+        assertThat(thrown).isNotInstanceOf(ExchangeApiException.class);
     }
 
     @Test
-    void serverErrorWithEmptyBodyStillProducesExchangeApiException() {
+    void serverErrorWithEmptyBodyProducesSanitizedTransientException() {
         MockClientHttpResponse response = response(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 MediaType.APPLICATION_PROBLEM_JSON,
@@ -162,15 +161,37 @@ class ApiExceptionResolverTest {
         Throwable thrown = catchThrowable(
                 () -> resolver.toExchangeApiException(null, response));
 
-        assertThat(thrown).isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
-            assertThat(ex.getStatus()).isEqualTo(500);
-            assertThat(ex.getTitle()).isEqualTo("HTTP 500");
-            assertThat(ex.getDetail()).isNull();
+        assertThat(thrown).isInstanceOfSatisfying(TransientUpstreamException.class, ex -> {
+            assertThat(ex.getKind()).isEqualTo(TransientUpstreamException.Kind.UNAVAILABLE);
+            assertThat(ex.getHttpStatus()).isEqualTo(503);
+            assertThat(ex.getCode()).isEqualTo("UPSTREAM_UNAVAILABLE");
+            assertThat(ex.getTraceId()).isNull();
+            assertThat(ex.getMessage()).isEqualTo("Upstream service is unavailable");
             assertThat(ex.getExtensions())
-                    .containsEntry("title", "HTTP 500")
-                    .containsEntry("status", 500)
-                    .containsEntry("httpStatus", 500)
-                    .doesNotContainKey("detail");
+                    .containsEntry("title", "Service Unavailable")
+                    .containsEntry("status", 503)
+                    .containsEntry("detail", "Upstream service is unavailable")
+                    .doesNotContainKey("traceId");
+        });
+        assertThat(thrown).isNotInstanceOf(ExchangeApiException.class);
+    }
+
+    @Test
+    void gatewayTimeoutProducesTransientTimeoutException() {
+        MockClientHttpResponse response = response(
+                HttpStatus.GATEWAY_TIMEOUT,
+                MediaType.APPLICATION_PROBLEM_JSON,
+                "{\"traceId\":\"trace-504\"}"
+        );
+
+        Throwable thrown = catchThrowable(
+                () -> resolver.toExchangeApiException(null, response));
+
+        assertThat(thrown).isInstanceOfSatisfying(TransientUpstreamException.class, ex -> {
+            assertThat(ex.getKind()).isEqualTo(TransientUpstreamException.Kind.TIMEOUT);
+            assertThat(ex.getHttpStatus()).isEqualTo(504);
+            assertThat(ex.getCode()).isEqualTo("UPSTREAM_TIMEOUT");
+            assertThat(ex.getTraceId()).isEqualTo("trace-504");
         });
     }
 

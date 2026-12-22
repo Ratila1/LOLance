@@ -16,8 +16,8 @@ import java.time.Duration;
 @RequiredArgsConstructor
 public class MemeClientConfig {
 
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
-    private static final Duration RESPONSE_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration RESPONSE_TIMEOUT = Duration.ofSeconds(5);
 
     private final HttpClientBuilder httpClientBuilder;
 

@@ -11,6 +11,7 @@ public interface LeaderboardClient {
 
     @GetExchange("/api/leaderboard")
     LeaderboardDto getLeaderboard(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
             @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @RequestParam(value = "limit", defaultValue = "50") int limit
     );

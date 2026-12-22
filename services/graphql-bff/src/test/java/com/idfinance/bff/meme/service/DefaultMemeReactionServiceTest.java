@@ -3,6 +3,7 @@ package com.idfinance.bff.meme.service;
 import com.idfinance.bff.core.domain.ForecastDirection;
 import com.idfinance.bff.core.domain.ReactionType;
 import com.idfinance.bff.core.domain.TrendPhase;
+import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.meme.dto.meme.MemeAnalyticsDto;
 import com.idfinance.bff.meme.dto.meme.MemeReactionRequest;
 import com.idfinance.bff.meme.dto.meme.SpecReactionRequest;
@@ -28,6 +29,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class DefaultMemeReactionServiceTest {
 
+    private static final AuthContext AUTH = new AuthContext("Bearer user-token", "user-api-key");
+
     @Mock
     private MemeReactionClient memeReactionClient;
 
@@ -41,11 +44,12 @@ class DefaultMemeReactionServiceTest {
     @Test
     void publishReactionReturnsTrueOnAccepted() {
         SpecReactionRequest request = new SpecReactionRequest(ReactionType.LIKE, 5, "web");
-        when(memeReactionClient.publishReaction("internal-token", "STONKS", request))
+        when(memeReactionClient.publishReaction("Bearer user-token", "user-api-key", "internal-token", "STONKS", request))
                 .thenReturn(ResponseEntity.accepted().build());
 
-        assertThat(service.publishReaction("internal-token", "STONKS", request)).isTrue();
-        verify(memeReactionClient).publishReaction("internal-token", "STONKS", request);
+        assertThat(service.publishReaction(AUTH, "internal-token", "STONKS", request)).isTrue();
+        verify(memeReactionClient).publishReaction(
+                "Bearer user-token", "user-api-key", "internal-token", "STONKS", request);
     }
 
     @Test
@@ -53,7 +57,7 @@ class DefaultMemeReactionServiceTest {
         UUID id = UUID.randomUUID();
 
         assertThatThrownBy(() -> service.recordReactions(
-                "internal-token", id, new MemeReactionRequest(-1, 0, 0)))
+                AUTH, "internal-token", id, new MemeReactionRequest(-1, 0, 0)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("reaction");
         verifyNoInteractions(memeReactionClient);
@@ -66,9 +70,10 @@ class DefaultMemeReactionServiceTest {
         MemeAnalyticsDto analytics = new MemeAnalyticsDto(
                 id, "STONKS", 10, 2, 1, 0L, 12.0,
                 TrendPhase.RISING, 20.0, ForecastDirection.UP, List.of());
-        when(memeReactionClient.recordReactions("internal-token", id, request)).thenReturn(analytics);
+        when(memeReactionClient.recordReactions(
+                "Bearer user-token", "user-api-key", "internal-token", id, request)).thenReturn(analytics);
 
-        assertThat(service.recordReactions("internal-token", id, request)).isSameAs(analytics);
+        assertThat(service.recordReactions(AUTH, "internal-token", id, request)).isSameAs(analytics);
     }
 
     @Test
@@ -76,7 +81,7 @@ class DefaultMemeReactionServiceTest {
         SpecReactionRequest request = new SpecReactionRequest(
                 ReactionType.LIKE, 5, "x".repeat(256));
 
-        assertThatThrownBy(() -> service.publishReaction("internal-token", "STONKS", request))
+        assertThatThrownBy(() -> service.publishReaction(AUTH, "internal-token", "STONKS", request))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("source");
         verifyNoInteractions(memeReactionClient);

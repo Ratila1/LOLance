@@ -1,5 +1,6 @@
 package com.idfinance.bff.meme.service;
 
+import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.meme.dto.meme.CreateMemeRequest;
 import com.idfinance.bff.meme.dto.meme.MemeDto;
 import com.idfinance.bff.meme.dto.page.PageDto;
@@ -20,9 +21,9 @@ public interface MemeService {
 
     MemeDto getMeme(UUID id);
 
-    MemeDto createMeme(String adminToken, String internalToken, CreateMemeRequest request);
+    MemeDto createMeme(String adminToken, String internalToken, AuthContext auth, CreateMemeRequest request);
 
-    boolean archiveMeme(String adminToken, String internalToken, UUID id);
+    boolean archiveMeme(String adminToken, String internalToken, AuthContext auth, UUID id);
 
     int syncStarterMemes(String adminToken);
 

@@ -17,7 +17,7 @@ public interface PortfolioClient {
             @RequestHeader(value = "X-API-Key", required = false) String apiKey
     );
 
-    @GetExchange("/api/internal/reconcile/portfolios")
+    @GetExchange("/internal/reconcile/portfolios")
     List<PortfolioReconcileEntryDto> reconcilePortfolios(
             @RequestHeader("X-Internal-Token") String internalToken
     );

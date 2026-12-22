@@ -1,5 +1,7 @@
 package com.idfinance.bff.market_data;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
@@ -51,6 +53,9 @@ class MarketDataBffIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private CircuitBreakerRegistry circuitBreakerRegistry;
+
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         startServer();
@@ -60,6 +65,7 @@ class MarketDataBffIntegrationTest {
     @BeforeEach
     void clearRequests() {
         REQUESTS.clear();
+        circuitBreakerRegistry.getAllCircuitBreakers().forEach(CircuitBreaker::reset);
     }
 
     @AfterAll
@@ -89,7 +95,7 @@ class MarketDataBffIntegrationTest {
     void marketQuotesForwardsApiKeyAndDecodesResponse() throws Exception {
         Map<String, Object> response = graphql(
                 "query { marketQuotes { ticker lastPriceMinor change1mPct change15mPct volume15m asOf } }",
-                Map.of("X-API-Key", "client-key")
+                Map.of("Authorization", "Bearer client-jwt", "X-API-Key", "client-key")
         );
 
         assertThat(errors(response)).isEmpty();
@@ -107,6 +113,7 @@ class MarketDataBffIntegrationTest {
         assertThat(request.method()).isEqualTo("GET");
         assertThat(request.path()).isEqualTo("/api/quotes");
         assertThat(request.query()).isNullOrEmpty();
+        assertThat(request.header("Authorization")).isEqualTo("Bearer client-jwt");
         assertThat(request.header("X-API-Key")).isEqualTo("client-key");
     }
 
@@ -377,7 +384,7 @@ class MarketDataBffIntegrationTest {
     }
 
     @Test
-    void downstreamProblemDetailsPassThroughWithoutRetry() throws Exception {
+    void downstream5xxIsSanitizedAndRetriedOnlyForReadOperation() throws Exception {
         Map<String, Object> clientErrorResponse = graphql(
                 "query { marketHype(ticker: \"FAIL\") { ticker } }",
                 Map.of()
@@ -407,17 +414,18 @@ class MarketDataBffIntegrationTest {
 
         List<Map<String, Object>> serverErrors = errors(serverErrorResponse);
         assertThat(serverErrors).hasSize(1);
-        assertThat(serverErrors.getFirst().get("message")).isEqualTo("ClickHouse unavailable");
+        assertThat(serverErrors.getFirst().get("message")).isEqualTo("Upstream service is unavailable");
         Map<String, Object> serverExtensions = extensions(serverErrors.getFirst());
         assertThat(serverExtensions)
-                .containsEntry("title", "Internal market failure")
-                .containsEntry("status", 500)
-                .containsEntry("detail", "ClickHouse unavailable")
-                .containsEntry("httpStatus", 500)
-                .containsEntry("code", "SOURCE_UNAVAILABLE")
-                .containsEntry("traceId", "trace-500");
-        assertThat(REQUESTS).hasSize(1);
-        assertThat(REQUESTS.getFirst().path()).isEqualTo("/api/leaderboard");
+                .containsEntry("title", "Service Unavailable")
+                .containsEntry("status", 503)
+                .containsEntry("detail", "Upstream service is unavailable")
+                .containsEntry("httpStatus", 503)
+                .containsEntry("code", "UPSTREAM_UNAVAILABLE")
+                .containsEntry("traceId", "trace-500")
+                .doesNotContainValue("ClickHouse unavailable");
+        assertThat(REQUESTS).hasSize(2);
+        assertThat(REQUESTS).allSatisfy(request -> assertThat(request.path()).isEqualTo("/api/leaderboard"));
     }
 
     private void assertValidationError(String query, String expectedMessagePart) throws Exception {

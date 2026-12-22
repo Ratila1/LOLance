@@ -47,7 +47,6 @@ public class DefaultInstrumentService implements InstrumentService {
 
     @Override
     @CircuitBreaker(name = "exchange-service")
-    @Retry(name = "exchange-service")
     public InstrumentDto registerInstrument(String adminToken, CreateInstrumentRequest request) {
         validator.validateTicker(request.ticker());
         return instrumentClient.registerInstrument(adminToken, request);

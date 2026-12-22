@@ -22,6 +22,13 @@ public class DefaultMoversService implements MoversService {
     @Retry(name = "market-data-service")
     public MoversDto getTopMovers(AuthContext auth, String window, String by, int limit, int offset) {
         validator.validateTopMovers(window, by, limit, offset);
-        return moversClient.getTopMovers(auth.apiKey(), window, by, limit, offset);
+        return moversClient.getTopMovers(
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                window,
+                by,
+                limit,
+                offset
+        );
     }
 }

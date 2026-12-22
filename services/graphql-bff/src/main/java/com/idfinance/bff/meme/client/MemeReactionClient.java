@@ -17,6 +17,8 @@ public interface MemeReactionClient {
 
     @PostExchange("/api/memes/{idOrTicker}/reactions")
     ResponseEntity<Void> publishReaction(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @RequestHeader(value = "X-Internal-Token", required = false) String internalToken,
             @PathVariable("idOrTicker") String idOrTicker,
             @RequestBody SpecReactionRequest request
@@ -24,6 +26,8 @@ public interface MemeReactionClient {
 
     @PostExchange("/api/v1/memes/{id}/reactions")
     MemeAnalyticsDto recordReactions(
+            @RequestHeader(value = "Authorization", required = false) String bearerToken,
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @RequestHeader(value = "X-Internal-Token", required = false) String internalToken,
             @PathVariable("id") UUID id,
             @RequestBody MemeReactionRequest request

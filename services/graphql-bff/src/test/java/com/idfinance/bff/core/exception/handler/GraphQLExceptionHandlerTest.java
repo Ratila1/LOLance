@@ -132,7 +132,7 @@ class GraphQLExceptionHandlerTest {
     }
 
     @Test
-    void upstream5xxProblemDetailsArePassedThrough() {
+    void upstream5xxProblemDetailsAreSanitized() {
         ExchangeApiException ex = new ExchangeApiException(
                 502, "STORAGE_ERROR", "Upstream failure", "Upstream database unavailable",
                 "trace-5xx", new HttpHeaders(), "https://errors.example.com/upstream-failure", "/api/memes/STONKS");
@@ -141,16 +141,19 @@ class GraphQLExceptionHandlerTest {
 
         assertThat(error).isNotNull();
         assertThat(error.getErrorType()).isEqualTo(ErrorType.DataFetchingException);
-        assertThat(error.getMessage()).isEqualTo("Upstream database unavailable");
+        assertThat(error.getMessage()).isEqualTo("Upstream service is unavailable");
+        assertThat(error.getMessage()).doesNotContain("database");
         assertThat(error.getExtensions())
-                .containsEntry("type", "https://errors.example.com/upstream-failure")
-                .containsEntry("title", "Upstream failure")
-                .containsEntry("status", 502)
-                .containsEntry("detail", "Upstream database unavailable")
-                .containsEntry("instance", "/api/memes/STONKS")
-                .containsEntry("code", "STORAGE_ERROR")
-                .containsEntry("httpStatus", 502)
-                .containsEntry("traceId", "trace-5xx");
+                .containsEntry("type", "about:blank")
+                .containsEntry("title", "Service Unavailable")
+                .containsEntry("status", 503)
+                .containsEntry("detail", "Upstream service is unavailable")
+                .containsEntry("code", "UPSTREAM_UNAVAILABLE")
+                .containsEntry("httpStatus", 503)
+                .containsEntry("traceId", "trace-5xx")
+                .doesNotContainKey("instance")
+                .doesNotContainValue("Upstream database unavailable")
+                .doesNotContainValue("https://errors.example.com/upstream-failure");
         assertThat(error.getPath()).containsExactly("memes");
     }
 

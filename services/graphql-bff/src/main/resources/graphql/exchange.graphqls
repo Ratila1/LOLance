@@ -78,6 +78,8 @@ type Instrument {
     lastPriceMinor: Long!
     totalShares: Long!
     listedAt: String!
+    meme: Meme
+    marketQuote: MarketQuote
 }
 
 type InstrumentPage {
@@ -138,6 +140,21 @@ type Position {
     quantity: Long!
     reservedQuantity: Long!
     avgPriceMinor: Long!
+    meme: Meme
+    marketQuote: MarketQuote
+    hype(window: String = "15m"): Hype
+}
+
+type TickerLive {
+    ticker: String!
+    orderBook: OrderBook
+    trades: [Trade!]
+}
+
+type AccountSummary {
+    portfolio: Portfolio
+    orders: [Order!]
+    trades: [Trade!]
 }
 
 type Portfolio {
@@ -201,6 +218,8 @@ extend type Query {
     portfolio: Portfolio!
     me: PlayerMe!
     reconcilePortfolios: [PortfolioReconcileEntry!]!
+    accountSummary(ordersStatus: OrderFilterStatus = ALL, ordersSize: Int! = 100, tradesSize: Int! = 50): AccountSummary!
+    tickerLive(ticker: String!, depth: Int! = 5, tradeSize: Int! = 10): TickerLive!
 }
 
 extend type Mutation {

@@ -1,5 +1,6 @@
 package com.idfinance.bff.meme.service;
 
+import com.idfinance.bff.exchange.dto.auth.AuthContext;
 import com.idfinance.bff.meme.dto.meme.MemeDetailDto;
 import com.idfinance.bff.meme.dto.meme.ViralitySnapshotDto;
 import com.idfinance.bff.meme.client.MemeAnalyticsClient;
@@ -23,6 +24,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class DefaultMemeAnalyticsServiceTest {
 
+    private static final AuthContext AUTH = new AuthContext("Bearer token", "api-key");
+
     @Mock
     private MemeAnalyticsClient memeAnalyticsClient;
 
@@ -37,17 +40,17 @@ class DefaultMemeAnalyticsServiceTest {
     void getMemeDetailDelegatesToClient() {
         UUID id = UUID.randomUUID();
         MemeDetailDto detail = new MemeDetailDto(null, List.of());
-        when(memeAnalyticsClient.getMemeDetail(id, 20)).thenReturn(detail);
+        when(memeAnalyticsClient.getMemeDetail("Bearer token", "api-key", id, 20)).thenReturn(detail);
 
-        assertThat(service.getMemeDetail(id, 20)).isSameAs(detail);
-        verify(memeAnalyticsClient).getMemeDetail(id, 20);
+        assertThat(service.getMemeDetail(AUTH, id, 20)).isSameAs(detail);
+        verify(memeAnalyticsClient).getMemeDetail("Bearer token", "api-key", id, 20);
     }
 
     @Test
     void getMemeAnalyticsRejectsInvalidHistoryLimit() {
         UUID id = UUID.randomUUID();
 
-        assertThatThrownBy(() -> service.getMemeAnalytics(id, 201))
+        assertThatThrownBy(() -> service.getMemeAnalytics(AUTH, id, 201))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("historyLimit");
         verifyNoInteractions(memeAnalyticsClient);
@@ -57,9 +60,9 @@ class DefaultMemeAnalyticsServiceTest {
     void getViralityHistoryDelegatesToClient() {
         UUID id = UUID.randomUUID();
         List<ViralitySnapshotDto> history = List.of();
-        when(memeAnalyticsClient.getViralityHistory(id, 50)).thenReturn(history);
+        when(memeAnalyticsClient.getViralityHistory("Bearer token", "api-key", id, 50)).thenReturn(history);
 
-        assertThat(service.getViralityHistory(id, 50)).isSameAs(history);
-        verify(memeAnalyticsClient).getViralityHistory(id, 50);
+        assertThat(service.getViralityHistory(AUTH, id, 50)).isSameAs(history);
+        verify(memeAnalyticsClient).getViralityHistory("Bearer token", "api-key", id, 50);
     }
 }

@@ -39,14 +39,16 @@ class DefaultCandleServiceTest {
         List<CandleDto> candles = List.of(new CandleDto(
                 "PEPE", "5m", "2026-01-01T00:00:00Z", 100, 120, 90, 110, 50, 5));
         when(candleClient.getCandles(
-                "api-key", "PEPE", "5m", "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", 250))
+                "Bearer token", "api-key", "PEPE", "5m",
+                "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", 250))
                 .thenReturn(candles);
 
         assertThat(service.getCandles(
                 AUTH, "PEPE", "5m", "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", 250))
                 .isSameAs(candles);
         verify(candleClient).getCandles(
-                "api-key", "PEPE", "5m", "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", 250);
+                "Bearer token", "api-key", "PEPE", "5m",
+                "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", 250);
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.idfinance.bff.market_data.client;
 
 import com.idfinance.bff.core.exception.ExchangeApiException;
+import com.idfinance.bff.core.exception.TransientUpstreamException;
 import com.idfinance.bff.core.util.ApiExceptionResolver;
 import com.idfinance.bff.core.util.HttpClientBuilder;
 import com.idfinance.bff.market_data.dto.candle.CandleDto;
@@ -73,7 +74,7 @@ class MarketDataClientsTest {
 
     @Test
     void getQuotesDecodesResponseAndForwardsApiKey() {
-        List<MarketQuoteDto> quotes = quoteClient.getQuotes("secret-key");
+        List<MarketQuoteDto> quotes = quoteClient.getQuotes("Bearer jwt-token", "secret-key");
 
         assertThat(quotes).containsExactly(
                 new MarketQuoteDto("PEPE", 12345L, 1.5, -2.25, 1000L, "2026-01-01T00:00:00Z"));
@@ -81,22 +82,24 @@ class MarketDataClientsTest {
         assertThat(request.method()).isEqualTo("GET");
         assertThat(request.path()).isEqualTo("/api/quotes");
         assertThat(request.query()).isNullOrEmpty();
+        assertThat(request.header("Authorization")).isEqualTo("Bearer jwt-token");
         assertThat(request.header("X-API-Key")).isEqualTo("secret-key");
     }
 
     @Test
     void getQuotesOmitsApiKeyHeaderWhenNull() {
-        quoteClient.getQuotes(null);
+        quoteClient.getQuotes(null, null);
 
         CapturedRequest request = lastRequest();
         assertThat(request.path()).isEqualTo("/api/quotes");
+        assertThat(request.header("Authorization")).isNull();
         assertThat(request.header("X-API-Key")).isNull();
     }
 
     @Test
     void getCandlesSendsPathAndQueryParametersAndDecodesResponse() {
         List<CandleDto> candles = candleClient.getCandles(
-                "secret-key", "PEPE", "5m", "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", 250);
+                "Bearer jwt-token", "secret-key", "PEPE", "5m", "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", 250);
 
         assertThat(candles).containsExactly(new CandleDto(
                 "PEPE", "5m", "2026-01-01T00:00:00Z", 100, 120, 90, 110, 50, 5));
@@ -107,12 +110,13 @@ class MarketDataClientsTest {
                 .containsEntry("from", "2026-01-01T00:00:00Z")
                 .containsEntry("to", "2026-01-01T01:00:00Z")
                 .containsEntry("limit", "250");
+        assertThat(request.header("Authorization")).isEqualTo("Bearer jwt-token");
         assertThat(request.header("X-API-Key")).isEqualTo("secret-key");
     }
 
     @Test
     void getCandlesOmitsOptionalRangeParametersAndSendsDefaults() {
-        candleClient.getCandles("secret-key", "PEPE", "1m", null, null, 100);
+        candleClient.getCandles("Bearer jwt-token", "secret-key", "PEPE", "1m", null, null, 100);
 
         CapturedRequest request = lastRequest();
         assertThat(request.path()).isEqualTo("/api/candles/PEPE");
@@ -124,7 +128,7 @@ class MarketDataClientsTest {
 
     @Test
     void getHypeDecodesResponseAndSendsQuery() {
-        HypeDto hype = hypeClient.getHype("secret-key", "PEPE", "15m");
+        HypeDto hype = hypeClient.getHype("Bearer jwt-token", "secret-key", "PEPE", "15m");
 
         assertThat(hype).isEqualTo(new HypeDto(
                 "PEPE", "15m", 10.5, 3, 1.25, 2.0, "VIRAL",
@@ -133,12 +137,13 @@ class MarketDataClientsTest {
         CapturedRequest request = lastRequest();
         assertThat(request.path()).isEqualTo("/api/hype/PEPE");
         assertThat(request.queryParams()).containsEntry("window", "15m");
+        assertThat(request.header("Authorization")).isEqualTo("Bearer jwt-token");
         assertThat(request.header("X-API-Key")).isEqualTo("secret-key");
     }
 
     @Test
     void getHypeBatchSendsCommaJoinedTickersAndDecodesItems() {
-        HypeBatchDto batch = hypeClient.getHypeBatch("secret-key", "PEPE,DOGE", "15m");
+        HypeBatchDto batch = hypeClient.getHypeBatch("Bearer jwt-token", "secret-key", "PEPE,DOGE", "15m");
 
         assertThat(batch.items()).hasSize(2);
         assertThat(batch.items().getFirst().ticker()).isEqualTo("PEPE");
@@ -148,12 +153,13 @@ class MarketDataClientsTest {
         assertThat(request.queryParams())
                 .containsEntry("tickers", "PEPE,DOGE")
                 .containsEntry("window", "15m");
+        assertThat(request.header("Authorization")).isEqualTo("Bearer jwt-token");
         assertThat(request.header("X-API-Key")).isEqualTo("secret-key");
     }
 
     @Test
     void getHypeSeriesDecodesPointsAndSendsQuery() {
-        HypeSeriesDto series = hypeClient.getHypeSeries("secret-key", "PEPE", "1h", "5m");
+        HypeSeriesDto series = hypeClient.getHypeSeries("Bearer jwt-token", "secret-key", "PEPE", "1h", "5m");
 
         assertThat(series).isEqualTo(new HypeSeriesDto("PEPE", "5m", List.of(
                 new HypePointDto("2026-01-01T00:00:00Z", 12.5),
@@ -163,12 +169,13 @@ class MarketDataClientsTest {
         assertThat(request.queryParams())
                 .containsEntry("window", "1h")
                 .containsEntry("step", "5m");
+        assertThat(request.header("Authorization")).isEqualTo("Bearer jwt-token");
         assertThat(request.header("X-API-Key")).isEqualTo("secret-key");
     }
 
     @Test
     void getTopMoversDecodesItemsAndSendsQuery() {
-        MoversDto movers = moversClient.getTopMovers("secret-key", "15m", "hype", 10, 2);
+        MoversDto movers = moversClient.getTopMovers("Bearer jwt-token", "secret-key", "15m", "hype", 10, 2);
 
         assertThat(movers).isEqualTo(new MoversDto("15m", List.of(
                 new MoverDto("PEPE", 5.0, 12345L, 10.5, 2.0, "VIRAL"))));
@@ -179,12 +186,13 @@ class MarketDataClientsTest {
                 .containsEntry("by", "hype")
                 .containsEntry("limit", "10")
                 .containsEntry("offset", "2");
+        assertThat(request.header("Authorization")).isEqualTo("Bearer jwt-token");
         assertThat(request.header("X-API-Key")).isEqualTo("secret-key");
     }
 
     @Test
     void getLeaderboardDecodesEntriesAndSendsLimitedQuery() {
-        LeaderboardDto leaderboard = leaderboardClient.getLeaderboard("secret-key", 50);
+        LeaderboardDto leaderboard = leaderboardClient.getLeaderboard("Bearer jwt-token", "secret-key", 50);
 
         assertThat(leaderboard.asOf()).isEqualTo("2026-01-01T00:00:00Z");
         assertThat(leaderboard.entries()).containsExactly(new LeaderboardEntryDto(
@@ -192,12 +200,13 @@ class MarketDataClientsTest {
         CapturedRequest request = lastRequest();
         assertThat(request.path()).isEqualTo("/api/leaderboard");
         assertThat(request.queryParams()).containsEntry("limit", "50");
+        assertThat(request.header("Authorization")).isEqualTo("Bearer jwt-token");
         assertThat(request.header("X-API-Key")).isEqualTo("secret-key");
     }
 
     @Test
     void clientErrorProblemDetailsPassThrough() {
-        assertThatThrownBy(() -> quoteClient.getQuotes("fail-400"))
+        assertThatThrownBy(() -> quoteClient.getQuotes("Bearer jwt-token", "fail-400"))
                 .isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
                     assertThat(ex.getStatus()).isEqualTo(400);
                     assertThat(ex.getCode()).isEqualTo("BAD_REQUEST");
@@ -215,21 +224,21 @@ class MarketDataClientsTest {
     }
 
     @Test
-    void serverErrorProblemDetailsPassThrough() {
-        assertThatThrownBy(() -> quoteClient.getQuotes("fail-500"))
-                .isInstanceOfSatisfying(ExchangeApiException.class, ex -> {
-                    assertThat(ex.getStatus()).isEqualTo(500);
-                    assertThat(ex.getCode()).isEqualTo("INTERNAL_ERROR");
-                    assertThat(ex.getTitle()).isEqualTo("Internal secret failure");
-                    assertThat(ex.getMessage()).isEqualTo("Database at internal-secret-host:5432 failed");
+    void serverErrorIsTranslatedToUnavailableTransientException() {
+        assertThatThrownBy(() -> quoteClient.getQuotes("Bearer jwt-token", "fail-500"))
+                .isInstanceOfSatisfying(TransientUpstreamException.class, ex -> {
+                    assertThat(ex.getKind()).isEqualTo(TransientUpstreamException.Kind.UNAVAILABLE);
+                    assertThat(ex.getHttpStatus()).isEqualTo(503);
+                    assertThat(ex.getCode()).isEqualTo("UPSTREAM_UNAVAILABLE");
                     assertThat(ex.getTraceId()).isEqualTo("trace-5xx");
+                    assertThat(ex.getMessage()).isEqualTo("Upstream service is unavailable");
                     assertThat(ex.getExtensions())
-                            .containsEntry("title", "Internal secret failure")
-                            .containsEntry("status", 500)
-                            .containsEntry("detail", "Database at internal-secret-host:5432 failed")
-                            .containsEntry("httpStatus", 500)
-                            .containsEntry("code", "INTERNAL_ERROR")
-                            .containsEntry("traceId", "trace-5xx");
+                            .containsEntry("status", 503)
+                            .containsEntry("httpStatus", 503)
+                            .containsEntry("code", "UPSTREAM_UNAVAILABLE")
+                            .containsEntry("traceId", "trace-5xx")
+                            .doesNotContainValue("Database at internal-secret-host:5432 failed")
+                            .doesNotContainValue("Internal secret failure");
                 });
     }
 

@@ -24,6 +24,14 @@ public class DefaultCandleService implements CandleService {
     @Retry(name = "market-data-service")
     public List<CandleDto> getCandles(AuthContext auth, String ticker, String interval, String from, String to, int limit) {
         validator.validateCandles(ticker, interval, from, to, limit);
-        return candleClient.getCandles(auth.apiKey(), ticker, interval, from, to, limit);
+        return candleClient.getCandles(
+                auth.normalizedBearer(),
+                auth.apiKey(),
+                ticker,
+                interval,
+                from,
+                to,
+                limit
+        );
     }
 }
