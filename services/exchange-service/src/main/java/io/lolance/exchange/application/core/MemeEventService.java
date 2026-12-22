@@ -393,63 +393,52 @@ public class MemeEventService {
     }
 
     private void insertPlayerRegisteredEvent(UUID playerId, String displayName, PlayerKind kind, long initialBalanceMinor, Instant now) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("eventId", UUID.randomUUID().toString());
-        payload.put("occurredAt", now.toString());
-        payload.put("schemaVersion", 1);
-        payload.put("playerId", playerId.toString());
-        payload.put("displayName", displayName);
-        payload.put("kind", kind.name());
-        payload.put("initialBalanceMinor", initialBalanceMinor);
-        insertOutbox(TOPIC_PLAYERS, playerId.toString(), "PlayerRegistered", payload, now);
+        var event = new io.lolance.contracts.events.PlayerRegistered(
+                UUID.randomUUID(), now, 1, playerId, displayName,
+                io.lolance.contracts.events.PlayerRegistered.PlayerKind.valueOf(kind.name()), initialBalanceMinor);
+        insertOutbox(TOPIC_PLAYERS, playerId.toString(), event, now);
     }
 
     private void insertOrderEvent(Order order, String eventType, String reason, Instant now) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("eventId", UUID.randomUUID().toString());
-        payload.put("eventType", eventType);
-        payload.put("schemaVersion", 1);
-        payload.put("occurredAt", now.toString());
-        payload.put("orderId", order.id().toString());
-        payload.put("playerId", order.playerId().toString());
-        payload.put("ticker", order.ticker());
-        payload.put("side", order.side().name());
-        payload.put("type", order.type().name());
-        payload.put("quantity", order.quantity());
-        payload.put("priceMinor", order.priceMinor());
-        payload.put("filledQuantity", order.filledQuantity());
-        payload.put("status", order.status().name());
-        payload.put("reason", reason);
-        insertOutbox(TOPIC_ORDERS, order.ticker(), eventType, payload, now);
+        UUID eventId = UUID.randomUUID();
+        var side = io.lolance.contracts.events.OrderSide.valueOf(order.side().name());
+        var type = io.lolance.contracts.events.OrderType.valueOf(order.type().name());
+        var status = io.lolance.contracts.events.OrderStatus.valueOf(order.status().name());
+        io.lolance.contracts.events.MemexEvent event = switch (eventType) {
+            case "OrderPlaced" -> new io.lolance.contracts.events.OrderPlaced(eventId, now, 1,
+                    order.id(), order.playerId(), order.ticker(), side, type, order.quantity(),
+                    order.priceMinor(), order.filledQuantity(), status, reason);
+            case "OrderPartiallyFilled" -> new io.lolance.contracts.events.OrderPartiallyFilled(eventId, now, 1,
+                    order.id(), order.playerId(), order.ticker(), side, type, order.quantity(),
+                    order.priceMinor(), order.filledQuantity(), status, reason);
+            case "OrderFilled" -> new io.lolance.contracts.events.OrderFilled(eventId, now, 1,
+                    order.id(), order.playerId(), order.ticker(), side, type, order.quantity(),
+                    order.priceMinor(), order.filledQuantity(), status, reason);
+            case "OrderCancelled" -> new io.lolance.contracts.events.OrderCancelled(eventId, now, 1,
+                    order.id(), order.playerId(), order.ticker(), side, type, order.quantity(),
+                    order.priceMinor(), order.filledQuantity(), status, reason);
+            case "OrderRejected" -> new io.lolance.contracts.events.OrderRejected(eventId, now, 1,
+                    order.id(), order.playerId(), order.ticker(), side, type, order.quantity(),
+                    order.priceMinor(), order.filledQuantity(), status, reason);
+            default -> throw new IllegalArgumentException("Unknown order event type: " + eventType);
+        };
+        insertOutbox(TOPIC_ORDERS, order.ticker(), event, now);
     }
 
     private void insertTradeEvent(Trade trade, Instant now) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("eventId", UUID.randomUUID().toString());
-        payload.put("eventType", "TradeExecuted");
-        payload.put("schemaVersion", 1);
-        payload.put("occurredAt", trade.executedAt().toString());
-        payload.put("tradeId", trade.id().toString());
-        payload.put("ticker", trade.ticker());
-        payload.put("sequence", trade.sequence());
-        payload.put("priceMinor", trade.priceMinor());
-        payload.put("quantity", trade.quantity());
-        payload.put("buyerId", trade.buyerId() == null ? null : trade.buyerId().toString());
-        payload.put("sellerId", trade.sellerId() == null ? null : trade.sellerId().toString());
-        payload.put("buyOrderId", trade.buyOrderId() == null ? null : trade.buyOrderId().toString());
-        payload.put("sellOrderId", trade.sellOrderId() == null ? null : trade.sellOrderId().toString());
-        payload.put("kind", trade.kind().name());
-        insertOutbox(TOPIC_TRADES, trade.ticker(), "TradeExecuted", payload, now);
+        var kind = io.lolance.contracts.events.TradeExecuted.TradeKind.valueOf(trade.kind().name());
+        var event = new io.lolance.contracts.events.TradeExecuted(
+                UUID.randomUUID(), trade.executedAt(), 1, trade.id(), trade.sequence(), trade.ticker(),
+                trade.priceMinor(), trade.quantity(), trade.buyerId(), trade.sellerId(),
+                trade.buyOrderId(), trade.sellOrderId(), kind);
+        insertOutbox(TOPIC_TRADES, trade.ticker(), event, now);
     }
 
-    private void insertOutbox(String topic, String key, String eventType, Map<String, Object> payload, Instant now) {
+    private void insertOutbox(String topic, String key, io.lolance.contracts.events.MemexEvent event, Instant now) {
         try {
-            // One UUID: outbox id == payload eventId == Kafka event-id header.
-            UUID eventId = UUID.randomUUID();
-            payload.put("eventId", eventId.toString());
-            String json = objectMapper.writeValueAsString(payload);
+            String json = objectMapper.writeValueAsString(event);
             String traceContext = traceContextPropagator.currentTraceparent();
-            outboxRepository.insert(OutboxMessage.pending(eventId, topic, key, eventType, json, traceContext, now));
+            outboxRepository.insert(OutboxMessage.pending(event.eventId(), topic, key, event.eventType(), json, traceContext, now));
         } catch (JacksonException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to serialize outbox payload");
         }

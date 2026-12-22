@@ -2,6 +2,13 @@ package com.lolance.memeservice.event;
 
 import com.lolance.memeservice.model.OutboxEvent;
 import com.lolance.memeservice.repository.OutboxEventRepository;
+import io.lolance.contracts.Topics;
+import io.lolance.contracts.events.HypeEvent;
+import io.lolance.contracts.events.HypeEvent.ReactionType;
+import io.lolance.contracts.events.MemeDelisted;
+import io.lolance.contracts.events.MemeListed;
+import io.lolance.contracts.events.MemexEvent;
+import io.lolance.contracts.events.NewsPublished;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -29,44 +36,44 @@ public class AfterCommitMemeEventListener {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onBeforeCommitMemeListed(MemeListed event) {
-        saveOutbox(KafkaTopics.MEMES, event.ticker(), event);
+        saveOutbox(Topics.MEMES, event.ticker(), event);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onBeforeCommitMemeExchangePublish(MemeExchangePublishRequested request) {
         MemeListed event = request.event();
-        saveOutbox(KafkaTopics.MEME_PUBLISH, event.ticker(), event);
+        saveOutbox(Topics.MEME_PUBLISH, event.ticker(), event);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onBeforeCommitMemeDelisted(MemeDelisted event) {
-        saveOutbox(KafkaTopics.MEMES, event.ticker(), event);
-        saveOutbox(KafkaTopics.MEME_PUBLISH, event.ticker(), event);
+        saveOutbox(Topics.MEMES, event.ticker(), event);
+        saveOutbox(Topics.MEME_PUBLISH, event.ticker(), event);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onBeforeCommitNewsPublished(NewsPublished event) {
         String key = event.ticker() != null ? event.ticker() : event.newsId().toString();
-        saveOutbox(KafkaTopics.NEWS, key, event);
+        saveOutbox(Topics.NEWS, key, event);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onHypeEvent(HypeEvent event) {
-        saveOutbox(KafkaTopics.HYPE, event.ticker(), event);
+        saveOutbox(Topics.HYPE, event.ticker(), event);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onMemeReacted(MemeReacted event) {
         if (event.views() > 0) {
-            saveOutbox(KafkaTopics.HYPE, event.ticker(), HypeEvent.of(
+            saveOutbox(Topics.HYPE, event.ticker(), HypeEvent.of(
                 event.memeId(), event.ticker(), ReactionType.VIEW, event.views(), event.source()));
         }
         if (event.likes() > 0) {
-            saveOutbox(KafkaTopics.HYPE, event.ticker(), HypeEvent.of(
+            saveOutbox(Topics.HYPE, event.ticker(), HypeEvent.of(
                 event.memeId(), event.ticker(), ReactionType.LIKE, event.likes(), event.source()));
         }
         if (event.reposts() > 0) {
-            saveOutbox(KafkaTopics.HYPE, event.ticker(), HypeEvent.of(
+            saveOutbox(Topics.HYPE, event.ticker(), HypeEvent.of(
                 event.memeId(), event.ticker(), ReactionType.REPOST, event.reposts(), event.source()));
         }
     }
@@ -74,7 +81,7 @@ public class AfterCommitMemeEventListener {
     private void saveOutbox(String topic, String key, MemexEvent event) {
         try {
             String payload = objectMapper.writeValueAsString(event);
-            UUID outboxId = KafkaTopics.MEME_PUBLISH.equals(topic)
+            UUID outboxId = Topics.MEME_PUBLISH.equals(topic)
                 ? UUID.nameUUIDFromBytes((event.eventId() + ":" + topic).getBytes(StandardCharsets.UTF_8))
                 : event.eventId();
             outboxEventRepository.save(OutboxEvent.builder()

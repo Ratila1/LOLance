@@ -1,8 +1,8 @@
 package com.lolance.memeservice.service.impl;
 
-import com.lolance.memeservice.event.MemeDelisted;
-import com.lolance.memeservice.event.MemeListed;
-import com.lolance.memeservice.event.ReactionType;
+import io.lolance.contracts.events.MemeDelisted;
+import io.lolance.contracts.events.MemeListed;
+import io.lolance.contracts.events.HypeEvent.ReactionType;
 import com.lolance.memeservice.exception.MemeDelistedException;
 import com.lolance.memeservice.exception.MemeNotFoundException;
 import com.lolance.memeservice.integration.exchange.MemeListingPolicy;

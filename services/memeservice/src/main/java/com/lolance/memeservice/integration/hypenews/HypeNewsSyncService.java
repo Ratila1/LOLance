@@ -1,7 +1,7 @@
 package com.lolance.memeservice.integration.hypenews;
 
-import com.lolance.memeservice.event.MemeDelisted;
-import com.lolance.memeservice.event.NewsPublished;
+import io.lolance.contracts.events.MemeDelisted;
+import io.lolance.contracts.events.NewsPublished;
 import com.lolance.memeservice.model.IngestionCheckpoint;
 import com.lolance.memeservice.model.Meme;
 import com.lolance.memeservice.model.NewsItem;
@@ -132,7 +132,7 @@ public class HypeNewsSyncService {
             newsItem.getNewsId(),
             newsItem.getMemeId(),
             newsItem.getTicker(),
-            newsItem.getNewsType(),
+            io.lolance.contracts.events.NewsPublished.NewsType.valueOf(newsItem.getNewsType().name()),
             newsItem.getHeadline(),
             newsItem.getPublishedAt()
         ));
@@ -143,7 +143,7 @@ public class HypeNewsSyncService {
             eventPublisher.publishEvent(MemeDelisted.of(
                 matchedMeme.getId(),
                 matchedMeme.getTicker(),
-                DelistReason.BANNED,
+                io.lolance.contracts.events.MemeDelisted.DelistReason.valueOf(DelistReason.BANNED.name()),
                 newsItem.getNewsId()
             ));
             log.info("Delisted meme ticker={} memeId={} due to BANNED newsId={}",

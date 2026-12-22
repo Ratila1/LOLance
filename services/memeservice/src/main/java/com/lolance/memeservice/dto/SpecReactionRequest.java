@@ -1,6 +1,6 @@
 package com.lolance.memeservice.dto;
 
-import com.lolance.memeservice.event.ReactionType;
+import io.lolance.contracts.events.HypeEvent.ReactionType;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;

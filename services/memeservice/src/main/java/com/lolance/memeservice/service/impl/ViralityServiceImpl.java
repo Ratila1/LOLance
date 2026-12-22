@@ -1,6 +1,6 @@
 package com.lolance.memeservice.service.impl;
 
-import com.lolance.memeservice.event.MemeListed;
+import io.lolance.contracts.events.MemeListed;
 import com.lolance.memeservice.integration.exchange.MemeListingPolicy;
 import com.lolance.memeservice.mapper.MemeMapper;
 import com.lolance.memeservice.model.Meme;

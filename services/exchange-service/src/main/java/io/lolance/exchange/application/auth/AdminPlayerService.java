@@ -79,18 +79,12 @@ this.outboxRepository = outboxRepository;
 
     private void publishPlayerRegistered(Player player, long initialBalanceMinor, Instant now) {
         try {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            UUID eventId = UUID.randomUUID();
-            payload.put("eventId", eventId.toString());
-            payload.put("occurredAt", now.toString());
-            payload.put("schemaVersion", 1);
-            payload.put("playerId", player.id().toString());
-            payload.put("displayName", player.displayName());
-            payload.put("kind", player.kind().name());
-            payload.put("initialBalanceMinor", initialBalanceMinor);
-            String json = objectMapper.writeValueAsString(payload);
-            outboxRepository.insert(OutboxMessage.pending(eventId, TOPIC_PLAYERS,
-                    player.id().toString(), "PlayerRegistered", json, traceContextPropagator.currentTraceparent(), now));
+            var event = new io.lolance.contracts.events.PlayerRegistered(
+                    UUID.randomUUID(), now, 1, player.id(), player.displayName(),
+                    io.lolance.contracts.events.PlayerRegistered.PlayerKind.valueOf(player.kind().name()), initialBalanceMinor);
+            String json = objectMapper.writeValueAsString(event);
+            outboxRepository.insert(OutboxMessage.pending(event.eventId(), TOPIC_PLAYERS,
+                    player.id().toString(), event.eventType(), json, traceContextPropagator.currentTraceparent(), now));
         } catch (JacksonException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Failed to serialize PlayerRegistered event");
         }

@@ -2,12 +2,18 @@ package io.lolance.contracts;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import io.lolance.contracts.events.HypeEvent;
 import io.lolance.contracts.events.MemeDelisted;
 import io.lolance.contracts.events.MemeListed;
-import io.lolance.contracts.events.HypeEvent;
 import io.lolance.contracts.events.NewsPublished;
 import io.lolance.contracts.events.OrderCancelled;
+import io.lolance.contracts.events.OrderFilled;
+import io.lolance.contracts.events.OrderPartiallyFilled;
 import io.lolance.contracts.events.OrderPlaced;
+import io.lolance.contracts.events.OrderRejected;
+import io.lolance.contracts.events.OrderSide;
+import io.lolance.contracts.events.OrderStatus;
+import io.lolance.contracts.events.OrderType;
 import io.lolance.contracts.events.PlayerRegistered;
 import io.lolance.contracts.events.TradeExecuted;
 import org.junit.jupiter.api.Test;
@@ -40,7 +46,6 @@ class EventsRoundTripTest {
                 UUID.fromString("0192f4a0-0000-7000-8000-0000000000aa"),
                 UUID.fromString("0192f4a1-7a10-7c11-9d3e-1f0c2a9b7e03"),
                 UUID.fromString("0192f4a1-7a10-7c11-9d3e-1f0c2a9b7e04"),
-                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
 
@@ -52,11 +57,11 @@ class EventsRoundTripTest {
 
     @Test
     void tradeExecutedFromFixture() throws Exception {
-        try (InputStream is = getClass().getResourceAsStream("/events/TradeExecuted.json")) {
+        try (InputStream is = getClass().getResourceAsStream("/events/trade-executed.json")) {
             var event = mapper.readValue(is, TradeExecuted.class);
 
             assertThat(event.ticker()).isEqualTo("STONKS");
-            assertThat(event.priceMinor()).isEqualTo(1250L);
+            assertThat(event.priceMinor()).isEqualTo(120L);
             assertThat(event.kind()).isEqualTo(TradeExecuted.TradeKind.MATCH);
         }
     }
@@ -83,7 +88,7 @@ class EventsRoundTripTest {
 
     @Test
     void newsPublishedFromFixture() throws Exception {
-        try (InputStream is = getClass().getResourceAsStream("/events/NewsPublished.json")) {
+        try (InputStream is = getClass().getResourceAsStream("/events/news-published.json")) {
             var event = mapper.readValue(is, NewsPublished.class);
 
             assertThat(event.ticker()).isEqualTo("STONKS");
@@ -93,7 +98,7 @@ class EventsRoundTripTest {
 
     @Test
     void memeListedFromFixture() throws Exception {
-        try (InputStream is = getClass().getResourceAsStream("/events/MemeListed.json")) {
+        try (InputStream is = getClass().getResourceAsStream("/events/meme-listed.json")) {
             var event = mapper.readValue(is, MemeListed.class);
 
             assertThat(event.ticker()).isEqualTo("STONKS");
@@ -147,14 +152,65 @@ class EventsRoundTripTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "STONKS",
-                TradeExecuted.Side.BUY,
-                OrderPlaced.OrderType.LIMIT,
+                OrderSide.BUY,
+                OrderType.LIMIT,
                 100L,
-                1500L
+                1500L,
+                0L,
+                OrderStatus.OPEN,
+                "ACCEPTED"
         );
 
         String json = mapper.writeValueAsString(original);
         var deserialized = mapper.readValue(json, OrderPlaced.class);
+
+        assertThat(deserialized).isEqualTo(original);
+    }
+
+    @Test
+    void orderPartiallyFilledRoundTrip() throws Exception {
+        var original = new OrderPartiallyFilled(
+                UUID.randomUUID(),
+                Instant.now(),
+                1,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "STONKS",
+                OrderSide.BUY,
+                OrderType.LIMIT,
+                10L,
+                120L,
+                4L,
+                OrderStatus.PARTIALLY_FILLED,
+                null
+        );
+
+        String json = mapper.writeValueAsString(original);
+        var deserialized = mapper.readValue(json, OrderPartiallyFilled.class);
+
+        assertThat(deserialized).isEqualTo(original);
+    }
+
+    @Test
+    void orderFilledRoundTrip() throws Exception {
+        var original = new OrderFilled(
+                UUID.randomUUID(),
+                Instant.now(),
+                1,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "STONKS",
+                OrderSide.SELL,
+                OrderType.LIMIT,
+                10L,
+                120L,
+                10L,
+                OrderStatus.FILLED,
+                null
+        );
+
+        String json = mapper.writeValueAsString(original);
+        var deserialized = mapper.readValue(json, OrderFilled.class);
 
         assertThat(deserialized).isEqualTo(original);
     }
@@ -168,12 +224,41 @@ class EventsRoundTripTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "STONKS",
-                50L,
-                OrderCancelled.CancelReason.USER
+                OrderSide.BUY,
+                OrderType.LIMIT,
+                10L,
+                120L,
+                0L,
+                OrderStatus.CANCELLED,
+                "USER_CANCEL"
         );
 
         String json = mapper.writeValueAsString(original);
         var deserialized = mapper.readValue(json, OrderCancelled.class);
+
+        assertThat(deserialized).isEqualTo(original);
+    }
+
+    @Test
+    void orderRejectedRoundTrip() throws Exception {
+        var original = new OrderRejected(
+                UUID.randomUUID(),
+                Instant.now(),
+                1,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "STONKS",
+                OrderSide.BUY,
+                OrderType.MARKET,
+                10L,
+                null,
+                0L,
+                OrderStatus.REJECTED,
+                "MARKET_NO_LIQUIDITY"
+        );
+
+        String json = mapper.writeValueAsString(original);
+        var deserialized = mapper.readValue(json, OrderRejected.class);
 
         assertThat(deserialized).isEqualTo(original);
     }
@@ -197,10 +282,20 @@ class EventsRoundTripTest {
     }
 
     @Test
+    void factoryMethodsSetEnvelope() {
+        var listed = MemeListed.of(UUID.randomUUID(), "STONKS", "Stonks", "https://img.example/stonks.png", List.of("meme"), 1000L);
+        assertThat(listed.schemaVersion()).isEqualTo(1);
+        assertThat(listed.eventId()).isNotNull();
+        assertThat(listed.occurredAt()).isNotNull();
+        assertThat(listed.totalShares()).isEqualTo(MemeListed.DEFAULT_TOTAL_SHARES);
+    }
+
+    @Test
     void unknownFieldsAreIgnored() throws Exception {
         String jsonWithExtra = """
             {
               "eventId": "0192f4a1-7a10-7c11-9d3e-1f0c2a9b7e01",
+              "eventType": "TradeExecuted",
               "occurredAt": "2026-12-09T10:15:30.123Z",
               "schemaVersion": 1,
               "tradeId": "0192f4a1-7a10-7c11-9d3e-1f0c2a9b7e02",
@@ -224,25 +319,24 @@ class EventsRoundTripTest {
 
     @Test
     void enumValuesAreUpperSnakeCase() throws Exception {
-        var trade = new TradeExecuted(
+        var order = new OrderCancelled(
                 UUID.randomUUID(),
                 Instant.now(),
                 1,
                 UUID.randomUUID(),
-                1L,
+                UUID.randomUUID(),
                 "TEST",
-                100L,
+                OrderSide.BUY,
+                OrderType.LIMIT,
                 10L,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                TradeExecuted.Side.BUY,
-                TradeExecuted.TradeKind.MATCH
+                100L,
+                0L,
+                OrderStatus.CANCELLED,
+                "USER_CANCEL"
         );
 
-        String json = mapper.writeValueAsString(trade);
-        assertThat(json).contains("\"aggressorSide\":\"BUY\"");
-        assertThat(json).contains("\"kind\":\"MATCH\"");
+        String json = mapper.writeValueAsString(order);
+        assertThat(json).contains("\"side\":\"BUY\"");
+        assertThat(json).contains("\"status\":\"CANCELLED\"");
     }
 }

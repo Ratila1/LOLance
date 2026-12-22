@@ -18,6 +18,7 @@ repositories {
 }
 
 dependencies {
+    implementation(project(":contracts"))
     implementation(platform(SpringBootPlugin.BOM_COORDINATES))
     implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-webflux")

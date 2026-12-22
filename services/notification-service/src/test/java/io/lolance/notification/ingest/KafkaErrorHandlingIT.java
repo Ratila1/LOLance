@@ -67,7 +67,6 @@ class KafkaErrorHandlingIT extends AbstractIT {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
         var validRecord = new ProducerRecord<String, Object>(Topics.TRADES, ticker, validEvent);
@@ -103,7 +102,7 @@ class KafkaErrorHandlingIT extends AbstractIT {
         var sentinel = new TradeExecuted(
                 UUID.randomUUID(), Instant.now(), 1, UUID.randomUUID(), 1L,
                 ticker, 2500L, 1L, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.Side.BUY, TradeExecuted.TradeKind.MATCH
+                UUID.randomUUID(), UUID.randomUUID(), TradeExecuted.TradeKind.MATCH
         );
         var sentinelRecord = new ProducerRecord<String, Object>(Topics.TRADES, ticker, sentinel);
         sentinelRecord.headers().add("event-type", "TradeExecuted".getBytes(StandardCharsets.UTF_8));

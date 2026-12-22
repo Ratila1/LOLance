@@ -59,7 +59,6 @@ class TradeIngestIT extends AbstractIT {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
         sendTrade("TEST1", event);
@@ -92,7 +91,6 @@ class TradeIngestIT extends AbstractIT {
                 sellerId,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
 
@@ -138,7 +136,6 @@ class TradeIngestIT extends AbstractIT {
                 sellerId,
                 null,
                 null,
-                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.DELISTING_SETTLEMENT
         );
         sendTrade("TEST3", event);
@@ -178,7 +175,6 @@ class TradeIngestIT extends AbstractIT {
                 sellerId,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                TradeExecuted.Side.BUY,
                 TradeExecuted.TradeKind.MATCH
         );
         sendTrade("TEST4", event);

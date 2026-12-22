@@ -1,5 +1,7 @@
 package io.lolance.crowdsimulator.catalog;
 
+import io.lolance.contracts.events.MemeDelisted;
+import io.lolance.contracts.events.MemeListed;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.apache.kafka.clients.consumer.Consumer;
@@ -11,8 +13,8 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.event.ListenerContainerIdleEvent;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.core.JacksonException;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -54,7 +56,7 @@ public class MemeLifecycleListener {
             return;
         }
         if (type.isBlank() || ticker == null || !TICKER.matcher(ticker).matches()
-                || !validPayload(record.value(), ticker)) {
+                || !validPayload(record.value(), ticker, type)) {
             var rejected = new ProducerRecord<String, String>("memes.DLT", ticker, record.value());
             record.headers().forEach(rejected.headers()::add);
             kafka.send(rejected).get(10, TimeUnit.SECONDS);
@@ -66,15 +68,25 @@ public class MemeLifecycleListener {
         }
     }
 
-    /** Checks that the payload is a JSON object and that any ticker in it agrees with the Kafka key. */
-    private boolean validPayload(String value, String ticker) {
+    /** Validates the payload against the shared contract and checks that its ticker agrees with the Kafka key. */
+    private boolean validPayload(String value, String ticker, String type) {
         if (value == null) {
             return false;
         }
         try {
-            var payload = json.readTree(value);
-            return payload.isObject() && (!payload.has("ticker") || ticker.equals(payload.path("ticker").asString()));
-        } catch (JacksonException invalid) {
+            JsonNode payload = json.readTree(value);
+            if (!payload.isObject()) {
+                return false;
+            }
+            if (type.equals("MemeListed")) {
+                MemeListed event = json.treeToValue(payload, MemeListed.class);
+                return ticker.equals(event.ticker()) && event.eventId() != null && event.memeId() != null
+                        && event.occurredAt() != null && event.title() != null && event.initialPriceMinor() >= 1;
+            }
+            MemeDelisted event = json.treeToValue(payload, MemeDelisted.class);
+            return ticker.equals(event.ticker()) && event.eventId() != null && event.memeId() != null
+                    && event.occurredAt() != null && event.reason() != null;
+        } catch (RuntimeException invalid) {
             return false;
         }
     }
