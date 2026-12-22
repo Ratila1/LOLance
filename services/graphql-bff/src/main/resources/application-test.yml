@@ -1,0 +1,40 @@
+spring:
+  config:
+    activate:
+      on-profile: "test"
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      exchange-service:
+        sliding-window-size: 4
+        minimum-number-of-calls: 4
+        wait-duration-in-open-state: 50ms
+        permitted-number-of-calls-in-half-open-state: 2
+      meme-service:
+        sliding-window-size: 4
+        minimum-number-of-calls: 4
+        wait-duration-in-open-state: 50ms
+        permitted-number-of-calls-in-half-open-state: 2
+      market-data-service:
+        sliding-window-size: 4
+        minimum-number-of-calls: 4
+        wait-duration-in-open-state: 50ms
+        permitted-number-of-calls-in-half-open-state: 2
+  retry:
+    instances:
+      exchange-service:
+        max-attempts: 2
+        wait-duration: 1ms
+        enable-exponential-backoff: false
+        enable-randomized-wait: false
+      meme-service:
+        max-attempts: 2
+        wait-duration: 1ms
+        enable-exponential-backoff: false
+        enable-randomized-wait: false
+      market-data-service:
+        max-attempts: 2
+        wait-duration: 1ms
+        enable-exponential-backoff: false
+        enable-randomized-wait: false

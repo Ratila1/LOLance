@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/internal/reconcile/portfolios"
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": [
+      {
+        "playerId": "66666666-6666-6666-6666-666666666666",
+        "displayName": "Alice",
+        "kind": "HUMAN",
+        "balanceMinor": 987000,
+        "reservedMinor": 13000,
+        "positions": [
+          {
+            "ticker": "STONKS",
+            "quantity": 10,
+            "reservedQuantity": 2,
+            "avgPriceMinor": 1200
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+server.port: 8090
+spring:
+  autoconfigure.exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  application.name: crowd-simulator
+  threads.virtual.enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: crowd-simulator
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        allow.auto.create.topics: false
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+    listener.observation-enabled: true
+    template.observation-enabled: true
+
+crowd:
+  tick-ms: ${CROWD_TICK_MS:2000}
+  meme-url: ${MEME_SERVICE_URL:http://localhost:8080}
+  workers: 12
+  queue-size: 1024
+  max-age-ms: 2000
+  fade-seconds: 30
+  tick-memes-percent: 0.25
+  base-rate: 1.0
+  viral-probability-per-min: 0.95
+
+management:
+  otlp.metrics.export.enabled: false
+  tracing.export.otlp.enabled: ${OTEL_ENABLED:false}
+  endpoint.health.group.readiness.include: readinessState,catalog
+  endpoints.web.exposure.include: health,prometheus
+  endpoint.health.probes.enabled: true
+  tracing.sampling.probability: 0.1
+  opentelemetry.tracing.export.otlp.endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging.structured.format.console: logstash

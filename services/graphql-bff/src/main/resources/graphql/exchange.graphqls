@@ -1,0 +1,316 @@
+enum OrderSide {
+    BUY
+    SELL
+}
+
+enum OrderType {
+    MARKET
+    LIMIT
+}
+
+enum OrderStatus {
+    OPEN
+    PARTIALLY_FILLED
+    FILLED
+    CANCELLED
+    REJECTED
+}
+
+enum OrderFilterStatus {
+    OPEN
+    FILLED
+    CANCELLED
+    ALL
+}
+
+enum InstrumentStatus {
+    TRADING
+    DELISTED
+}
+
+enum TradeKind {
+    MATCH
+    DELISTING_SETTLEMENT
+}
+
+enum PlayerKind {
+    HUMAN
+    BOT
+    MARKET_MAKER
+    SYSTEM
+}
+
+enum MiniGameType {
+    ROULETTE
+    UPGRADER
+    SLOTS
+}
+
+enum RouletteColor {
+    RED
+    BLACK
+    GREEN
+}
+
+type PlayerSummary {
+    playerId: ID!
+    email: String
+    displayName: String!
+    emailVerified: Boolean!
+}
+
+type PlayerMe {
+    playerId: ID!
+    displayName: String!
+    kind: PlayerKind!
+    email: String
+}
+
+type RegisterPayload {
+    message: String!
+    player: PlayerSummary!
+}
+
+type AuthPayload {
+    accessToken: String!
+    tokenType: String!
+    expiresInSeconds: Long!
+    player: PlayerSummary!
+}
+
+type ApiKeyPayload {
+    playerId: ID!
+    apiKey: String!
+}
+
+type Instrument {
+    ticker: String!
+    memeId: ID!
+    status: InstrumentStatus!
+    lastPriceMinor: Long!
+    totalShares: Long!
+    listedAt: String!
+    meme: Meme
+    marketQuote: MarketQuote
+}
+
+type InstrumentPage {
+    items: [Instrument!]!
+    page: Int!
+    size: Int!
+    totalElements: Long!
+    totalPages: Int!
+}
+
+type Quote {
+    ticker: String!
+    lastPriceMinor: Long
+}
+
+type BookLevel {
+    priceMinor: Long!
+    quantity: Long!
+}
+
+type OrderBook {
+    ticker: String!
+    lastPriceMinor: Long
+    bids: [BookLevel!]!
+    asks: [BookLevel!]!
+    asOf: String!
+}
+
+type Trade {
+    tradeId: ID!
+    ticker: String!
+    sequence: Long!
+    priceMinor: Long!
+    quantity: Long!
+    buyerId: ID!
+    sellerId: ID!
+    kind: TradeKind!
+    executedAt: String!
+}
+
+type Order {
+    orderId: ID!
+    ticker: String!
+    side: OrderSide!
+    type: OrderType!
+    quantity: Long!
+    priceMinor: Long
+    filledQuantity: Long!
+    avgFillPriceMinor: Long
+    status: OrderStatus!
+    statusReason: String
+    createdAt: String!
+    updatedAt: String!
+}
+
+type Position {
+    ticker: String!
+    quantity: Long!
+    reservedQuantity: Long!
+    avgPriceMinor: Long!
+    meme: Meme
+    marketQuote: MarketQuote
+    hype(window: String = "15m"): Hype
+}
+
+type TickerLive {
+    ticker: String!
+    orderBook: OrderBook
+    trades: [Trade!]
+}
+
+type AccountSummary {
+    portfolio: Portfolio
+    orders: [Order!]
+    trades: [Trade!]
+}
+
+type Portfolio {
+    playerId: ID!
+    displayName: String!
+    balanceMinor: Long!
+    reservedMinor: Long!
+    positions: [Position!]!
+}
+
+type PortfolioReconcileEntry {
+    playerId: ID!
+    displayName: String!
+    kind: String!
+    balanceMinor: Long!
+    reservedMinor: Long!
+}
+
+input RegisterInput {
+    email: String!
+    password: String!
+    displayName: String!
+}
+
+input LoginInput {
+    email: String!
+    password: String!
+}
+
+input PlaceOrderInput {
+    ticker: String!
+    side: OrderSide!
+    type: OrderType!
+    quantity: Long!
+    priceMinor: Long
+    idempotencyKey: String
+}
+
+input CreatePlayerInput {
+    displayName: String!
+    kind: PlayerKind!
+}
+
+input CreateInstrumentInput {
+    ticker: String!
+    memeId: ID!
+    initialPriceMinor: Long!
+    totalShares: Long!
+    marketMakerPlayerId: ID!
+}
+
+type MiniGameConfig {
+    minStakeMinor: Long!
+    maxStakeMinor: Long!
+    upgraderRtpBps: Int!
+    upgraderMinMultiplierBps: Int!
+    upgraderMaxMultiplierBps: Int!
+    rouletteRedBlackMultiplierBps: Int!
+    rouletteGreenMultiplierBps: Int!
+    slotsMaxMultiplierBps: Int!
+}
+
+type MiniGameStats {
+    totalRounds: Long!
+    wonRounds: Long!
+    totalWageredMinor: Long!
+    totalPayoutMinor: Long!
+    netProfitMinor: Long!
+    biggestWinMinor: Long!
+}
+
+type MiniGameRound {
+    roundId: ID!
+    gameType: MiniGameType!
+    stakeMinor: Long!
+    payoutMinor: Long!
+    netMinor: Long!
+    won: Boolean!
+    multiplierBps: Int!
+    selection: String!
+    outcomeCode: String!
+    outcomeDetail: String!
+    balanceAfterMinor: Long!
+    treasuryBalanceAfterMinor: Long!
+    createdAt: String!
+}
+
+type MiniGameState {
+    balanceMinor: Long!
+    reservedMinor: Long!
+    availableMinor: Long!
+    treasuryBalanceMinor: Long!
+    config: MiniGameConfig!
+    stats: MiniGameStats!
+    recentRounds: [MiniGameRound!]!
+}
+
+input RoulettePlayInput {
+    stakeMinor: Long!
+    color: RouletteColor!
+    idempotencyKey: String
+}
+
+input UpgraderPlayInput {
+    stakeMinor: Long!
+    targetMultiplierBps: Int!
+    idempotencyKey: String
+}
+
+input SlotsPlayInput {
+    stakeMinor: Long!
+    idempotencyKey: String
+}
+
+extend type Query {
+    instruments: [Instrument!]!
+    instrumentsPage(page: Int! = 1, size: Int! = 10): InstrumentPage!
+    instrument(ticker: String!): Instrument
+    quotes: [Quote!]!
+    orderBook(ticker: String!, depth: Int! = 10): OrderBook!
+    trades(ticker: String, mine: Boolean! = false, page: Int! = 0, size: Int! = 20): [Trade!]!
+    myOrders(status: OrderFilterStatus, ticker: String, page: Int! = 0, size: Int! = 20): [Order!]!
+    order(orderId: ID!): Order
+    portfolio: Portfolio!
+    me: PlayerMe!
+    reconcilePortfolios: [PortfolioReconcileEntry!]!
+    accountSummary(ordersStatus: OrderFilterStatus = ALL, ordersSize: Int! = 100, tradesSize: Int! = 50): AccountSummary!
+    tickerLive(ticker: String!, depth: Int! = 5, tradeSize: Int! = 10): TickerLive!
+    miniGameState: MiniGameState!
+    miniGameHistory(gameType: MiniGameType, limit: Int! = 30): [MiniGameRound!]!
+}
+
+extend type Mutation {
+    register(input: RegisterInput!): RegisterPayload!
+    login(input: LoginInput!): AuthPayload!
+    confirmEmail(email: String!, code: String!): AuthPayload!
+    resendVerification(email: String!): Boolean!
+    rotateMyApiKey: ApiKeyPayload!
+    placeOrder(input: PlaceOrderInput!): Order!
+    cancelOrder(orderId: ID!): Order!
+    createPlayer(input: CreatePlayerInput!): ApiKeyPayload!
+    rotatePlayerApiKey(playerId: ID!): ApiKeyPayload!
+    registerInstrument(input: CreateInstrumentInput!): Instrument!
+    playRoulette(input: RoulettePlayInput!): MiniGameRound!
+    playUpgrader(input: UpgraderPlayInput!): MiniGameRound!
+    playSlots(input: SlotsPlayInput!): MiniGameRound!
+}

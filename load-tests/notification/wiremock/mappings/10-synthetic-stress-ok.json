@@ -1,0 +1,25 @@
+{
+  "priority": 10,
+  "request": {
+    "method": "POST",
+    "urlPathPattern": "/bot[^/]+/sendMessage",
+    "bodyPatterns": [
+      {
+        "matches": ".*\"chat_id\"\\s*:\\s*-900\\d+.*"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "fixedDelayMilliseconds": 40,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "ok": true,
+      "result": {
+        "message_id": 999001
+      }
+    }
+  }
+}

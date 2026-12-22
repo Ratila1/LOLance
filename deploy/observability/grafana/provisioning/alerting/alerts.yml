@@ -1,0 +1,318 @@
+# Grafana unified alerting (file provisioning).
+#
+# Two rules mirror prometheus/alerts.yml so the same conditions fire both in
+# Prometheus and in Grafana (useful when Grafana is the only UI on the stand):
+#   * ExchangeOutboxBacklog - exchange_outbox_pending > 100 for 5m (Kafka down
+#     or publisher stuck, see ADR-0001);
+#   * ExchangeMatchP99High  - p99 of exchange_match_duration_seconds > 0.5s
+#     for 5m (matching degraded under load, see spec 7.9 / 9.4).
+#
+# The webhook contact point is a stub: replace the URL with a real receiver
+# (Slack/Telegram/webhook gateway) or disable the notification policy.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: lolance-chaos-webhook
+    receivers:
+      - uid: lolance-chaos-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://localhost:5001/lolance-alerts
+          httpMethod: POST
+
+groups:
+  - orgId: 1
+    name: exchange
+    folder: LOLance
+    folderUid: lolance
+    interval: 1m
+    rules:
+      - uid: exchange-outbox-backlog
+        title: ExchangeOutboxBacklog
+        condition: C
+        for: 5m
+        noDataState: NoData
+        execErrState: Error
+        labels:
+          severity: critical
+          service: exchange
+          team: exchange
+        annotations:
+          summary: Exchange outbox backlog is growing
+          description: >-
+            exchange_outbox_pending is above 100 for 5 minutes. Kafka is down or
+            the outbox publisher is stuck. Events are not lost (outbox is
+            durable), but downstream services lag behind. Check the Kafka
+            container and exchange_outbox_publish_failure_total, then let the
+            outbox drain.
+          runbook: docs/adr/0001-exchange-outbox-kafka-dlt.md
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: exchange_outbox_pending
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 100
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
+      - uid: exchange-match-p99-high
+        title: ExchangeMatchP99High
+        condition: C
+        for: 5m
+        noDataState: NoData
+        execErrState: Error
+        labels:
+          severity: warning
+          service: exchange
+          team: exchange
+        annotations:
+          summary: Matching p99 latency is above 0.5s
+          description: >-
+            p99 of exchange_match_duration_seconds is above 0.5s for 5 minutes.
+            Matching is slower than the target (spec 7.9). Check the flood
+            scenario (scripts/chaos/flood-1000rps.sh), DB latency and ticker
+            lock contention before raising the threshold.
+          runbook: docs/adr/0003-db-driven-matching-restart.md
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: >-
+                histogram_quantile(0.99, sum by (le) (rate(exchange_match_duration_seconds_bucket[5m])))
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0.5
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
+  - orgId: 1
+    name: notification
+    folder: LOLance
+    folderUid: lolance
+    interval: 1m
+    rules:
+      - uid: notification-dlq-not-empty
+        title: NotificationDlqNotEmpty
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          service: notification-service
+          team: notification
+        annotations:
+          summary: Notification DLQ is non-empty
+          description: >-
+            notification_dlq_size > 0 for 1 minute. Inspect GET /admin/dlq and
+            replay via POST /admin/dlq/replay after fixing the downstream issue.
+          runbook: docs/adr/0001-retry-scheme-and-dlq.md
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: notification_dlq_size
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
+      - uid: notification-kafka-dlt-messages
+        title: NotificationKafkaDltMessages
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          service: notification-service
+          team: notification
+        annotations:
+          summary: Poison message sent to Kafka DLT by notification-service
+          description: >-
+            increase(kafka_dlt_messages_total{service="notification-service"}[2m]) > 0.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: sum(increase(kafka_dlt_messages_total{service="notification-service"}[2m]))
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []
+
+      - uid: notification-telegram-cb-open
+        title: NotificationTelegramCircuitBreakerOpen
+        condition: C
+        for: 30s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          service: notification-service
+          team: notification
+        annotations:
+          summary: Telegram circuit breaker is OPEN
+          description: >-
+            resilience4j_circuitbreaker_state{name="telegram",state="open"} == 1 for 30s.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: max(resilience4j_circuitbreaker_state{name="telegram",state="open"})
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params:
+                      - 0.5
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    type: last
+                    params: []

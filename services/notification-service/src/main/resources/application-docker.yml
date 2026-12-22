@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres:5432/notification}
+    username: ${SPRING_DATASOURCE_USERNAME:lolance}
+    password: ${SPRING_DATASOURCE_PASSWORD:lolance}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9094}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:lolance}
+    password: ${RABBITMQ_PASSWORD:lolance}
+
+notification:
+  sender: ${NOTIFICATION_SENDER:log}
+  telegram:
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    bot-username: ${TELEGRAM_BOT_USERNAME:}
+    polling:
+      enabled: ${NOTIFICATION_TELEGRAM_POLLING_ENABLED:false}

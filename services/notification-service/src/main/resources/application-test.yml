@@ -1,0 +1,45 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/notification
+    username: lolance
+    password: lolance
+  kafka:
+    bootstrap-servers: localhost:9092
+    listener:
+      # Keep the test consumer group small so partition assignment completes quickly
+      # while several cached Spring contexts share one embedded broker.
+      concurrency: 1
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: lolance
+    password: lolance
+  flyway:
+    enabled: false
+
+notification:
+  sender: log
+  exchange-url: http://localhost:8081
+  market-data-url: http://localhost:8083
+  internal-token: test-internal-token
+  telegram:
+    polling:
+      enabled: false
+  rate-limit:
+    enabled: false
+  security:
+    validate-secrets: false
+
+lolance:
+  security:
+    api-key:
+      mode: disabled
+    internal-token: test-internal-token
+    admin-token: test-admin-token
+
+management:
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          enabled: false

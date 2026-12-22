@@ -1,0 +1,32 @@
+enum NewsType {
+    BANNED
+    TRENDING
+    MENTIONED
+}
+
+type News {
+    newsId: ID!
+    externalMemeId: String
+    memeId: ID
+    ticker: String
+    newsType: NewsType!
+    headline: String!
+    description: String
+    publishedAt: String!
+}
+
+type NewsPage {
+    content: [News!]!
+    totalElements: Long!
+    totalPages: Int!
+    number: Int!
+    size: Int!
+}
+
+extend type Query {
+    news(ticker: String, page: Int! = 0, size: Int! = 20): NewsPage!
+}
+
+extend type Mutation {
+    syncNews: Int!
+}

@@ -1,0 +1,45 @@
+# Prometheus for the local LOLance stand.
+# Scrapes Spring Boot actuator endpoints of the services and evaluates
+# alerts.yml (same two alerts as Grafana provisioning).
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+  external_labels:
+    stack: lolance-local
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090
+
+  - job_name: exchange
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - exchange:8081
+        labels:
+          service: exchange-service
+
+  # Only actuator is exposed by the market-maker (spec 5.2).
+  - job_name: market-maker
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - market-maker:8093
+        labels:
+          service: market-maker
+
+  - job_name: lolance-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - meme-service:8080
+          - market-data-service:8083
+          - notification:8084
+          - crowd-simulator:8090
+          - hype-news:8092

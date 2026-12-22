@@ -1,8 +1,801 @@
-# Full stack: infra + services (M0 skeleton).
-# Goal: docker compose up brings everything up from scratch.
-# Usage: docker compose -f deploy/docker-compose.yml up -d
+# Run from deploy with docker compose up -d --build --wait.
+# Browser-facing origin and CORS list. For a Cloudflare Tunnel set
+# PUBLIC_ORIGIN=https://<tunnel-host> in deploy/.env; keep PUBLIC_HOST for Kafka.
+x-cors-allowed-origins: &cors-allowed-origins "${PUBLIC_ORIGIN:-http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-5173}},http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-5173},http://127.0.0.1:${WEB_UI_PORT:-5173}"
 
-include:
-  - docker-compose.infra.yml
+services:
+  # Applications
+  web-ui:
+    container_name: web-ui
+    build:
+      context: ../services/web-ui
+      dockerfile: Dockerfile
+    image: meme-exchange-web-ui:latest
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${WEB_UI_PORT:-5173}:8080"
+    volumes:
+      # Mount the proxy config so nginx changes apply on container recreate without an image rebuild.
+      - ../services/web-ui/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      exchange:
+        condition: service_healthy
+      meme-service:
+        condition: service_healthy
+      market-data-service:
+        condition: service_healthy
+      graphql-bff:
+        condition: service_healthy
+      notification:
+        condition: service_healthy
 
-services: {}
+  meme-service:
+    container_name: meme-service
+    build:
+      context: ..
+      dockerfile: services/memeservice/Dockerfile
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${MEME_SERVICE_PORT:-8080}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: "dev"
+      SERVER_PORT: "8080"
+      DB_URL: "jdbc:postgresql://postgres:5432/${DB_NAME:-memeservice}"
+      DB_USERNAME: "${DB_USERNAME:-postgres}"
+      DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}"
+      STARTER_DB_URL: "jdbc:postgresql://meme-starter-db:5432/${STARTER_DB_NAME:-meme_starter}"
+      STARTER_DB_USER: "${STARTER_DB_USER:-starter}"
+      STARTER_DB_PASSWORD: "${STARTER_DB_PASSWORD:?Set STARTER_DB_PASSWORD in deploy/.env}"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+      MEME_KAFKA_ENABLED: "true"
+      EXCHANGE_URL: "http://exchange:8081"
+      MEME_SOURCE_URL: "http://meme-source:8090"
+      HYPE_NEWS_URL: "http://hype-news:8092"
+      MEME_PUBLIC_BASE_URL: "${PUBLIC_ORIGIN:-http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-5173}}"
+      CORS_ALLOWED_ORIGINS: *cors-allowed-origins
+      SERVER_FORWARD_HEADERS_STRATEGY: "framework"
+      MINIO_ENDPOINT: "http://minio:9000"
+      MINIO_BUCKET: "${MINIO_BUCKET:-memes}"
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in deploy/.env}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318/v1/traces"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}"
+      INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    depends_on:
+      postgres:
+        condition: service_healthy
+      meme-starter-db:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      hype-news:
+        condition: service_healthy
+
+  exchange:
+    container_name: exchange-service
+    build:
+      context: ..
+      dockerfile: services/exchange-service/Dockerfile
+    image: meme-exchange-exchange:latest
+    environment:
+      DB_URL: jdbc:postgresql://exchange-postgres:5432/${EXCHANGE_DB_NAME:-exchange}
+      DB_USER: ${EXCHANGE_DB_USER:-exchange}
+      DB_PASSWORD: ${EXCHANGE_DB_PASSWORD:?Set EXCHANGE_DB_PASSWORD in deploy/.env}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      KAFKA_BOOTSTRAP: kafka:29092
+      EXCHANGE_MEMES_TOPIC: "${EXCHANGE_MEMES_TOPIC:-MEME_PUBLISH}"
+      EXCHANGE_OUTBOX_RETENTION_HOURS: "${EXCHANGE_OUTBOX_RETENTION_HOURS:-1}"
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in deploy/.env}
+      EMAIL_CODE_SECRET: ${EMAIL_CODE_SECRET:?Set EMAIL_CODE_SECRET in deploy/.env}
+      JWT_ISSUER: ${JWT_ISSUER:-lolance-exchange}
+      JWT_TTL_SECONDS: "${JWT_TTL_SECONDS:-3600}"
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_FROM: ${MAIL_FROM:-no-reply@lolance.local}
+      SERVER_PORT: "8081"
+      BOOTSTRAP_MM_API_KEY: ${MM_API_KEY:?Set MM_API_KEY in deploy/.env}
+      APP_BASE_URL: "${PUBLIC_ORIGIN:-http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-5173}}"
+      CORS_ALLOWED_ORIGINS: *cors-allowed-origins
+      SERVER_FORWARD_HEADERS_STRATEGY: "framework"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${EXCHANGE_PORT:-8081}:8081"
+    depends_on:
+      exchange-postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_healthy
+    restart: unless-stopped
+
+  meme-source:
+    container_name: meme-source
+    build: ../services/meme-source
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${MEME_SOURCE_PORT:-8082}:8090"
+    environment:
+      MEME_SOURCE_MEMESERVICE_URL: "http://meme-service:8080"
+      MEME_SOURCE_INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
+      MEME_SOURCE_ENABLE_SCHEDULER: "${MEME_SOURCE_ENABLE_SCHEDULER:-false}"
+    depends_on:
+      meme-service:
+        condition: service_healthy
+
+  market-data-service:
+    container_name: market-data-service
+    build:
+      context: ..
+      dockerfile: services/market-data-service/Dockerfile
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${MARKET_DATA_PORT:-8083}:8083"
+    environment:
+      ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}"
+      INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
+      KAFKA_BOOTSTRAP: "kafka:29092"
+      REDIS_HOST: "redis"
+      CLICKHOUSE_URL: "http://clickhouse:8123"
+      CLICKHOUSE_DATABASE: "${CLICKHOUSE_DATABASE:-marketdata}"
+      CLICKHOUSE_USER: "${CLICKHOUSE_USER:-market}"
+      CLICKHOUSE_PASSWORD: "${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in deploy/.env}"
+      EXCHANGE_URL: "http://exchange:8081"
+      SERVER_FORWARD_HEADERS_STRATEGY: "framework"
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://otel-collector:4318/v1/traces"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    networks:
+      default:
+        aliases: [market-data]
+
+  notification:
+    container_name: notification-service
+    build:
+      context: ..
+      dockerfile: services/notification-service/Dockerfile
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${NOTIFICATION_PORT:-8084}:8084"
+    environment:
+      SPRING_PROFILES_ACTIVE: "docker"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://notification-postgres:5432/${NOTIFICATION_DB_NAME:-notification}"
+      SPRING_DATASOURCE_USERNAME: "${NOTIFICATION_DB_USER:-lolance}"
+      SPRING_DATASOURCE_PASSWORD: "${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in deploy/.env}"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: "${RABBITMQ_USERNAME:-lolance}"
+      RABBITMQ_PASSWORD: "${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in deploy/.env}"
+      NOTIFICATION_SENDER: "${NOTIFICATION_SENDER:-log}"
+      NOTIFICATION_TELEGRAM_POLLING_ENABLED: "${NOTIFICATION_TELEGRAM_POLLING_ENABLED:-false}"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      TELEGRAM_BOT_USERNAME: "${TELEGRAM_BOT_USERNAME:-}"
+      TELEGRAM_API_BASE_URL: "${TELEGRAM_API_BASE_URL:-https://api.telegram.org}"
+      MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
+      EXCHANGE_URL: "http://exchange:8081"
+      MARKET_DATA_URL: "http://market-data-service:8083"
+      NOTIFICATION_DIGEST_ZONE: "${NOTIFICATION_DIGEST_ZONE:-Europe/Minsk}"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}"
+      INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
+      CORS_ALLOWED_ORIGINS: *cors-allowed-origins
+      SERVER_FORWARD_HEADERS_STRATEGY: "framework"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318/v1/traces"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    read_only: true
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    depends_on:
+      notification-postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  graphql-bff:
+    container_name: graphql-bff
+    build:
+      context: ..
+      dockerfile: services/graphql-bff/Dockerfile
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${GRAPHQL_BFF_PORT:-8085}:8085"
+    environment:
+      SERVER_PORT: "8085"
+      SPRING_PROFILES_ACTIVE: "dev"
+      SERVER_FORWARD_HEADERS_STRATEGY: "framework"
+      EXCHANGE_SERVICE_URL: "http://exchange:8081"
+      MEME_SERVICE_URL: "http://meme-service:8080"
+      MARKET_DATA_SERVICE_URL: "http://market-data-service:8083"
+      INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    depends_on:
+      exchange:
+        condition: service_healthy
+      meme-service:
+        condition: service_healthy
+      market-data-service:
+        condition: service_healthy
+
+  crowd-simulator:
+    container_name: crowd-simulator-service
+    build:
+      context: ..
+      dockerfile: services/crowd-simulator/Dockerfile
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${CROWD_PORT:-8090}:8090"
+    environment:
+      ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}"
+      INTERNAL_TOKEN: "${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in deploy/.env}"
+      KAFKA_BOOTSTRAP: "kafka:29092"
+      MEME_SERVICE_URL: "http://meme-service:8080"
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://otel-collector:4318/v1/traces"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      meme-service:
+        condition: service_healthy
+
+  hype-news:
+    container_name: hype-news-service
+    build:
+      context: ..
+      dockerfile: services/hype-news/Dockerfile
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${HYPE_NEWS_PORT:-8092}:8092"
+    environment:
+      ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in deploy/.env}"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://news-postgres:5432/${NEWS_DB_NAME:-news}"
+      SPRING_DATASOURCE_USERNAME: "${NEWS_DB_USER:-news}"
+      SPRING_DATASOURCE_PASSWORD: "${NEWS_DB_PASSWORD:?Set NEWS_DB_PASSWORD in deploy/.env}"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "validate"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    depends_on:
+      news-postgres:
+        condition: service_healthy
+
+  market-maker:
+    container_name: market-maker-service
+    build:
+      context: ../services/market-maker
+      dockerfile: Dockerfile
+    image: meme-exchange-market-maker:latest
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      EXCHANGE_URL: http://exchange:8081
+      MARKET_DATA_URL: http://market-data-service:8083
+      MM_API_KEY: ${MM_API_KEY:?Set MM_API_KEY in deploy/.env}
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=70"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${MARKET_MAKER_PORT:-8093}:8093"
+    depends_on:
+      exchange:
+        condition: service_healthy
+
+  # Storage and messaging
+  postgres:
+    container_name: postgres
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: "${DB_NAME:-memeservice}"
+      POSTGRES_USER: "${DB_USERNAME:-postgres}"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${DB_PORT:-5432}:5432"
+    volumes:
+      - lolance_pg_data:/var/lib/postgresql/data
+    command: ["postgres", "-c", "wal_level=logical"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  exchange-postgres:
+    container_name: exchange-postgres
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: "${EXCHANGE_DB_NAME:-exchange}"
+      POSTGRES_USER: "${EXCHANGE_DB_USER:-exchange}"
+      POSTGRES_PASSWORD: "${EXCHANGE_DB_PASSWORD:?Set EXCHANGE_DB_PASSWORD in deploy/.env}"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${EXCHANGE_DB_PORT:-5433}:5432"
+    volumes:
+      - exchange-postgres-data:/var/lib/postgresql/data
+    command: ["postgres", "-c", "wal_level=logical"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  meme-starter-db:
+    container_name: meme-starter-db
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: "${STARTER_DB_NAME:-meme_starter}"
+      POSTGRES_USER: "${STARTER_DB_USER:-starter}"
+      POSTGRES_PASSWORD: "${STARTER_DB_PASSWORD:?Set STARTER_DB_PASSWORD in deploy/.env}"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${STARTER_DB_PORT:-5434}:5432"
+    volumes:
+      - meme_starter_pg_data:/var/lib/postgresql/data
+      - ../services/meme-starter/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  news-postgres:
+    container_name: news-postgres
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: "${NEWS_DB_NAME:-news}"
+      POSTGRES_USER: "${NEWS_DB_USER:-news}"
+      POSTGRES_PASSWORD: "${NEWS_DB_PASSWORD:?Set NEWS_DB_PASSWORD in deploy/.env}"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${NEWS_DB_PORT:-5435}:5432"
+    volumes:
+      - news-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  notification-postgres:
+    container_name: notification-postgres
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: "${NOTIFICATION_DB_NAME:-notification}"
+      POSTGRES_USER: "${NOTIFICATION_DB_USER:-lolance}"
+      POSTGRES_PASSWORD: "${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in deploy/.env}"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${NOTIFICATION_DB_PORT:-5436}:5432"
+    volumes:
+      - notification-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    container_name: redis
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  clickhouse:
+    container_name: clickhouse
+    image: clickhouse/clickhouse-server:24.8
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${CLICKHOUSE_PORT:-8123}:8123"
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DATABASE:-marketdata}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-market}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in deploy/.env}
+    volumes:
+      - market-history:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    container_name: rabbitmq
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-lolance}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in deploy/.env}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_PORT:-5672}:5672"
+      - "${BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_UI_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    container_name: mailpit
+    image: axllent/mailpit:latest
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${MAIL_SMTP_PORT:-1025}:1025"
+      - "${BIND_ADDRESS:-127.0.0.1}:${MAIL_UI_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8025/livez"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    container_name: kafka
+    image: apache/kafka:4.0.0
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${KAFKA_PORT:-9092}:9092"
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_LISTENERS: "INTERNAL://0.0.0.0:29092,PLAINTEXT://0.0.0.0:9094,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:29092,PLAINTEXT://kafka:9094,EXTERNAL://${PUBLIC_HOST:-localhost}:${KAFKA_PORT:-9092}"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+
+      KAFKA_NUM_PARTITIONS: "6"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "1"
+      KAFKA_MIN_INSYNC_REPLICAS: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+
+      CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-cluster.sh cluster-id --bootstrap-server localhost:9094 >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  kafka-init:
+    container_name: kafka-init
+    image: apache/kafka:4.0.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        BOOTSTRAP="kafka:29092"
+        TOPICS="trades orders memes MEME_PUBLISH hype news players"
+
+        for topic in $$TOPICS; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" \
+            --create --if-not-exists \
+            --topic "$$topic" \
+            --partitions 6 \
+            --replication-factor 1
+
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" \
+            --create --if-not-exists \
+            --topic "$${topic}.DLT" \
+            --partitions 6 \
+            --replication-factor 1
+        done
+
+        # Reconfigure existing topics too. Crowd and exchange replay listing state from Kafka.
+        for topic in memes MEME_PUBLISH players; do
+          /opt/kafka/bin/kafka-configs.sh --bootstrap-server "$$BOOTSTRAP" \
+            --entity-type topics --entity-name "$$topic" --alter --add-config cleanup.policy=compact
+        done
+
+        echo "Topics created:"
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" --list
+
+  debezium-connect:
+    container_name: debezium-connect
+    image: quay.io/debezium/connect:latest
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${DEBEZIUM_PORT:-8086}:8083"
+    environment:
+      BOOTSTRAP_SERVERS: "kafka:29092"
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      GROUP_ID: "debezium-connect-cluster"
+      CONFIG_STORAGE_TOPIC: "connect_configs"
+      OFFSET_STORAGE_TOPIC: "connect_offsets"
+      STATUS_STORAGE_TOPIC: "connect_statuses"
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      KEY_CONVERTER: "org.apache.kafka.connect.storage.StringConverter"
+      VALUE_CONVERTER: "org.apache.kafka.connect.storage.StringConverter"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+      DEBEZIUM_CONNECTOR_NAME: "${DEBEZIUM_CONNECTOR_NAME:-multi-table-outbox-connector}"
+      DEBEZIUM_TASKS_MAX: "${DEBEZIUM_TASKS_MAX:-1}"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: "${DB_USERNAME:-postgres}"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}"
+      POSTGRES_DB: "${DB_NAME:-memeservice}"
+      DEBEZIUM_TOPIC_PREFIX: "${DEBEZIUM_TOPIC_PREFIX:-outbox}"
+      DEBEZIUM_SCHEMA_INCLUDE: "${DEBEZIUM_SCHEMA_INCLUDE:-public}"
+      DEBEZIUM_TABLE_INCLUDE: "${DEBEZIUM_TABLE_INCLUDE:-public.outbox_events}"
+      DEBEZIUM_SLOT_NAME: "${DEBEZIUM_SLOT_NAME:-debezium_multi_outbox_slot}"
+      DEBEZIUM_PUBLICATION_NAME: "${DEBEZIUM_PUBLICATION_NAME:-debezium_multi_outbox_pub}"
+      OUTBOX_FIELD_ID: "${OUTBOX_FIELD_ID:-id}"
+      OUTBOX_FIELD_KEY: "${OUTBOX_FIELD_KEY:-event_key}"
+      OUTBOX_FIELD_TYPE: "${OUTBOX_FIELD_TYPE:-event_type}"
+      OUTBOX_FIELD_PAYLOAD: "${OUTBOX_FIELD_PAYLOAD:-payload}"
+      OUTBOX_ROUTE_BY_FIELD: "${OUTBOX_ROUTE_BY_FIELD:-topic}"
+      OUTBOX_ADDITIONAL_PLACEMENT: "${OUTBOX_ADDITIONAL_PLACEMENT:-id:header:event-id,event_type:header:event-type,event_key:header:event_key}"
+    volumes:
+      - debezium_data:/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8083/connectors >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  debezium-init:
+    container_name: debezium-init
+    image: curlimages/curl:8.11.1
+    restart: "no"
+    depends_on:
+      debezium-connect:
+        condition: service_healthy
+      meme-service:
+        condition: service_healthy
+    environment:
+      DEBEZIUM_CONNECTOR_NAME: "${DEBEZIUM_CONNECTOR_NAME:-multi-table-outbox-connector}"
+    volumes:
+      - ./config.json:/configs/memeservice.json:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        CONNECT_URL="http://debezium-connect:8083"
+        register() {
+          name="$$1"
+          file="$$2"
+          echo "Registering Debezium connector: $$name from $$file"
+          payload="$$(tr -d '\r' < "$$file" | awk 'BEGIN{p=0} /"config": \{/{print "{"; p=1; next} p{if ($$0 ~ /^  \}/) {print "}"; p=0} else print}')"
+          attempt=1
+          while [ "$$attempt" -le 10 ]; do
+            response_file="/tmp/$$name.register.response"
+            code="$$(curl -sS -o "$$response_file" -w '%{http_code}' -X PUT \
+              -H "Content-Type: application/json" \
+              --data-binary "$$payload" \
+              "$$CONNECT_URL/connectors/$$name/config" || true)"
+            if [ "$$code" = "200" ] || [ "$$code" = "201" ]; then
+              echo "Registered connector $$name (HTTP $$code)"
+              return 0
+            fi
+            echo "Registration of $$name failed (attempt $$attempt, HTTP $$code):" >&2
+            cat "$$response_file" >&2 || true
+            echo "" >&2
+            if [ "$$attempt" -eq 10 ]; then
+              echo "Unable to register Debezium connector $$name" >&2
+              return 1
+            fi
+            attempt=$$((attempt + 1))
+            sleep 3
+          done
+        }
+        wait_running() {
+          name="$$1"
+          attempt=1
+          while [ "$$attempt" -le 30 ]; do
+            status_file="/tmp/$$name.status"
+            if curl -sf -o "$$status_file" "$$CONNECT_URL/connectors/$$name/status"; then
+              status="$$(tr -d '\n\r' < "$$status_file")"
+              if echo "$$status" | grep -q '"state":"FAILED"'; then
+                echo "Connector $$name has a FAILED task: $$status" >&2
+                return 1
+              fi
+              running="$$(echo "$$status" | grep -o '"state":"RUNNING"' | wc -l | tr -d ' ')"
+              if [ "$$running" -ge 2 ]; then
+                echo "Connector $$name is RUNNING"
+                return 0
+              fi
+            fi
+            attempt=$$((attempt + 1))
+            sleep 2
+          done
+          echo "Connector $$name did not reach RUNNING: $$(cat "$$status_file" 2>/dev/null || true)" >&2
+          return 1
+        }
+        register "$$DEBEZIUM_CONNECTOR_NAME" /configs/memeservice.json
+        wait_running "$$DEBEZIUM_CONNECTOR_NAME"
+        echo "Active connectors:"
+        curl -sf "$$CONNECT_URL/connectors"
+        echo ""
+
+  minio:
+    container_name: minio
+    image: pgsty/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in deploy/.env}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${MINIO_API_PORT:-9000}:9000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  minio-init:
+    container_name: minio-init
+    image: pgsty/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in deploy/.env}"
+      MINIO_BUCKET: "${MINIO_BUCKET:-memes}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$MINIO_BUCKET"
+        echo "MinIO bucket '$MINIO_BUCKET' is ready."
+
+  # Observability
+  prometheus:
+    container_name: prometheus
+    image: prom/prometheus:v3.7.3
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PROMETHEUS_PORT:-9090}:9090"
+    restart: unless-stopped
+
+  grafana:
+    container_name: grafana
+    image: grafana/grafana:12.3.1
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in deploy/.env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Read-only access without a login is convenient on a local stand.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ALERTING_ENABLED: "true"
+      GF_UNIFIED_ALERTING_ENABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/exchange.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards/exchange.json:/var/lib/grafana/dashboards/exchange.json:ro
+      - ./grafana/crowd-simulator.json:/var/lib/grafana/dashboards/crowd-simulator.json:ro
+      - ./grafana/market-data-service.json:/var/lib/grafana/dashboards/market-data-service.json:ro
+      - ./grafana/dashboards/notification.json:/var/lib/grafana/dashboards/notification.json:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+      - tempo
+    restart: unless-stopped
+
+  otel-collector:
+    container_name: otel-collector
+    image: otel/opentelemetry-collector-contrib:0.140.0
+    profiles: ["observability"]
+    command:
+      - --config=/etc/otelcol/config.yaml
+    volumes:
+      - ./observability/otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${OTEL_GRPC_PORT:-4317}:4317"
+      - "${BIND_ADDRESS:-127.0.0.1}:${OTEL_HTTP_PORT:-4318}:4318"
+      # Prometheus exporter of OTLP metrics (scrapable if needed).
+      - "${BIND_ADDRESS:-127.0.0.1}:${OTEL_METRICS_PORT:-8889}:8889"
+    depends_on:
+      - tempo
+    restart: unless-stopped
+
+  tempo:
+    container_name: tempo
+    image: grafana/tempo:2.8.1
+    profiles: ["observability"]
+    command:
+      - -config.file=/etc/tempo.yaml
+    volumes:
+      - ./observability/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      # 4317/4318 stay internal: the collector is the only OTLP entry point.
+      - "${BIND_ADDRESS:-127.0.0.1}:${TEMPO_PORT:-3200}:3200"
+    restart: unless-stopped
+
+volumes:
+  lolance_pg_data:
+  exchange-postgres-data:
+  meme_starter_pg_data:
+  news-data:
+  notification-postgres-data:
+  market-history:
+  kafka_data:
+  debezium_data:
+  minio_data:
+  prometheus-data:
+  grafana-data:
+  tempo-data:

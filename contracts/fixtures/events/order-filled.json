@@ -1,0 +1,1 @@
+{"eventId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaae","eventType":"OrderFilled","schemaVersion":1,"occurredAt":"2026-12-09T10:09:20Z","orderId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbe","playerId":"66666666-6666-6666-6666-666666666666","ticker":"STONKS","side":"BUY","type":"LIMIT","quantity":10,"priceMinor":120,"filledQuantity":10,"status":"FILLED","reason":null}

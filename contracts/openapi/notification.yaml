@@ -1,0 +1,362 @@
+openapi: 3.0.3
+info:
+  title: LOLance Notification Service API
+  version: 0.1.0
+  description: >
+    Сервис подписок и доставки торговых/новостных уведомлений LOLance.
+servers:
+  - url: http://localhost:8084
+    description: Local
+tags:
+  - name: Subscriptions
+    description: Управление подписками игрока на уведомления
+  - name: Telegram
+    description: Привязка и статус Telegram-чата игрока
+  - name: Admin — Digest
+    description: Административный запуск ежедневного дайджеста
+  - name: Admin — DLQ
+    description: Просмотр и повторная отправка сообщений из DLQ
+paths:
+  /api/subscriptions:
+    get:
+      tags: [Subscriptions]
+      summary: Список подписок игрока
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: Список подписок
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubscriptionResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Subscriptions]
+      summary: Создать подписку
+      security:
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSubscriptionRequest'
+      responses:
+        '201':
+          description: Подписка создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/subscriptions/{subscriptionId}:
+    delete:
+      tags: [Subscriptions]
+      summary: Удалить подписку
+      security:
+        - apiKeyAuth: []
+      parameters:
+        - name: subscriptionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Подписка удалена
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/telegram/link:
+    get:
+      tags: [Telegram]
+      summary: Получить код привязки Telegram
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: Информация для привязки Telegram
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramLinkResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [Telegram]
+      summary: Сгенерировать новый код привязки Telegram
+      security:
+        - apiKeyAuth: []
+      responses:
+        '201':
+          description: Код привязки сгенерирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramLinkResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [Telegram]
+      summary: Отвязать Telegram-чат
+      security:
+        - apiKeyAuth: []
+      responses:
+        '204':
+          description: Telegram-чат отвязан
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/telegram/status:
+    get:
+      tags: [Telegram]
+      summary: Проверить статус привязки Telegram
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: Статус привязки Telegram
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramStatusResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /admin/digest/run:
+    post:
+      tags: [Admin — Digest]
+      summary: Запустить дневной дайджест вручную
+      security:
+        - adminToken: []
+      parameters:
+        - name: day
+          in: query
+          required: false
+          schema:
+            type: string
+            example: '2026-12-17'
+      responses:
+        '200':
+          description: Задачи дайджеста поставлены в очередь
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestRunResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /admin/dlq:
+    get:
+      tags: [Admin — DLQ]
+      summary: Просмотр сообщений в DLQ
+      security:
+        - adminToken: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 500
+      responses:
+        '200':
+          description: Состояние DLQ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DlqBrowseResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /admin/dlq/replay:
+    post:
+      tags: [Admin — DLQ]
+      summary: Переотправить все сообщения из DLQ
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: Сообщения поставлены на повторную отправку
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DlqReplayResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /admin/dlq/{notificationId}/replay:
+    post:
+      tags: [Admin — DLQ]
+      summary: Переотправить одно уведомление из DLQ
+      security:
+        - adminToken: []
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Уведомление поставлено на повторную отправку
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    adminToken:
+      type: apiKey
+      in: header
+      name: X-Admin-Token
+  responses:
+    Problem:
+      description: Error (RFC 7807/9457 problem+json)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    CreateSubscriptionRequest:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [PRICE_ABOVE, PRICE_BELOW, MY_TRADES, NEWS, DAILY_DIGEST]
+        ticker:
+          type: string
+          nullable: true
+          pattern: '^[A-Z0-9][A-Z0-9-]{0,14}[A-Z0-9]$'
+        thresholdMinor:
+          type: integer
+          format: int64
+          nullable: true
+        oneShot:
+          type: boolean
+          nullable: true
+    SubscriptionResponse:
+      type: object
+      required: [id, type, oneShot, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        ticker:
+          type: string
+          nullable: true
+        thresholdMinor:
+          type: integer
+          format: int64
+          nullable: true
+        oneShot:
+          type: boolean
+        active:
+          type: boolean
+    TelegramLinkResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        botUsername:
+          type: string
+          nullable: true
+    TelegramStatusResponse:
+      type: object
+      required: [linked]
+      properties:
+        linked:
+          type: boolean
+        chatIdMasked:
+          type: string
+          nullable: true
+        botUsername:
+          type: string
+          nullable: true
+    DigestRunResponse:
+      type: object
+      required: [digestDay, enqueuedCount]
+      properties:
+        digestDay:
+          type: string
+        enqueuedCount:
+          type: integer
+    DlqBrowseResponse:
+      type: object
+      required: [count, messages]
+      properties:
+        count:
+          type: integer
+          format: int64
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/DlqMessageEntry'
+    DlqMessageEntry:
+      type: object
+      required: [payload, headers]
+      properties:
+        payload:
+          type: string
+        headers:
+          type: object
+          additionalProperties: true
+    DlqReplayResponse:
+      type: object
+      required: [replayedCount]
+      properties:
+        replayedCount:
+          type: integer
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        traceId:
+          type: string
+        timestamp:
+          type: string

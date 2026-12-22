@@ -1,0 +1,152 @@
+spring:
+  application:
+    name: notification-service
+  threads:
+    virtual:
+      enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    template:
+      observation-enabled: true
+    consumer:
+      group-id: notification-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: io.lolance.contracts.events
+        spring.json.use.type.headers: false
+      isolation-level: read_committed
+    listener:
+      ack-mode: record
+      concurrency: ${KAFKA_LISTENER_CONCURRENCY:6}
+      observation-enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:lolance}
+    password: ${RABBITMQ_PASSWORD:lolance}
+    virtual-host: /
+    listener:
+      simple:
+        concurrency: ${RABBITMQ_LISTENER_CONCURRENCY:6}
+        max-concurrency: 30
+        prefetch: 50
+        default-requeue-rejected: false
+        acknowledge-mode: manual
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/notification}
+    username: ${SPRING_DATASOURCE_USERNAME:lolance}
+    password: ${SPRING_DATASOURCE_PASSWORD:lolance}
+    driver-class-name: org.postgresql.Driver
+  jooq:
+    sql-dialect: POSTGRES
+
+server:
+  port: 8084
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    env:
+      show-values: never
+    health:
+      show-details: when-authorized
+      roles: ADMIN
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLE_PROBABILITY:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: INFO
+    org.springframework.kafka: INFO
+    org.springframework.amqp: INFO
+
+lolance:
+  security:
+    api-key:
+      mode: ${LOLANCE_SECURITY_API_KEY_MODE:introspect}
+      exchange-url: ${EXCHANGE_URL:http://localhost:8081}
+      require: true
+      cache-ttl: 60s
+    internal-token: ${INTERNAL_TOKEN:}
+    admin-token: ${ADMIN_TOKEN:}
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+
+notification:
+  sender: ${NOTIFICATION_SENDER:log}
+  exchange-url: ${EXCHANGE_URL:http://localhost:8081}
+  market-data-url: ${MARKET_DATA_URL:http://localhost:8083}
+  internal-token: ${INTERNAL_TOKEN:}
+  kafka:
+    topics:
+      trades: trades
+      news: news
+  telegram:
+    base-url: ${TELEGRAM_API_BASE_URL:https://api.telegram.org}
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    bot-username: ${TELEGRAM_BOT_USERNAME:}
+    require-https: ${NOTIFICATION_TELEGRAM_REQUIRE_HTTPS:false}
+    polling:
+      enabled: false
+    circuit-breaker:
+      sliding-window-size: 10
+      minimum-number-of-calls: 5
+      failure-rate-threshold: 50
+      wait-duration-in-open-state: 30s
+      permitted-number-of-calls-in-half-open-state: 3
+  rate-limit:
+    enabled: true
+    per-chat-per-second: 1
+    global-per-second: 30
+    chat-bucket-ttl: 1h
+  digest:
+    zone: ${NOTIFICATION_DIGEST_ZONE:Europe/Minsk}
+    enqueue-cron: "0 55 18 * * *"
+    delivery-time: "19:00"
+    portfolio-connect-timeout: ${NOTIFICATION_DIGEST_PORTFOLIO_CONNECT_TIMEOUT:2s}
+    portfolio-read-timeout: ${NOTIFICATION_DIGEST_PORTFOLIO_READ_TIMEOUT:10s}
+  retry:
+    intervals-ms: [5000, 15000, 45000, 120000, 300000]
+  bus:
+    exchange: notify.exchange
+    send-queue: notify.send
+    retry-exchange: notify.retry.exchange
+    dlq: notify.dlq
+    digest-delay: notify.digest.delay
+  retention:
+    enabled: ${NOTIFICATION_RETENTION_ENABLED:true}
+    days: ${NOTIFICATION_RETENTION_DAYS:30}
+  security:
+    validate-secrets: ${NOTIFICATION_SECURITY_VALIDATE_SECRETS:true}

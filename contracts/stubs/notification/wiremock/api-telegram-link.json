@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/telegram/link"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "BW8VMP83",
+      "expiresAt": "2026-12-22T12:15:00Z",
+      "botUsername": "lolance_notify_bot"
+    }
+  }
+}
