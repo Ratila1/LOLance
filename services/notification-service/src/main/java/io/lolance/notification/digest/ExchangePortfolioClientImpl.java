@@ -67,9 +67,8 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
                 var entry = (Map<String, Object>) raw;
                 UUID playerId = UUID.fromString(String.valueOf(entry.get("playerId")));
                 long balanceMinor = numberOrZero(entry.get("balanceMinor"));
-                long reservedMinor = numberOrZero(entry.get("reservedMinor"));
                 Map<String, Position> positions = parsePositions(entry.get("positions"));
-                result.put(playerId, new PortfolioSnapshot(balanceMinor + reservedMinor, positions));
+                result.put(playerId, new PortfolioSnapshot(balanceMinor, positions));
             }
             return result;
         }
@@ -81,9 +80,8 @@ public class ExchangePortfolioClientImpl implements ExchangePortfolioClient {
                     UUID playerId = UUID.fromString(String.valueOf(entry.getKey()));
                     var portfolioData = (Map<String, Object>) entry.getValue();
                     long balanceMinor = numberOrZero(portfolioData.get("balanceMinor"));
-                    long reservedMinor = numberOrZero(portfolioData.get("reservedMinor"));
                     Map<String, Position> positions = parsePositions(portfolioData.get("positions"));
-                    result.put(playerId, new PortfolioSnapshot(balanceMinor + reservedMinor, positions));
+                    result.put(playerId, new PortfolioSnapshot(balanceMinor, positions));
                 }
             }
         }

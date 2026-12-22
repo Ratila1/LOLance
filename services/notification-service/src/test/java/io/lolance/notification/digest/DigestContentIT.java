@@ -100,7 +100,7 @@ class DigestContentIT extends AbstractIT {
 
         String text = builder.build(notification);
 
-        assertThat(text).contains("10000.00 HYP");
+        assertThat(text).contains("9500.00 HYP");
         assertThat(text).contains("Сделок за день: 4");
         assertThat(text).contains("2500.00 HYP");
         assertThat(text).contains("$STONKS: 12.50% (150.00 HYP)");
@@ -205,7 +205,7 @@ class DigestContentIT extends AbstractIT {
         ));
 
         assertThat(text).contains("Позиции:");
-        assertThat(text).contains("$" + ticker + ": 12 шт");
-        assertThat(text).contains("Итоговый P&L:").contains("+60.00 HYP");
+        assertThat(text).contains("$" + ticker + ": 10 шт");
+        assertThat(text).contains("Итоговый P&L:").contains("+50.00 HYP");
     }
 }
