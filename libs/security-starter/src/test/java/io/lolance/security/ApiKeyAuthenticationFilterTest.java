@@ -1,8 +1,10 @@
 package io.lolance.security;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -174,5 +176,47 @@ class ApiKeyAuthenticationFilterTest {
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getContentType()).contains("application/problem+json");
         assertThat(response.getContentAsString()).contains("\"code\": \"SERVICE_UNAVAILABLE\"");
+    }
+
+    @Test
+    void privilegedOrUnknownPrincipalKindIsRejected() throws ServletException, IOException {
+        var registry = new SimpleMeterRegistry();
+        for (String disallowedKind : List.of("SYSTEM", "ADMIN", "INTERNAL", "")) {
+            UUID playerId = UUID.randomUUID();
+            ApiKeyVerifier verifier = apiKey -> Optional.of(new PlayerPrincipal(playerId, "Bad", disallowedKind));
+            var filter = new ApiKeyAuthenticationFilter(verifier, registry, "notification-service");
+            var request = new MockHttpServletRequest();
+            request.addHeader("X-API-Key", "valid-key");
+
+            filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        }
+        assertThat(registry.counter("security_auth_failures_total",
+                "service", "notification-service", "reason", "invalid_principal_kind").count())
+                .isEqualTo(4.0);
+    }
+
+    @Test
+    void maliciousMdcTraceIdIsEscapedIn503ProblemJson() throws ServletException, IOException {
+        MDC.put("trace_id", "evil\",\"injected\":\"true");
+        try {
+            ApiKeyVerifier verifier = apiKey -> {
+                throw new AuthBackendUnavailableException("down", new RuntimeException("timeout"));
+            };
+            var filter = new ApiKeyAuthenticationFilter(verifier);
+            var request = new MockHttpServletRequest();
+            request.addHeader("X-API-Key", "any-key");
+            var response = new MockHttpServletResponse();
+
+            filter.doFilter(request, response, new MockFilterChain());
+
+            String body = response.getContentAsString();
+            assertThat(response.getStatus()).isEqualTo(503);
+            assertThat(body).contains("\\\"injected\\\"");
+            assertThat(body).doesNotContain("\"injected\":\"true\"");
+        } finally {
+            MDC.remove("trace_id");
+        }
     }
 }

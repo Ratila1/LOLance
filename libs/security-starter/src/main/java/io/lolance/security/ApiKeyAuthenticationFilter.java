@@ -8,7 +8,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -16,10 +15,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.Set;
 
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
@@ -27,6 +26,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     private static final String API_KEY_HEADER = "X-API-Key";
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
+    private static final Set<String> ALLOWED_PLAYER_KINDS = Set.of("HUMAN", "BOT", "MARKET_MAKER", "USER");
 
     private final ApiKeyVerifier verifier;
     private final MeterRegistry meterRegistry;
@@ -66,10 +66,17 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         }
 
         PlayerPrincipal principal = principalOpt.get();
+        String normalizedKind = normalizeAllowedKind(principal.kind());
+        if (normalizedKind == null) {
+            log.warn("Rejected principal with disallowed kind for playerId={}", principal.playerId());
+            recordFailure("invalid_principal_kind");
+            filterChain.doFilter(request, response);
+            return;
+        }
 
         var authorities = List.of(
                 new SimpleGrantedAuthority("ROLE_PLAYER"),
-                new SimpleGrantedAuthority("ROLE_" + principal.kind())
+                new SimpleGrantedAuthority("ROLE_" + normalizedKind)
         );
 
         var authentication = new UsernamePasswordAuthenticationToken(
@@ -91,7 +98,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             Optional<PlayerPrincipal> principalOpt = verifier.verify(apiKey);
             if (principalOpt.isEmpty()) {
                 recordFailure("invalid_api_key");
-                log.debug("Invalid or revoked API key: prefix={}", apiKey.substring(0, Math.min(8, apiKey.length())));
+                log.debug("Invalid or revoked API key: prefix={}", safeKeyPrefix(apiKey));
             }
             return principalOpt;
         }
@@ -113,6 +120,22 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         return Optional.empty();
     }
 
+    private static String normalizeAllowedKind(String rawKind) {
+        if (rawKind == null || rawKind.isBlank()) {
+            return null;
+        }
+        String normalized = rawKind.trim().toUpperCase(Locale.ROOT);
+        return ALLOWED_PLAYER_KINDS.contains(normalized) ? normalized : null;
+    }
+
+    private static String safeKeyPrefix(String apiKey) {
+        String trimmed = apiKey.trim();
+        if (trimmed.length() < 16) {
+            return "<redacted>";
+        }
+        return trimmed.substring(0, 8).replaceAll("[\\r\\n\\p{Cntrl}]", "_");
+    }
+
     private void recordFailure(String reason) {
         if (meterRegistry != null) {
             meterRegistry.counter("security_auth_failures_total",
@@ -122,26 +145,12 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private static void writeServiceUnavailable(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        String traceId = MDC.get("traceId");
-        if (traceId == null || traceId.isBlank()) {
-            traceId = MDC.get("trace_id");
-        }
-        if (traceId == null || traceId.isBlank()) {
-            traceId = UUID.randomUUID().toString();
-        }
-        var body = """
-            {
-              "type": "about:blank",
-              "title": "Service Unavailable",
-              "status": 503,
-              "code": "SERVICE_UNAVAILABLE",
-              "detail": "Authentication service temporarily unavailable",
-              "traceId": "%s",
-              "timestamp": "%s"
-            }
-            """.formatted(traceId, Instant.now().toString());
-        response.getWriter().write(body);
+        ProblemJsonWriter.write(
+                response,
+                HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                "Service Unavailable",
+                "SERVICE_UNAVAILABLE",
+                "Authentication service temporarily unavailable"
+        );
     }
 }

@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -91,6 +93,81 @@ class IntrospectApiKeyVerifierTest {
         // Backend recovers -> immediate retry succeeds (not poisoned in negative cache)
         statusToReturn.set(200);
         assertThat(verifier.verify("flaky-key")).contains(new PlayerPrincipal(playerId, "Bob", "HUMAN"));
+        assertThat(calls.get()).isEqualTo(2);
+    }
+
+    @Test
+    void bearerTokenPositiveAndNegativeCachingWork() throws IOException {
+        UUID playerId = UUID.randomUUID();
+        AtomicInteger calls = new AtomicInteger(0);
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/api/me", exchange -> {
+            calls.incrementAndGet();
+            String auth = exchange.getRequestHeaders().getFirst("Authorization");
+            byte[] body;
+            int status;
+            if ("Bearer good-jwt".equals(auth)) {
+                status = 200;
+                body = ("{\"playerId\":\"" + playerId + "\",\"displayName\":\"Alice\",\"kind\":\"HUMAN\"}")
+                        .getBytes(StandardCharsets.UTF_8);
+            } else {
+                status = 401;
+                body = "{\"title\":\"Unauthorized\"}".getBytes(StandardCharsets.UTF_8);
+            }
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        var verifier = newVerifier("http://localhost:" + server.getAddress().getPort());
+
+        assertThat(verifier.verifyBearerToken("good-jwt")).contains(new PlayerPrincipal(playerId, "Alice", "HUMAN"));
+        assertThat(verifier.verifyBearerToken("good-jwt")).contains(new PlayerPrincipal(playerId, "Alice", "HUMAN"));
+        assertThat(calls.get()).isEqualTo(1);
+
+        assertThat(verifier.verifyBearerToken("bad-jwt")).isEmpty();
+        assertThat(verifier.verifyBearerToken("bad-jwt")).isEmpty();
+        assertThat(calls.get()).isEqualTo(2);
+    }
+
+    @Test
+    void expiredJwtIsNotServedFromPositiveCacheAfterExpiration() throws Exception {
+        UUID playerId = UUID.randomUUID();
+        AtomicInteger calls = new AtomicInteger(0);
+        long expSoon = Instant.now().plusSeconds(1).getEpochSecond();
+        String header = Base64.getUrlEncoder().withoutPadding().encodeToString("{\"alg\":\"HS256\"}".getBytes(StandardCharsets.UTF_8));
+        String payload = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                ("{\"sub\":\"" + playerId + "\",\"exp\":" + expSoon + "}").getBytes(StandardCharsets.UTF_8));
+        String jwt = header + "." + payload + ".sig";
+
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/api/me", exchange -> {
+            int call = calls.incrementAndGet();
+            byte[] body;
+            int status;
+            if (call == 1) {
+                status = 200;
+                body = ("{\"playerId\":\"" + playerId + "\",\"displayName\":\"Alice\",\"kind\":\"HUMAN\"}")
+                        .getBytes(StandardCharsets.UTF_8);
+            } else {
+                status = 401;
+                body = "{\"title\":\"Unauthorized\"}".getBytes(StandardCharsets.UTF_8);
+            }
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        var verifier = newVerifier("http://localhost:" + server.getAddress().getPort());
+        assertThat(verifier.verifyBearerToken(jwt)).contains(new PlayerPrincipal(playerId, "Alice", "HUMAN"));
+        assertThat(calls.get()).isEqualTo(1);
+
+        Thread.sleep(1500L);
+        assertThat(verifier.verifyBearerToken(jwt)).isEmpty();
         assertThat(calls.get()).isEqualTo(2);
     }
 

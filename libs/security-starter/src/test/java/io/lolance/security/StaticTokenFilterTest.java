@@ -1,5 +1,6 @@
 package io.lolance.security;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -104,5 +105,40 @@ class StaticTokenFilterTest {
         filter.doFilter(request, response, chain);
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void invalidTokensIncrementFailureMetrics() throws ServletException, IOException {
+        var registry = new SimpleMeterRegistry();
+        var filter = new StaticTokenFilter("internal-secret", "admin-secret", registry, "notification-service");
+
+        var adminReq = new MockHttpServletRequest();
+        adminReq.addHeader("X-Admin-Token", "wrong-admin");
+        filter.doFilter(adminReq, new MockHttpServletResponse(), new MockFilterChain());
+
+        var internalReq = new MockHttpServletRequest();
+        internalReq.addHeader("X-Internal-Token", "wrong-internal");
+        filter.doFilter(internalReq, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(registry.counter("security_auth_failures_total",
+                "service", "notification-service", "reason", "invalid_admin_token").count()).isEqualTo(1.0);
+        assertThat(registry.counter("security_auth_failures_total",
+                "service", "notification-service", "reason", "invalid_internal_token").count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void bothValidHeadersGrantBothRoles() throws ServletException, IOException {
+        var filter = new StaticTokenFilter("internal-secret", "admin-secret");
+        var request = new MockHttpServletRequest();
+        request.addHeader("X-Internal-Token", "internal-secret");
+        request.addHeader("X-Admin-Token", "admin-secret");
+
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        assertThat(auth).isNotNull();
+        assertThat(auth.getAuthorities()).extracting("authority")
+                .containsExactlyInAnyOrder("ROLE_INTERNAL", "ROLE_ADMIN");
+        SecurityContextHolder.clearContext();
     }
 }
