@@ -28,7 +28,7 @@ describe('listing baseline series', () => {
       price: 9.01,
       change24h: -9.9,
       listedAt: '2026-12-17T12:19:00Z',
-    })
+    }, { now: Date.parse('2026-12-18T08:00:00Z') })
 
     expect(series.map((candle) => candle.close)).toEqual([1000, 901])
     expect(series[0].interval).toBe('listing')
@@ -86,7 +86,7 @@ describe('listing baseline series', () => {
       price: 9.01,
       change24h: -9.9,
       listedAt: '2026-12-17T12:19:00Z',
-    })
+    }, { now: Date.parse('2026-12-18T08:00:00Z') })
 
     expect(series.map((candle) => candle.close)).toEqual([1000, 901])
   })

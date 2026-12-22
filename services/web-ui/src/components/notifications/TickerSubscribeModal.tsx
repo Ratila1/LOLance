@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { SUBSCRIPTION_TYPE_LABELS } from '@/api/notifications'
 import { SubscriptionForm } from '@/components/notifications/SubscriptionForm'
@@ -45,7 +46,7 @@ export function TickerSubscribeModal({ ticker, onClose }: TickerSubscribeModalPr
     }
   }
 
-  return (
+  const modal = (
     <div
       className="social-modal-backdrop"
       role="dialog"
@@ -144,4 +145,9 @@ export function TickerSubscribeModal({ ticker, onClose }: TickerSubscribeModalPr
       </div>
     </div>
   )
+
+  // Портал в body: иначе position: fixed у backdrop становится относительным
+  // к карточке, у которой при :hover задан transform (карточка «О меме» /
+  // таблица котировок), и окно «телепортируется» при движении курсора.
+  return createPortal(modal, document.body)
 }

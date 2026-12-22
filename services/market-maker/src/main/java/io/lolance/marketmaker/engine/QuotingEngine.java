@@ -5,7 +5,6 @@ import io.lolance.marketmaker.exchange.ExchangeApiException;
 import io.lolance.marketmaker.exchange.ExchangeClient;
 import io.lolance.marketmaker.exchange.model.Instrument;
 import io.lolance.marketmaker.exchange.model.Order;
-import io.lolance.marketmaker.exchange.model.OrderBook;
 import io.lolance.marketmaker.exchange.model.PlaceOrderRequest;
 import io.lolance.marketmaker.exchange.model.Portfolio;
 import io.lolance.marketmaker.exchange.model.Side;
@@ -143,7 +142,7 @@ public class QuotingEngine {
 
         // Leave most of the cycle for placing and cancelling orders.
         var hypeDeadline = Deadline.after(deadline.remaining().dividedBy(3), time);
-        Map<String, Double> hypeByTicker = marketData.fetchHype(tickers, hypeDeadline);
+        Map<String, MarketDataClient.HypeSignal> hypeByTicker = marketData.fetchHype(tickers, hypeDeadline);
         if (!tickers.isEmpty() && hypeByTicker.isEmpty()) {
             log.warn("reason=hype_unavailable tickers={} fallback_hype=0", tickers.size());
         }
@@ -166,11 +165,11 @@ public class QuotingEngine {
             ordered.add(tickers.get((start + i) % size));
         }
         ordered.sort((a, b) -> Double.compare(
-                hypeByTicker.getOrDefault(b, 0.0),
-                hypeByTicker.getOrDefault(a, 0.0)));
+                hypeByTicker.getOrDefault(b, MarketDataClient.HypeSignal.ZERO).index(),
+                hypeByTicker.getOrDefault(a, MarketDataClient.HypeSignal.ZERO).index()));
         for (String ticker : ordered) {
             quoteTicker(ticker, byTicker.get(ticker),
-                    hypeByTicker.getOrDefault(ticker, 0.0),
+                    hypeByTicker.getOrDefault(ticker, MarketDataClient.HypeSignal.ZERO),
                     openByTicker.getOrDefault(ticker, List.of()),
                     deadline);
         }
@@ -178,7 +177,7 @@ public class QuotingEngine {
 
     private void quoteTicker(String ticker,
                              Instrument instrument,
-                             double hype,
+                             MarketDataClient.HypeSignal hypeSignal,
                              List<Order> openOrders,
                              Deadline deadline) {
         TickerState state = states.get(ticker);
@@ -192,10 +191,9 @@ public class QuotingEngine {
             return;
         }
         try {
-            Long marketPrice = fetchLastPrice(ticker, instrument, state, hype, deadline);
             long position = positions.getOrDefault(ticker, 0L);
-            QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(), marketPrice, hype, position,
-                    maxPositionPerTicker);
+            QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(),
+                    hypeSignal.index(), hypeSignal.velocity(), position, maxPositionPerTicker);
             if (plan.isEmpty()) {
                 log.warn("ticker={} reason=no_quotable_levels fair={} position={}", ticker, plan.fairPriceMinor(), position);
                 return;
@@ -239,8 +237,8 @@ public class QuotingEngine {
             states.put(ticker, new TickerState(plan.fairPriceMinor(), placed.orderIds(),
                     placed.failure() == null ? 0 : failuresOf(state), 0L, inFlight.get()));
 
-            log.info("ticker={} reason={} fair={} market={} position={} cancelled={} placed={} failed={}",
-                    ticker, reason, plan.fairPriceMinor(), marketPrice, position, cancelled,
+            log.info("ticker={} reason={} fair={} position={} cancelled={} placed={} failed={}",
+                    ticker, reason, plan.fairPriceMinor(), position, cancelled,
                     placed.orderIds().size(), placed.failure() == null ? "none" : placed.failure().code());
 
             if (placed.failure() instanceof ExchangeApiException.RateLimited limited) {
@@ -263,34 +261,6 @@ public class QuotingEngine {
             return "initial";
         }
         return strategy.needsReprice(plan.fairPriceMinor(), state.quotedFairMinor()) ? "fair_moved" : "levels_out_of_sync";
-    }
-
-    /**
-     * Last traded price, used as the anchor for the fair price. Queries the live orderbook on
-     * initial bootstrap or when hype is active, and reuses {@code instrument.lastPriceMinor()}
-     * from the batch {@code listInstruments} call for quiet already-quoted tickers to avoid
-     * burning the cycle budget on hundreds of idle memes.
-     */
-    private Long fetchLastPrice(String ticker,
-                                Instrument instrument,
-                                TickerState state,
-                                double hype,
-                                Deadline deadline) {
-        if (state != null && hype <= 0 && instrument.lastPriceMinor() != null && instrument.lastPriceMinor() > 0) {
-            return instrument.lastPriceMinor();
-        }
-        try {
-            OrderBook book = exchange.getOrderbook(ticker, deadline);
-            if (book != null && book.lastPriceMinor() != null && book.lastPriceMinor() > 0) {
-                return book.lastPriceMinor();
-            }
-        } catch (ExchangeApiException.RateLimited e) {
-            throw e;
-        } catch (ExchangeApiException e) {
-            log.debug("ticker={} reason=orderbook_unavailable code={}", ticker, e.code());
-        }
-        Long fallback = instrument.lastPriceMinor();
-        return fallback != null && fallback > 0 ? fallback : null;
     }
 
     /**

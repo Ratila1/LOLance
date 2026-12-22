@@ -24,23 +24,28 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Reads the hype index from market-data: {@code GET /api/hype?tickers=A,B&window=5m} (§10.2).
+* Reads the hype index and momentum from market-data: {@code GET /api/hype?tickers=A,B&window=1m} (§10.2).
  *
  * <p>Market-data is a soft dependency: any failure yields no hype and the engine quotes with
  * {@code hype = 0} (fair price = base). Degradation is never silent, though: a ticker missing from
  * the batch, a stale {@code computedAt} or a non-200 answer is logged, because quoting at
  * {@code hype = 0} for the wrong reason is indistinguishable from a quiet market.</p>
  *
- * <p>The batch response shape is {@code {"items":[{"ticker":"STONKS","index":412.5,...}]}}; the
- * scalar is read as {@code index}, falling back to {@code hype} / {@code hypeIndex} for
- * alternative producers.</p>
+ * <p>The batch response shape is {@code {"items":[{"ticker":"STONKS","index":412.5,
+ * "velocity":1.8,...}]}}; the index is read as {@code index}, falling back to {@code hype} /
+ * {@code hypeIndex} for alternative producers. {@link HypeSignal#velocity()} is the current minute
+ * divided by its 15-minute average and drives the momentum term of the fair-price formula.</p>
  */
 @Component
 public class MarketDataClient {
 
     private static final Logger log = LoggerFactory.getLogger(MarketDataClient.class);
-
     private static final int MAX_BATCH_TICKERS = 100;
+
+    /** Hype index and its short-term momentum for one ticker. */
+    public record HypeSignal(double index, double velocity) {
+        public static final HypeSignal ZERO = new HypeSignal(0.0, 1.0);
+    }
 
     private final HttpTransport transport;
     private final TimeSource time;
@@ -59,17 +64,17 @@ public class MarketDataClient {
     }
 
     /**
-     * @return hype index per ticker; empty when market-data is unavailable or answers garbage.
+     * @return hype signal per ticker; empty when market-data is unavailable or answers garbage.
      *         Tickers that are absent from the batch, or whose index is older than
      *         {@code mm.hype-max-age-seconds}, are reported and left out of the map.
      */
-    public Map<String, Double> fetchHype(Collection<String> tickers, Deadline deadline) {
+    public Map<String, HypeSignal> fetchHype(Collection<String> tickers, Deadline deadline) {
         List<String> requested = tickers == null ? List.of() : tickers.stream()
                 .filter(ticker -> ticker != null && !ticker.isBlank())
                 .distinct()
                 .sorted()
                 .toList();
-        Map<String, Double> result = new HashMap<>();
+        Map<String, HypeSignal> result = new HashMap<>();
         for (int offset = 0; offset < requested.size() && !deadline.expired(); offset += MAX_BATCH_TICKERS) {
             var batch = requested.subList(offset, Math.min(offset + MAX_BATCH_TICKERS, requested.size()));
             result.putAll(fetchBatch(batch, deadline));
@@ -83,7 +88,7 @@ public class MarketDataClient {
     }
 
     /** Reads one API-sized batch using the original cycle deadline. */
-    private Map<String, Double> fetchBatch(List<String> requested, Deadline deadline) {
+    private Map<String, HypeSignal> fetchBatch(List<String> requested, Deadline deadline) {
         URI uri = URI.create(baseUrl + "/api/hype?tickers=" + HttpSupport.encodeQuery(String.join(",", requested))
                 + "&window=" + HttpSupport.encodeQuery(window));
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
@@ -108,8 +113,8 @@ public class MarketDataClient {
         return result;
     }
 
-    private Map<String, Double> fresh(Map<String, HypeSample> parsed) {
-        Map<String, Double> result = new HashMap<>();
+    private Map<String, HypeSignal> fresh(Map<String, HypeSample> parsed) {
+        Map<String, HypeSignal> result = new HashMap<>();
         Instant now = time.now();
         for (Map.Entry<String, HypeSample> entry : parsed.entrySet()) {
             HypeSample sample = entry.getValue();
@@ -118,7 +123,7 @@ public class MarketDataClient {
                         entry.getKey(), sample.computedAt(), maxAge.toSeconds());
                 continue;
             }
-            result.put(entry.getKey(), sample.index());
+            result.put(entry.getKey(), new HypeSignal(sample.index(), sample.velocity()));
         }
         return result;
     }
@@ -144,7 +149,8 @@ public class MarketDataClient {
             }
             Double index = firstFinite(item.index(), item.hype(), item.hypeIndex());
             if (index != null) {
-                result.put(item.ticker(), new HypeSample(index, parseInstant(item.computedAt())));
+                double velocity = item.velocity() == null ? 1.0 : item.velocity();
+                result.put(item.ticker(), new HypeSample(index, velocity, parseInstant(item.computedAt())));
             }
         }
         return result;
@@ -170,7 +176,7 @@ public class MarketDataClient {
         return null;
     }
 
-    private record HypeSample(double index, Instant computedAt) {
+    private record HypeSample(double index, double velocity, Instant computedAt) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -183,6 +189,7 @@ public class MarketDataClient {
             Double index,
             Double hype,
             Double hypeIndex,
+            Double velocity,
             String computedAt
     ) {
     }

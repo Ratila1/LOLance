@@ -107,11 +107,14 @@ public record MarketSnapshot(Instant asOf, Map<String, Price> prices, Map<String
             Price current = entry.getValue();
             Quote q = current.quote();
             var history = histories.getOrDefault(ticker, HypeCalculator.History.empty(minute));
-            long base = q.lastPriceMinor();
-            long fairNow = fairPrice.fairPriceMinor(base, calculator.indexAt(history, window, 0));
-            long fair1m = fairPrice.fairPriceMinor(base, calculator.indexAt(history, window, 1));
-            long fair15m = fairPrice.fairPriceMinor(base, calculator.indexAt(history, window, 15));
-            long fairBase = fairPrice.fairPriceMinor(base, 0.0);
+            var hype = calculator.calculate(ticker, window, history, now);
+            long base = q.initialPriceMinor();
+            long fairNow = fairPrice.fairPriceMinor(base, hype.index(), hype.velocity());
+            long fair1m = fairPrice.fairPriceMinor(base, calculator.indexAt(history, window, 1),
+                    calculator.velocityAt(history, 1));
+            long fair15m = fairPrice.fairPriceMinor(base, calculator.indexAt(history, window, 15),
+                    calculator.velocityAt(history, 15));
+            long fairBase = fairPrice.fairPriceMinor(base, 0.0, 1.0);
             Quote updated = new Quote(
                     q.ticker(), q.lastPriceMinor(), q.change1mPct(), q.change15mPct(),
                     q.change24hPct(), q.volume15m(), q.asOf(),

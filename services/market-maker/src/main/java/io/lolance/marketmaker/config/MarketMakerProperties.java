@@ -24,6 +24,9 @@ public record MarketMakerProperties(
         long levelSize,
         double fairK,
         double fairH0,
+        double fairMomentumWeight,
+        double fairMinMultiplier,
+        double fairMaxMultiplier,
         long repriceThresholdMinor,
         double skewStrength,
         long maxPositionPerTicker,
@@ -42,7 +45,7 @@ public record MarketMakerProperties(
         Objects.requireNonNull(exchangeUrl, "mm.exchange-url must be set");
         Objects.requireNonNull(marketDataUrl, "mm.market-data-url must be set");
         apiKey = apiKey == null ? "" : apiKey;
-        hypeWindow = (hypeWindow == null || hypeWindow.isBlank()) ? "5m" : hypeWindow;
+        hypeWindow = (hypeWindow == null || hypeWindow.isBlank()) ? "1m" : hypeWindow;
         if (refreshMs < 100) {
             throw new IllegalArgumentException("mm.refresh-ms must be >= 100, got " + refreshMs);
         }
@@ -63,6 +66,16 @@ public record MarketMakerProperties(
         }
         if (!Double.isFinite(fairH0) || fairH0 <= 0) {
             throw new IllegalArgumentException("mm.fair-h0 must be finite and > 0, got " + fairH0);
+        }
+        // h0 is calibrated live to 40000 (see README); keep any positive value configurable.
+        if (!Double.isFinite(fairMomentumWeight) || fairMomentumWeight < 0) {
+            throw new IllegalArgumentException("mm.fair-momentum-weight must be finite and >= 0, got " + fairMomentumWeight);
+        }
+        if (!Double.isFinite(fairMinMultiplier) || fairMinMultiplier <= 0 || fairMinMultiplier > 1) {
+            throw new IllegalArgumentException("mm.fair-min-multiplier must be in (0, 1], got " + fairMinMultiplier);
+        }
+        if (!Double.isFinite(fairMaxMultiplier) || fairMaxMultiplier < 1 || fairMaxMultiplier < fairMinMultiplier) {
+            throw new IllegalArgumentException("mm.fair-max-multiplier must be >= max(1, mm.fair-min-multiplier), got " + fairMaxMultiplier);
         }
         if (repriceThresholdMinor < 0) {
             throw new IllegalArgumentException(
@@ -114,6 +127,9 @@ public record MarketMakerProperties(
                 + ", levelSize=" + levelSize
                 + ", fairK=" + fairK
                 + ", fairH0=" + fairH0
+                + ", fairMomentumWeight=" + fairMomentumWeight
+                + ", fairMinMultiplier=" + fairMinMultiplier
+                + ", fairMaxMultiplier=" + fairMaxMultiplier
                 + ", repriceThresholdMinor=" + repriceThresholdMinor
                 + ", skewStrength=" + skewStrength
                 + ", maxPositionPerTicker=" + maxPositionPerTicker
