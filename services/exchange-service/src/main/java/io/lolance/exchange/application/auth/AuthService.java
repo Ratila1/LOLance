@@ -12,6 +12,7 @@ import io.lolance.exchange.infrastructure.persistence.CredentialsRepository;
 import io.lolance.exchange.infrastructure.persistence.EmailVerificationTokenRepository;
 import io.lolance.exchange.infrastructure.persistence.OutboxRepository;
 import io.lolance.exchange.infrastructure.persistence.PlayerRepository;
+import io.lolance.exchange.infrastructure.persistence.RefreshTokenRepository;
 import io.lolance.exchange.infrastructure.security.JwtService;
 import io.lolance.exchange.infrastructure.tracing.TraceContextPropagator;
 import org.slf4j.Logger;
@@ -32,6 +33,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -56,6 +58,7 @@ public class AuthService {
     private final PlayerRepository playerRepository;
     private final CredentialsRepository credentialsRepository;
     private final EmailVerificationTokenRepository tokenRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final ExchangeCoreService exchangeCoreService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
@@ -70,10 +73,12 @@ public class AuthService {
     private final Duration codeTtl;
     private final int maxCodeAttempts;
     private final Duration resendCooldown;
+    private final Duration refreshTokenTtl;
 
     public AuthService(PlayerRepository playerRepository,
                        CredentialsRepository credentialsRepository,
                        EmailVerificationTokenRepository tokenRepository,
+                       RefreshTokenRepository refreshTokenRepository,
                        ExchangeCoreService exchangeCoreService,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
@@ -87,13 +92,18 @@ public class AuthService {
                        @Value("${exchange.auth.code-secret:}") String codeSecret,
                        @Value("${exchange.auth.code-ttl-minutes:10}") long codeTtlMinutes,
                        @Value("${exchange.auth.code-max-attempts:5}") int maxCodeAttempts,
-                       @Value("${exchange.auth.code-resend-cooldown-seconds:60}") long resendCooldownSeconds) {
+                       @Value("${exchange.auth.code-resend-cooldown-seconds:60}") long resendCooldownSeconds,
+                       @Value("${exchange.auth.refresh-token-ttl-days:30}") long refreshTokenTtlDays) {
         if (codeSecret == null || codeSecret.isBlank()) {
             throw new IllegalStateException("exchange.auth.code-secret must be set");
+        }
+        if (refreshTokenTtlDays <= 0) {
+            throw new IllegalArgumentException("refresh token TTL must be positive");
         }
         this.playerRepository = playerRepository;
         this.credentialsRepository = credentialsRepository;
         this.tokenRepository = tokenRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.exchangeCoreService = exchangeCoreService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -108,6 +118,7 @@ public class AuthService {
         this.codeTtl = Duration.ofMinutes(codeTtlMinutes);
         this.maxCodeAttempts = maxCodeAttempts;
         this.resendCooldown = Duration.ofSeconds(resendCooldownSeconds);
+        this.refreshTokenTtl = Duration.ofDays(refreshTokenTtlDays);
     }
 
     @Transactional
@@ -183,9 +194,7 @@ public class AuthService {
         CredentialsRepository.CredentialsRecord current = credentialsRepository.findByPlayerId(creds.playerId())
                 .orElseThrow(AuthService::invalidCode);
 
-        String jwt = jwtService.generate(player.id(), current.email(), player.kind().name());
-        return new AuthDtos.AuthResponse(jwt, "Bearer", jwtService.ttlSeconds(),
-                new AuthDtos.PlayerResponse(player.id().toString(), current.email(), player.displayName(), true));
+        return issueTokens(player, current.email(), true);
     }
 
     @Transactional
@@ -241,9 +250,7 @@ public class AuthService {
         }
 
         credentialsRepository.updateLastLogin(player.id(), now);
-        String jwt = jwtService.generate(player.id(), creds.email(), player.kind().name());
-        return new AuthDtos.AuthResponse(jwt, "Bearer", jwtService.ttlSeconds(),
-                new AuthDtos.PlayerResponse(player.id().toString(), creds.email(), player.displayName(), true));
+        return issueTokens(player, creds.email(), true);
     }
 
     private void issueCode(UUID playerId, String email, Instant now) {
@@ -279,6 +286,64 @@ public class AuthService {
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Failed to hash email code", e);
         }
+    }
+
+    String hashRefreshToken(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Failed to hash refresh token", e);
+        }
+    }
+
+    private String generateRefreshToken() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static ApiException invalidRefreshToken() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Refresh token is invalid or expired");
+    }
+
+    private AuthDtos.AuthResponse issueTokens(Player player, String email, boolean emailVerified) {
+        String accessToken = jwtService.generate(player.id(), email, player.kind().name());
+        Instant now = Instant.now();
+        String refreshToken = generateRefreshToken();
+        refreshTokenRepository.insert(hashRefreshToken(refreshToken), player.id(), now.plus(refreshTokenTtl), now);
+        return new AuthDtos.AuthResponse(accessToken, "Bearer", jwtService.ttlSeconds(),
+                refreshToken, refreshTokenTtl.toSeconds(),
+                new AuthDtos.PlayerResponse(player.id().toString(), email, player.displayName(), emailVerified));
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthDtos.AuthResponse refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw invalidRefreshToken();
+        }
+        Instant now = Instant.now();
+        UUID playerId = refreshTokenRepository.redeem(hashRefreshToken(refreshToken), now)
+                .orElseThrow(AuthService::invalidRefreshToken);
+        Player player = playerRepository.findById(playerId)
+                .orElseThrow(AuthService::invalidRefreshToken);
+        if (player.status() != PlayerStatus.ACTIVE) {
+            throw invalidRefreshToken();
+        }
+        CredentialsRepository.CredentialsRecord current = credentialsRepository.findByPlayerId(playerId)
+                .orElseThrow(AuthService::invalidRefreshToken);
+        if (!current.emailVerified()) {
+            throw invalidRefreshToken();
+        }
+        return issueTokens(player, current.email(), true);
+    }
+
+    @Transactional
+    public void logout(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return;
+        }
+        refreshTokenRepository.revoke(hashRefreshToken(refreshToken), Instant.now());
     }
 
     private void sendCodeAfterCommit(String email, String code) {

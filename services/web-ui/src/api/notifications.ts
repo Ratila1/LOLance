@@ -1,5 +1,6 @@
 import { ApiError, type ProblemResponse } from './auth'
 import { getStoredToken } from './graphql'
+import { refreshAccessToken } from './session'
 
 export type SubscriptionType =
   | 'PRICE_ABOVE'
@@ -113,10 +114,23 @@ async function requestNotification<T>(path: string, init: RequestInit = {}, toke
     headers.Authorization = `Bearer ${authToken}`
   }
 
-  const res = await fetch(path, {
+  let res = await fetch(path, {
     ...init,
     headers,
   })
+
+  if (!res.ok && res.status === 401 && token === undefined) {
+    const refreshed = await refreshAccessToken()
+    if (refreshed) {
+      res = await fetch(path, {
+        ...init,
+        headers: {
+          ...headers,
+          Authorization: `Bearer ${refreshed.accessToken}`,
+        },
+      })
+    }
+  }
 
   if (!res.ok) {
     let problem: ProblemResponse | undefined
