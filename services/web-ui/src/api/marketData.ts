@@ -383,12 +383,15 @@ export async function fetchQuoteSeriesCached(
 export function subscribeQuotesStream(
   onPriceTick: (tick: PriceTickDto) => void,
   onHypeTick?: (tick: HypeTickDto) => void,
+  onConnectionChange?: (connected: boolean) => void,
 ): () => void {
   if (typeof EventSource === 'undefined') {
     return () => {}
   }
 
   const es = new EventSource('/api/quotes/stream')
+  es.onopen = () => onConnectionChange?.(true)
+  es.onerror = () => onConnectionChange?.(false)
   const handlePrice = (event: MessageEvent<string>) => {
     try {
       const parsed = JSON.parse(event.data) as PriceTickDto

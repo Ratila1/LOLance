@@ -2,30 +2,36 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 interface Props { children: ReactNode; delay?: number; className?: string }
 
-/** Плавное появление блока при попадании в экран. Без IntersectionObserver показывает сразу. */
+/**
+ * Плавное появление блока при попадании в экран.
+ * Без IntersectionObserver или при prefers-reduced-motion показывает сразу.
+ */
 export function Reveal({ children, delay = 0, className = '' }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const supported = typeof IntersectionObserver !== 'undefined'
-  const [visible, setVisible] = useState(!supported)
+  const reducedMotion = typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [visible, setVisible] = useState(!supported || reducedMotion)
 
   useEffect(() => {
+    if (!supported || reducedMotion) return
     const el = ref.current
-    if (!el || !supported) return
-    // Элемент может быть выше экрана (таблица на 300+ строк): порог 0.08
-    // для него недостижим, и контент навсегда остаётся прозрачным.
+    if (!el) return
+    // threshold 0: высокие блоки (таблицы на 300+ строк) тоже считаются пересекающимися,
+    // поэтому принудительный таймаут-фолбэк не нужен.
     const io = new IntersectionObserver(
-      ([e]) => { if (e.isIntersecting) { setVisible(true); io.disconnect() } },
+      ([e]) => {
+        if (e.isIntersecting) {
+          setVisible(true)
+          io.disconnect()
+        }
+      },
       { threshold: 0 },
     )
     io.observe(el)
-    // Страховка на случай, когда observer не сработал (например, элемент
-    // изначально вне вьюпорта и пользователь не скроллил).
-    const fallback = setTimeout(() => setVisible(true), 800)
-    return () => {
-      io.disconnect()
-      clearTimeout(fallback)
-    }
-  }, [supported])
+    return () => io.disconnect()
+  }, [supported, reducedMotion])
 
   return (
     <div ref={ref} className={`reveal${visible ? ' is-visible' : ''} ${className}`.trim()} style={{ ['--d' as string]: `${delay}ms` }}>

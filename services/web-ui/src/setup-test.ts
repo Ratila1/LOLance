@@ -1,5 +1,9 @@
 /* Test setup file */
 import '@testing-library/jest-dom'
+import { configure } from '@testing-library/react'
+
+// Страницы грузятся лениво (React.lazy): первому рендеру в jsdom нужно больше времени.
+configure({ asyncUtilTimeout: 5000 })
 
 if (typeof window !== 'undefined' && (!window.localStorage || typeof window.localStorage.getItem !== 'function')) {
   const store = new Map<string, string>()

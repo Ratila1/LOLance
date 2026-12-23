@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { PageHero } from '@/components/layout/PageHero'
 import { Ticker } from '@/components/layout/Ticker'
+import { Dialog } from '@/components/ui/Dialog'
+import { OtpInput } from '@/components/ui/OtpInput'
 import { useAuth } from '@/store/AuthContext'
 import { ApiError } from '@/api/auth'
 
@@ -132,8 +133,8 @@ export default function RegisterPage() {
         tone="pink"
       />
       <Ticker compact />
-      <div className="container" style={{ paddingBlock: 40 }}>
-        <div style={{ display: 'grid', gap: 22, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', alignItems: 'start' }}>
+      <div className="container page-pad">
+        <div className="grid-cards grid-cards--form auth-grid">
           <section className="card auth-card">
             <p className="eyebrow">Регистрация</p>
             <h2 className="section-title auth-card__title">
@@ -146,7 +147,7 @@ export default function RegisterPage() {
             </p>
 
             {step === 'details' ? (
-              <form className="form" style={{ marginTop: 18 }} onSubmit={onSubmit} noValidate>
+              <form className="form form--spaced" onSubmit={onSubmit} noValidate>
                 {error ? <div className="form__error" role="alert" aria-live="assertive">{error}</div> : null}
                 {success ? <div className="form__success" aria-live="polite">{success}</div> : null}
 
@@ -229,21 +230,14 @@ export default function RegisterPage() {
                 </div>
               </form>
             ) : (
-              createPortal(
-                <div className="modal-backdrop">
-                  <div
-                    className="modal"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="email-code-title"
-                  >
+              <Dialog className="modal" labelledBy="email-code-title" onClose={backToDetails}>
                     <p className="eyebrow">Шаг 2 из 2</p>
                     <h2 id="email-code-title" className="section-title auth-card__title">Код из письма</h2>
                     <p className="auth-card__lead">
                       Введите 6-значный код из письма на {pendingEmail || 'указанную email'}.
                     </p>
 
-                    <form className="form" style={{ marginTop: 18 }} onSubmit={onConfirm} noValidate>
+                    <form className="form form--spaced" onSubmit={onConfirm} noValidate>
                       {error ? <div className="form__error" role="alert" aria-live="assertive">{error}</div> : null}
                       {success ? <div className="form__success" aria-live="polite">{success}</div> : null}
 
@@ -258,23 +252,17 @@ export default function RegisterPage() {
                         </span>
                       </label>
 
-                      <label className="field">
+                      <div className="field">
                         <span className="field__label">Код из письма</span>
-                        <input
+                        <OtpInput
                           id="email-code-input"
-                          className="field__input"
-                          type="text"
-                          name="code"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          placeholder="123 456"
                           value={code}
-                          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          onChange={setCode}
+                          invalid={Boolean(error)}
                           autoFocus
-                          required
                         />
                         <span className="field__hint">6 цифр из письма. Действует 10 минут, до 5 попыток.</span>
-                      </label>
+                      </div>
 
                       <div className="form__actions">
                         <button className="btn btn--primary" type="submit" disabled={confirming || code.length !== 6}>
@@ -299,10 +287,7 @@ export default function RegisterPage() {
                       Не получили письмо? Проверьте спам.{' '}
                       <Link to="/login">Войти</Link>
                     </p>
-                  </div>
-                </div>,
-                document.body,
-              )
+              </Dialog>
             )}
 
             {step === 'details' ? (

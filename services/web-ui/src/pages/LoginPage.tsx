@@ -41,7 +41,7 @@ export default function LoginPage() {
         tone="lavender"
       />
       <Ticker compact />
-      <div className="container" style={{ paddingBlock: 40 }}>
+      <div className="container page-pad">
         <section className="card auth-card">
           <p className="eyebrow">Вход</p>
           <h2 className="section-title auth-card__title">С возвращением</h2>
@@ -50,12 +50,12 @@ export default function LoginPage() {
           </p>
 
           {isAuthenticated ? (
-            <div className="form__success" style={{ marginTop: 16 }}>
+            <div className="form__success mt-16">
               Вы уже вошли. <Link to="/exchange/portfolio">Перейти в портфель</Link>
             </div>
           ) : null}
 
-          <form className="form" style={{ marginTop: 18 }} onSubmit={onSubmit}>
+          <form className="form form--spaced" onSubmit={onSubmit}>
             {error ? <div className="form__error" role="alert">{error}</div> : null}
 
             <label className="field">

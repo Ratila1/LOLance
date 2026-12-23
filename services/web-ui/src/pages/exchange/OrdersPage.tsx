@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { CardLabel, ExchangeShell, InfoCard, StatTiles } from '@/components/exchange/parts'
 import { ButtonLink } from '@/components/ui/Button'
+import { Listbox } from '@/components/ui/Listbox'
 import { Reveal } from '@/components/ui/Reveal'
 import { useAuth } from '@/store/AuthContext'
 import { useExchange } from '@/store/ExchangeContext'
+import { useToast } from '@/store/ToastContext'
 import { formatPrice, plural } from '@/utils/format'
 import { orderStatusLabel, orderStatusReasonLabel } from '@/utils/orders'
 
@@ -17,6 +19,7 @@ function formatOrderDate(iso: string): string {
 
 export default function OrdersPage() {
   const { isAuthenticated } = useAuth()
+  const { push: toast } = useToast()
   const {
     status, error, isLive, isDemo, isStale, accountError, accountLoading,
     instruments, orders, reservedCashAmount, holdings, cancel, refreshAccount, refreshMarket,
@@ -33,8 +36,11 @@ export default function OrdersPage() {
     setCancelingId(orderId)
     try {
       await cancel(orderId)
+      toast('Заявка отменена', { tone: 'success' })
     } catch (err: unknown) {
-      setCancelError(err instanceof Error ? err.message : 'Не удалось отменить заявку.')
+      const message = err instanceof Error ? err.message : 'Не удалось отменить заявку.'
+      setCancelError(message)
+      toast(message, { tone: 'error' })
     } finally {
       setCancelingId(null)
     }
@@ -102,23 +108,43 @@ export default function OrdersPage() {
               <CardLabel>01 / Очередь</CardLabel>
               <h2 id="queue-title" className="section-title card-heading">Все заявки</h2>
               <div className="filters">
-                <label className="filter"><span className="sr-only">Актив</span>
-                  <select value={asset} onChange={(e) => setAsset(e.target.value)}>
-                    <option value="all">Все активы</option>
-                    {instruments.map((m) => <option key={m.id} value={m.ticker}>{m.ticker}</option>)}
-                  </select></label>
-                <label className="filter"><span className="sr-only">Сторона</span>
-                  <select value={side} onChange={(e) => setSide(e.target.value)}>
-                    <option value="all">Все стороны</option><option value="buy">Покупка</option><option value="sell">Продажа</option>
-                  </select></label>
-                <label className="filter"><span className="sr-only">Статус</span>
-                  <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}>
-                    <option value="all">Все статусы</option>
-                    <option value="active">Активные</option>
-                    <option value="filled">Исполненные</option>
-                    <option value="cancelled">Отменённые</option>
-                    <option value="rejected">Отклонённые</option>
-                  </select></label>
+                <div className="filter">
+                  <Listbox
+                    ariaLabel="Актив"
+                    value={asset}
+                    onChange={setAsset}
+                    options={[
+                      { value: 'all', label: 'Все активы' },
+                      ...instruments.map((m) => ({ value: m.ticker, label: m.ticker })),
+                    ]}
+                  />
+                </div>
+                <div className="filter">
+                  <Listbox
+                    ariaLabel="Сторона"
+                    value={side}
+                    onChange={setSide}
+                    options={[
+                      { value: 'all', label: 'Все стороны' },
+                      { value: 'buy', label: 'Покупка' },
+                      { value: 'sell', label: 'Продажа' },
+                    ]}
+                  />
+                </div>
+                <div className="filter">
+                  <Listbox
+                    ariaLabel="Статус"
+                    value={statusFilter}
+                    onChange={(value) => setStatusFilter(value as StatusFilter)}
+                    options={[
+                      { value: 'all', label: 'Все статусы' },
+                      { value: 'active', label: 'Активные' },
+                      { value: 'filled', label: 'Исполненные' },
+                      { value: 'cancelled', label: 'Отменённые' },
+                      { value: 'rejected', label: 'Отклонённые' },
+                    ]}
+                  />
+                </div>
               </div>
               {cancelError && (
                 <div className="form-msg form-msg--err mb-12" role="alert">

@@ -1,3 +1,5 @@
+import { fetchWithTimeout, TimeoutError } from './http'
+
 export interface PlayerResponse {
   playerId: string
   email: string
@@ -46,17 +48,27 @@ export class ApiError extends Error {
 async function parseJson<T>(res: Response): Promise<T> {
   const text = await res.text()
   if (!text) return {} as T
-  return JSON.parse(text) as T
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new ApiError(res.status, 'Некорректный ответ сервера', 'INVALID_JSON')
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-  })
+  let res: Response
+  try {
+    res = await fetchWithTimeout(path, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
+    })
+  } catch (error) {
+    if (error instanceof TimeoutError) throw new ApiError(0, error.message, 'TIMEOUT')
+    throw error
+  }
 
   if (!res.ok) {
     let problem: ProblemResponse | undefined
@@ -108,20 +120,9 @@ export function logout(refreshToken: string) {
 }
 
 export async function resendVerification(email: string): Promise<void> {
-  const res = await fetch(`/api/auth/resend-verification?email=${encodeURIComponent(email)}`, {
+  await request<void>(`/api/auth/resend-verification?email=${encodeURIComponent(email)}`, {
     method: 'POST',
   })
-
-  if (!res.ok) {
-    let problem: ProblemResponse | undefined
-    try {
-      problem = await parseJson<ProblemResponse>(res)
-    } catch {
-      // ignore parse error
-    }
-    const message = problem?.detail || problem?.title || `Request failed (${res.status})`
-    throw new ApiError(res.status, message, problem?.code, problem?.detail)
-  }
 }
 
 export interface PlayerMeResponse {

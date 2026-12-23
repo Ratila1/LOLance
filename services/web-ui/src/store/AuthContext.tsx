@@ -5,6 +5,7 @@ import type { AuthResponse, PlayerMeResponse, PlayerResponse } from '@/api/auth'
 import {
   ACCESS_TOKEN_KEY,
   REFRESH_TOKEN_KEY,
+  USER_KEY,
   getStoredRefreshToken,
   getStoredToken,
   refreshAccessToken,
@@ -31,8 +32,6 @@ interface AuthContextValue {
   logout: () => void
 }
 
-const USER_KEY = 'lolance_auth_user'
-
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 function userFromPlayer(player: PlayerResponse, kind?: string): AuthUser {
@@ -48,10 +47,29 @@ function userFromAuthResponse(res: AuthResponse): AuthUser {
   return userFromPlayer(res.player)
 }
 
+function readStorage(key: string): string | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStorage(key: string, value: string | null) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // хранилище может быть недоступно (приватный режим, квота) — не роняем приложение
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => getStoredToken())
+  const [refreshToken, setRefreshToken] = useState<string | null>(() => getStoredRefreshToken())
   const [user, setUser] = useState<AuthUser | null>(() => {
-    const raw = localStorage.getItem(USER_KEY)
+    const raw = readStorage(USER_KEY)
     if (!raw) return null
     try {
       return JSON.parse(raw) as AuthUser
@@ -60,78 +78,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   })
 
+  // Персистим только как побочный эффект, а не внутри setState-апдейтеров.
+  useEffect(() => {
+    writeStorage(ACCESS_TOKEN_KEY, token)
+    writeStorage(REFRESH_TOKEN_KEY, refreshToken)
+    writeStorage(USER_KEY, user ? JSON.stringify(user) : null)
+  }, [token, refreshToken, user])
+
   const persist = useCallback(
     (nextToken: string | null, nextUser: AuthUser | null, nextRefreshToken: string | null = null) => {
       setToken(nextToken)
       setUser(nextUser)
-      if (nextToken) localStorage.setItem(ACCESS_TOKEN_KEY, nextToken)
-      else localStorage.removeItem(ACCESS_TOKEN_KEY)
-      if (nextRefreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, nextRefreshToken)
-      else localStorage.removeItem(REFRESH_TOKEN_KEY)
-      if (nextUser) localStorage.setItem(USER_KEY, JSON.stringify(nextUser))
-      else localStorage.removeItem(USER_KEY)
+      setRefreshToken(nextRefreshToken)
     },
     [],
   )
 
   const applyMe = useCallback((me: PlayerMeResponse) => {
-    setUser((prev) => {
-      const next: AuthUser = {
-        playerId: me.playerId,
-        email: me.email ?? prev?.email ?? '',
-        displayName: me.displayName,
-        kind: me.kind,
-        avatarUrl: me.avatarUrl ?? null,
-      }
-      localStorage.setItem(USER_KEY, JSON.stringify(next))
-      return next
-    })
+    setUser((prev) => ({
+      playerId: me.playerId,
+      email: me.email ?? prev?.email ?? '',
+      displayName: me.displayName,
+      kind: me.kind,
+      avatarUrl: me.avatarUrl ?? null,
+    }))
   }, [])
 
-  // Keep the in-memory token/user in sync when another API client refreshes the session.
+  // Keep the in-memory session in sync when another API client refreshes the token.
   useEffect(
     () =>
       subscribeSession((session) => {
         if (!session) {
           setToken(null)
+          setRefreshToken(null)
           setUser(null)
-          try {
-            localStorage.removeItem(ACCESS_TOKEN_KEY)
-            localStorage.removeItem(REFRESH_TOKEN_KEY)
-            localStorage.removeItem(USER_KEY)
-          } catch {
-            // ignore storage errors
-          }
           return
         }
         setToken(session.accessToken)
+        setRefreshToken(session.refreshToken)
         const player = session.player
         if (player) {
-          setUser((prev) => {
-            const next: AuthUser = {
-              playerId: player.playerId,
-              email: player.email ?? prev?.email ?? '',
-              displayName: player.displayName,
-              kind: prev?.kind,
-              avatarUrl: prev?.avatarUrl ?? null,
-            }
-            localStorage.setItem(USER_KEY, JSON.stringify(next))
-            return next
-          })
+          setUser((prev) => ({
+            playerId: player.playerId,
+            email: player.email ?? prev?.email ?? '',
+            displayName: player.displayName,
+            kind: prev?.kind,
+            avatarUrl: prev?.avatarUrl ?? null,
+          }))
         }
       }),
     [],
   )
 
   const logout = useCallback(() => {
-    const refreshToken = getStoredRefreshToken()
-    persist(null, null)
-    if (refreshToken) {
-      void authApi.logout(refreshToken).catch(() => {
+    const currentRefreshToken = refreshToken ?? getStoredRefreshToken()
+    persist(null, null, null)
+    if (currentRefreshToken) {
+      void authApi.logout(currentRefreshToken).catch(() => {
         // best-effort server-side revocation
       })
     }
-  }, [persist])
+  }, [persist, refreshToken])
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -193,7 +200,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const refreshed = await refreshAccessToken()
         if (cancelled) return
         if (!refreshed && !getStoredToken()) {
-          persist(null, null)
+          persist(null, null, null)
         }
       }
     }

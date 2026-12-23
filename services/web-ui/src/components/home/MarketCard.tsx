@@ -89,7 +89,7 @@ export function MarketCard() {
                       </div>
                     </td>
                     <td className="price">{formatPrice(m.price)}</td>
-                    <td className={`change change--${dir}`} style={{ fontSize: '0.8rem' }}>{formatChange(m.change24h)}</td>
+                    <td className={`change change--${dir} change--sm`}>{formatChange(m.change24h)}</td>
                     <td className="col-spark"><Sparkline values={m.series} direction={dir} label={`Динамика ${m.ticker} за 24 часа`} /></td>
                   </tr>
                 )

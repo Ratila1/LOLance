@@ -8,6 +8,7 @@ import {
 } from '@/api/notifications'
 import { StatTiles } from '@/components/exchange/parts'
 import { RefreshIcon, SearchIcon, TrashIcon } from '@/components/ui/icons'
+import { Listbox } from '@/components/ui/Listbox'
 import { useExchange } from '@/store/ExchangeContext'
 import { useNotifications } from '@/store/NotificationsContext'
 import { changeDirection, formatChange, formatPrice } from '@/utils/format'
@@ -128,26 +129,33 @@ export function SubscriptionsList({ onCreateClick }: SubscriptionsListProps) {
             />
           </label>
 
-          <label className="filter">
-            <span className="sr-only">Фильтр по типу</span>
-            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}>
-              <option value="ALL">Все типы</option>
-              {(Object.keys(SUBSCRIPTION_TYPE_LABELS) as SubscriptionType[]).map((t) => (
-                <option key={t} value={t}>
-                  {SUBSCRIPTION_TYPE_LABELS[t]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="filter">
+            <Listbox
+              ariaLabel="Фильтр по типу"
+              value={typeFilter}
+              onChange={(value) => setTypeFilter(value as typeof typeFilter)}
+              options={[
+                { value: 'ALL', label: 'Все типы' },
+                ...(Object.keys(SUBSCRIPTION_TYPE_LABELS) as SubscriptionType[]).map((t) => ({
+                  value: t,
+                  label: SUBSCRIPTION_TYPE_LABELS[t],
+                })),
+              ]}
+            />
+          </div>
 
-          <label className="filter">
-            <span className="sr-only">Фильтр по активности</span>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
-              <option value="all">Все статусы</option>
-              <option value="active">Только активные</option>
-              <option value="inactive">Неактивные</option>
-            </select>
-          </label>
+          <div className="filter">
+            <Listbox
+              ariaLabel="Фильтр по активности"
+              value={statusFilter}
+              onChange={(value) => setStatusFilter(value as typeof statusFilter)}
+              options={[
+                { value: 'all', label: 'Все статусы' },
+                { value: 'active', label: 'Только активные' },
+                { value: 'inactive', label: 'Неактивные' },
+              ]}
+            />
+          </div>
         </div>
 
         {(error || actionError) && (
@@ -156,6 +164,7 @@ export function SubscriptionsList({ onCreateClick }: SubscriptionsListProps) {
           </div>
         )}
 
+        <div className="table-scroll">
         <table className="data-table">
           <thead>
             <tr>
@@ -260,6 +269,7 @@ export function SubscriptionsList({ onCreateClick }: SubscriptionsListProps) {
             )}
           </tbody>
         </table>
+        </div>
       </section>
     </div>
   )

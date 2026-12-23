@@ -1,3 +1,4 @@
+import { fetchWithTimeout, TimeoutError } from './http'
 import { getStoredToken, refreshAccessToken } from './session'
 
 export { getStoredToken }
@@ -46,7 +47,7 @@ export async function graphqlRequest<T>(
     if (authToken) {
       headers.Authorization = `Bearer ${authToken}`
     }
-    return fetch('/graphql', {
+    return fetchWithTimeout('/graphql', {
       method: 'POST',
       headers,
       body: JSON.stringify({ query, variables }),
@@ -54,13 +55,19 @@ export async function graphqlRequest<T>(
     })
   }
 
-  let res = await send(token)
-  if (res.status === 401 && !explicitToken) {
-    const refreshed = await refreshAccessToken()
-    if (refreshed) {
-      token = refreshed.accessToken
-      res = await send(token)
+  let res: Response
+  try {
+    res = await send(token)
+    if (res.status === 401 && !explicitToken) {
+      const refreshed = await refreshAccessToken()
+      if (refreshed) {
+        token = refreshed.accessToken
+        res = await send(token)
+      }
     }
+  } catch (error) {
+    if (error instanceof TimeoutError) throw new GraphQLError(error.message, 0, 'TIMEOUT')
+    throw error
   }
 
   if (!res.ok) {
@@ -89,7 +96,12 @@ export async function graphqlRequest<T>(
     throw new GraphQLError(message, status, code, traceId)
   }
 
-  const json = (await res.json()) as GraphQLResponse<T>
+  let json: GraphQLResponse<T>
+  try {
+    json = (await res.json()) as GraphQLResponse<T>
+  } catch {
+    throw new GraphQLError('Некорректный ответ сервера', res.status, 'INVALID_JSON')
+  }
   if (json.errors && json.errors.length > 0) {
     const first = json.errors[0]
     const extensions = first.extensions
