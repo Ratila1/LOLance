@@ -251,51 +251,6 @@ public class TradingService {
         return toOrderResponse(order);
     }
 
-    public List<ExchangeDtos.BatchPlaceItemResult> placeOrdersBatch(
-            UUID playerId, List<ExchangeDtos.BatchPlaceOrderItem> items) {
-        if (playerId == null || items == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "playerId and items are required");
-        }
-        List<ExchangeDtos.BatchPlaceItemResult> results = new ArrayList<>(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            ExchangeDtos.BatchPlaceOrderItem item = items.get(i);
-            if (item == null || item.order() == null) {
-                results.add(new ExchangeDtos.BatchPlaceItemResult(i, false, null,
-                        "VALIDATION", "item and order are required"));
-                continue;
-            }
-            try {
-                PlaceOrderResult placed = placeOrder(playerId, item.idempotencyKey(), item.order());
-                results.add(new ExchangeDtos.BatchPlaceItemResult(i, true, placed.order(), null, null));
-            } catch (ApiException e) {
-                results.add(new ExchangeDtos.BatchPlaceItemResult(i, false, null, e.code(), e.getMessage()));
-            } catch (RuntimeException e) {
-                results.add(new ExchangeDtos.BatchPlaceItemResult(i, false, null,
-                        "INTERNAL_ERROR", "order placement failed"));
-            }
-        }
-        return results;
-    }
-
-    public List<ExchangeDtos.BatchCancelItemResult> cancelOrdersBatch(UUID playerId, List<UUID> orderIds) {
-        if (playerId == null || orderIds == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "playerId and orderIds are required");
-        }
-        List<ExchangeDtos.BatchCancelItemResult> results = new ArrayList<>(orderIds.size());
-        for (UUID orderId : orderIds) {
-            try {
-                ExchangeDtos.OrderResponse cancelled = cancelOrder(playerId, orderId);
-                results.add(new ExchangeDtos.BatchCancelItemResult(orderId, true, cancelled, null, null));
-            } catch (ApiException e) {
-                results.add(new ExchangeDtos.BatchCancelItemResult(orderId, false, null, e.code(), e.getMessage()));
-            } catch (RuntimeException e) {
-                results.add(new ExchangeDtos.BatchCancelItemResult(orderId, false, null,
-                        "INTERNAL_ERROR", "order cancellation failed"));
-            }
-        }
-        return results;
-    }
-
     public List<ExchangeDtos.OrderResponse> listOrders(UUID playerId, String status, String ticker, int page, int size) {
         OrderStatus st = parseStatusFilter(status);
         int safeSize = Math.min(Math.max(size, 1), 100);

@@ -71,24 +71,6 @@ public class ExchangeController {
         return ResponseEntity.status(HttpStatus.CREATED).body(result.order());
     }
 
-    @PostMapping("/orders/batch")
-    public List<ExchangeDtos.BatchPlaceItemResult> placeOrdersBatch(
-            @AuthenticationPrincipal PlayerPrincipal principal,
-            @Valid @RequestBody ExchangeDtos.BatchPlaceOrdersRequest request
-    ) {
-        Player player = requirePlayer(principal);
-        return tradingService.placeOrdersBatch(player.id(), request.items());
-    }
-
-    @PostMapping("/orders/cancel-batch")
-    public List<ExchangeDtos.BatchCancelItemResult> cancelOrdersBatch(
-            @AuthenticationPrincipal PlayerPrincipal principal,
-            @Valid @RequestBody ExchangeDtos.BatchCancelOrdersRequest request
-    ) {
-        Player player = requirePlayer(principal);
-        return tradingService.cancelOrdersBatch(player.id(), request.orderIds());
-    }
-
     @DeleteMapping("/orders/{orderId}")
     public ExchangeDtos.OrderResponse cancelOrder(
             @AuthenticationPrincipal PlayerPrincipal principal,
