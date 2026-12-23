@@ -3,6 +3,7 @@ package io.lolance.marketdata.storage;
 import io.lolance.marketdata.TickerFormat;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
@@ -10,9 +11,14 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class MarketQueries {
     private final ClickHouse store;
+    private final int feeBps;
 
-    MarketQueries(ClickHouse store) {
+    MarketQueries(ClickHouse store, @Value("${market.fees.bps:10}") int feeBps) {
+        if (feeBps < 0 || feeBps > 1000) {
+            throw new IllegalArgumentException("Invalid market fee bps: " + feeBps);
+        }
         this.store = store;
+        this.feeBps = feeBps;
     }
 
     /** Reads the latest match and reference prices used for price changes. */
@@ -55,12 +61,14 @@ public class MarketQueries {
                 FROM (SELECT * FROM players FINAL WHERE kind IN ('BOT','HUMAN')) AS p
                 LEFT JOIN (
                     SELECT side.1 AS playerId, ticker, sum(side.2) AS shares,
-                           sum(-side.2 * priceMinor) AS delta
+                           sum(-side.2 * priceMinor
+                               - if(kind = 'MATCH',
+                                    intDiv(priceMinor * quantity * %d + 9999, 10000), 0)) AS delta
                     FROM (SELECT * FROM trades_raw FINAL)
                     ARRAY JOIN [(buyerId, quantity), (sellerId, -quantity)] AS side
                     GROUP BY playerId, ticker
                 ) AS trades USING (playerId)
-                """);
+                """.formatted(feeBps));
     }
 
     /** Returns the newest candles in chronological order after validating SQL inputs. */

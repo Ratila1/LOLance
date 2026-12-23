@@ -193,6 +193,23 @@ public final class QuotingStrategy {
      */
     public QuotePlan plan(String ticker, long listingPriceMinor, double hype, double velocity,
                           long position, long sellableShares, long maxPosition) {
+        return plan(ticker, listingPriceMinor, hype, velocity, position, sellableShares, maxPosition,
+                Long.MAX_VALUE);
+    }
+
+    /**
+     * Builds the quote plan capped by sellable shares, position room and the cash available for
+     * bid reservations. A bid level is only emitted when its full cost including the conservative
+     * fee allowance fits the remaining budget, while asks are never reduced by a missing budget.
+     *
+     * @param position         the bot's long position in this ticker (shares)
+     * @param sellableShares   shares available to back asks (free plus reservations that will be
+     *                         released before replacement); capped by {@code max(0, position)}
+     * @param maxPosition      cap per ticker; {@code 0} disables the cap and the skew
+     * @param buyBudgetMinor   maximum cash to reserve for bids on this ticker
+     */
+    public QuotePlan plan(String ticker, long listingPriceMinor, double hype, double velocity,
+                          long position, long sellableShares, long maxPosition, long buyBudgetMinor) {
         long fair = withInventorySkew(fairPriceMinor(listingPriceMinor, hype, velocity), position, maxPosition);
         if (fair <= 0) {
             return new QuotePlan(ticker, 0L, List.of(), List.of());
@@ -200,16 +217,25 @@ public final class QuotingStrategy {
         long fullSide = (long) levels * levelSize;
         long remainingBids = buyCapacity(position, maxPosition, fullSide);
         long remainingAsks = sellCapacity(position, sellableShares, maxPosition, fullSide);
+        long remainingBudget = Math.max(0L, buyBudgetMinor);
         List<QuoteLevel> bids = new ArrayList<>(levels);
         List<QuoteLevel> asks = new ArrayList<>(levels);
         for (int i = 1; i <= levels; i++) {
             long offset = spreadMinor * i;
-            if (remainingBids > 0) {
+            if (remainingBids > 0 && remainingBudget > 0) {
                 long bidPrice = fair - offset;
                 if (bidPrice > 0) {
-                    long quantity = Math.min(levelSize, remainingBids);
-                    bids.add(new QuoteLevel(bidPrice, quantity));
-                    remainingBids -= quantity;
+                    long unitCost = estimatedBuyCostMinor(bidPrice, 1);
+                    long affordable = unitCost <= 0 ? 0 : remainingBudget / unitCost;
+                    long quantity = Math.min(Math.min(levelSize, remainingBids), affordable);
+                    if (quantity > 0) {
+                        long cost = estimatedBuyCostMinor(bidPrice, quantity);
+                        if (cost <= remainingBudget) {
+                            bids.add(new QuoteLevel(bidPrice, quantity));
+                            remainingBids -= quantity;
+                            remainingBudget -= cost;
+                        }
+                    }
                 }
             }
             if (remainingAsks > 0) {
@@ -222,6 +248,23 @@ public final class QuotingStrategy {
             }
         }
         return new QuotePlan(ticker, fair, List.copyOf(bids), List.copyOf(asks));
+    }
+
+    /**
+     * Conservative cash reservation for a BUY quantity: price plus the exchange's per-share fee
+     * with 20 bps allowance (the default maker/taker fee is 10 bps, and fees are rounded up per
+     * share). Used both to cap bid plans and to keep the engine's cycle cash pool conservative.
+     */
+    public static long estimatedBuyCostMinor(long priceMinor, long quantity) {
+        if (priceMinor <= 0 || quantity <= 0) {
+            return 0L;
+        }
+        long feePerShare = Math.max(1L, (priceMinor + 499L) / 500L);
+        long unitCost = priceMinor + feePerShare;
+        if (quantity > Long.MAX_VALUE / unitCost) {
+            return Long.MAX_VALUE;
+        }
+        return quantity * unitCost;
     }
 
     private static long buyCapacity(long position, long maxPosition, long fullSide) {

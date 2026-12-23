@@ -72,7 +72,7 @@ class MarketIntegrationTest {
         var exchange = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         exchange.createContext("/api/internal/reconcile/portfolios", request -> {
             byte[] body = """
-                    [{"playerId":"%s","kind":"HUMAN","balanceMinor":995600,"reservedMinor":200}]
+                    [{"playerId":"%s","kind":"HUMAN","balanceMinor":995595,"reservedMinor":200}]
                     """.formatted(player).getBytes(UTF_8);
             request.getResponseHeaders().set("Content-Type","application/json");
             request.sendResponseHeaders("internal".equals(request.getRequestHeaders()
@@ -154,7 +154,7 @@ class MarketIntegrationTest {
                         .replace("MATCH", "DELISTING_SETTLEMENT").replace(player.toString(), "SYS")
                         .replace(seller.toString(), player.toString()).replace("SYS", seller.toString()));
                 await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(
-                        read("/api/leaderboard").get("entries").get(0).get("cashMinor").asLong()).isEqualTo(998000));
+                        read("/api/leaderboard").get("entries").get(0).get("cashMinor").asLong()).isEqualTo(997995));
                 checkCandles();
                 verifyLoadAndOutage(app);
             }
@@ -189,7 +189,7 @@ class MarketIntegrationTest {
         var metrics = app.getBean(MeterRegistry.class);
         var cache = app.getBean(ReactiveStringRedisTemplate.class);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(cache.opsForZSet()
-                .score("lb:portfolio", player.toString()).block(Duration.ofSeconds(2))).isEqualTo(1000400));
+                .score("lb:portfolio", player.toString()).block(Duration.ofSeconds(2))).isEqualTo(1000395));
         var inserts = metrics.counter("clickhouse.insert.batches", "table", "trades_raw");
         double before = inserts.count();
         var request = HttpRequest.newBuilder(URI.create(address + "/api/quotes/stream?tickers=PIN-ABCDEF"))
@@ -216,7 +216,7 @@ class MarketIntegrationTest {
         await().atMost(Duration.ofSeconds(40)).untilAsserted(() -> assertThat(
                 read("/api/quotes").get(0).get("volume15m").asLong()).isEqualTo(20004));
         assertThat(read("/api/leaderboard").get("entries").get(0).get("portfolioValueMinor").asLong())
-                .isEqualTo(1000600);
+                .isEqualTo(970595);
         System.out.println("ClickHouse trade batches for 10000 Kafka records = " + (inserts.count() - before));
         assertThat(inserts.count() - before).isBetween(10.0, 20.0);
     }
@@ -225,8 +225,8 @@ class MarketIntegrationTest {
         await().atMost(Duration.ofSeconds(40)).ignoreExceptions().untilAsserted(() -> {
             var entry = read("/api/leaderboard").get("entries").get(0);
             assertThat(entry.get("displayName").asString()).isEqualTo("Alice");
-            assertThat(entry.get("cashMinor").asLong()).isEqualTo(995600);
-            assertThat(entry.get("portfolioValueMinor").asLong()).isEqualTo(1000400);
+            assertThat(entry.get("cashMinor").asLong()).isEqualTo(995595);
+            assertThat(entry.get("portfolioValueMinor").asLong()).isEqualTo(1000395);
             assertThat(read("/api/hype/PIN-ABCDEF").get("totals").get("likes").asLong()).isEqualTo(20);
         });
     }
