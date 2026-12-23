@@ -8,7 +8,7 @@ import {
   type TradeDto,
 } from '@/api/exchange'
 import { CardLabel, ExchangeShell, InfoCard } from '@/components/exchange/parts'
-import { MemeImage } from '@/components/ui/MemeImage'
+import { MemeStage } from '@/components/ui/MemeStage'
 import { PriceChart } from '@/components/exchange/PriceChart'
 import { MemePicker } from '@/components/exchange/MemePicker'
 import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
@@ -25,13 +25,13 @@ function MemeNotFound({ onSelect }: { onSelect: (instrument: MarketInstrument) =
       <div className="card">
         <CardLabel>02 / Карточка мема</CardLabel>
         <h2 className="section-title card-heading">Мем не найден</h2>
-        <p className="empty-state__text" style={{ marginTop: 10 }}>
+        <p className="empty-state__text mt-10">
           Ссылка может быть устаревшей, или инструмент снят с биржи. Выберите другой мем ниже.
         </p>
-        <div style={{ marginTop: 16 }}>
+        <div className="mt-16">
           <MemePicker onSelect={onSelect} />
         </div>
-        <div className="aside-action" style={{ marginTop: 16 }}>
+        <div className="aside-action mt-16">
           <ButtonLink to="/exchange" variant="secondary" icon="arrow">На рынок</ButtonLink>
         </div>
       </div>
@@ -95,10 +95,10 @@ export default function MemeCardPage() {
         <div className="card">
           <CardLabel>02 / Карточка мема</CardLabel>
           <h2 className="section-title card-heading">Какой мем интересует?</h2>
-          <p className="aside-text" style={{ marginTop: 8 }}>
+          <p className="aside-text mt-8">
             Выберите мем из списка — откроется карточка с графиком, стаканом и последними сделками.
           </p>
-          <div style={{ marginTop: 16 }}>
+          <div className="mt-16">
             <MemePicker onSelect={(instrument) => navigate(`/exchange/meme/${instrument.id}`)} />
           </div>
         </div>
@@ -126,7 +126,7 @@ export default function MemeCardPage() {
         <ExchangeShell label="02 / Биржа" title="Карточка мема" lead="Данные биржи временно недоступны.">
           <div className="card" role="alert">
             <h2 className="section-title card-heading">Биржу не удалось загрузить</h2>
-            <p className="empty-state__text" style={{ marginTop: 10 }}>{error ?? 'Проверьте соединение.'}</p>
+            <p className="empty-state__text mt-10">{error ?? 'Проверьте соединение.'}</p>
             <div className="aside-action">
               <button type="button" className="btn btn--primary" onClick={() => void refreshMarket()}>
                 Повторить
@@ -188,6 +188,7 @@ export default function MemeCardPage() {
             <section className="card" aria-labelledby="trades-title">
               <CardLabel>02 / Лента сделок</CardLabel>
               <h2 id="trades-title" className="section-title card-heading">Последние сделки {meme.ticker}</h2>
+              <div className="table-scroll">
               <table className="data-table">
                 <thead><tr><th scope="col">Время</th><th scope="col">Сторона</th><th scope="col">Объём</th><th scope="col">Цена</th></tr></thead>
                 <tbody>
@@ -204,6 +205,7 @@ export default function MemeCardPage() {
                   )}
                 </tbody>
               </table>
+              </div>
               <p className="table-note">
                 {isLive ? 'Данные биржи в реальном времени.' : 'Демо-сделки, сгенерированные для примера.'}
               </p>
@@ -213,12 +215,10 @@ export default function MemeCardPage() {
 
         <div className="stack">
           <InfoCard label="Профиль актива" title="О меме" delay={60}>
-            <div className="media-frame">
-              <MemeImage
+            <div className="media-frame media-frame--meme">
+              <MemeStage
                 src={imageSrc}
                 alt={meme.name}
-                className="meme-media__img"
-                imgClassName="meme-media__img"
                 fallback={<div className="meme-media__fallback"><span>{meme.ticker}</span></div>}
               />
             </div>
@@ -229,6 +229,7 @@ export default function MemeCardPage() {
                 Стакан: {orderBook ? `${orderBook.bids.length} покупка · ${orderBook.asks.length} продажа` : 'загрузка…'}
               </p>
               {orderBook && (orderBook.asks.length > 0 || orderBook.bids.length > 0) && (
+                <div className="table-scroll">
                 <table className="data-table order-book__table">
                   <thead>
                     <tr>
@@ -254,6 +255,7 @@ export default function MemeCardPage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </div>
             <div className="aside-actions">

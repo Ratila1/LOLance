@@ -26,6 +26,8 @@ export function HeroSection() {
           <div className="art-frame__inner">
             <img
               src="/images/hero-capybara.webp"
+              srcSet="/images/hero-capybara-384.webp 384w, /images/hero-capybara-640.webp 640w, /images/hero-capybara.webp 1152w"
+              sizes="(max-width: 900px) 100vw, 640px"
               width={1152}
               height={768}
               alt="Капибара в розовых очках на фоне поп-арт лучей, звёзд и шахматного узора"

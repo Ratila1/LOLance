@@ -3,6 +3,7 @@ import { CardLabel, ExchangeShell, MemeCell, StatTiles } from '@/components/exch
 import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
 import { ButtonLink } from '@/components/ui/Button'
 import { Diamond } from '@/components/ui/icons'
+import { Listbox } from '@/components/ui/Listbox'
 import { Reveal } from '@/components/ui/Reveal'
 import { useAuth } from '@/store/AuthContext'
 import { useExchange } from '@/store/ExchangeContext'
@@ -25,7 +26,7 @@ export default function PortfolioPage() {
   return (
     <ExchangeShell label="04 / Биржа" title="Мой портфель" lead="Смотрите, какие мемы у вас есть и как меняется их стоимость." tone="pink">
       {isLive && !isAuthenticated && (
-        <div className="social-status-banner" style={{ marginBottom: 16 }}>
+        <div className="social-status-banner mb-16">
           <span>Войдите в аккаунт, чтобы увидеть свой реальный портфель. </span>
           <ButtonLink to="/login" size="sm" variant="primary">Войти</ButtonLink>
         </div>
@@ -62,13 +63,19 @@ export default function PortfolioPage() {
           <CardLabel>01 / Активы</CardLabel>
           <h2 id="assets-title" className="section-title card-heading">Мои мемы</h2>
           <div className="filters">
-            <label className="filter"><span className="sr-only">Фильтр по активу</span>
-              <select value={asset} onChange={(e) => setAsset(e.target.value)}>
-                <option value="all">Все активы</option>
-                {held.map((m) => <option key={m.id} value={m.id}>{m.ticker}</option>)}
-              </select>
-            </label>
+            <div className="filter">
+              <Listbox
+                ariaLabel="Фильтр по активу"
+                value={asset}
+                onChange={setAsset}
+                options={[
+                  { value: 'all', label: 'Все активы' },
+                  ...held.map((m) => ({ value: m.id, label: m.ticker })),
+                ]}
+              />
+            </div>
           </div>
+          <div className="table-scroll">
           <table className="data-table">
             <thead><tr><th scope="col">Мем</th><th scope="col" className="col-right">Кол-во</th><th scope="col" className="col-right">Стоимость</th><th scope="col" className="col-right">За 24 ч</th><th scope="col" className="col-right">Уведомл.</th></tr></thead>
             <tbody>
@@ -87,6 +94,7 @@ export default function PortfolioPage() {
               {rows.length === 0 && <tr><td colSpan={5} className="empty">Пока нет мемов. Купите первый на странице «Торговля».</td></tr>}
             </tbody>
           </table>
+          </div>
         </section>
       </Reveal>
     </ExchangeShell>

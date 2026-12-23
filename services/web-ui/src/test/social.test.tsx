@@ -81,13 +81,14 @@ describe('SocialPage', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Лента мемов')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Лента мемов')
     expect(await screen.findByRole('heading', { name: 'Капибара пережила понедельник' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Кот в шоке узнал цену' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'В тренде' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Поделиться/ }).length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: /Обсудить|К обсуждению/ })).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Статистика/ }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(fetchMock).toHaveBeenCalledWith(
       '/graphql',
       expect.objectContaining({ method: 'POST' }),
@@ -429,17 +430,23 @@ describe('SocialPage', () => {
     expect(reactionCalls).toBe(1)
 
     // Share / repost button works once
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     const shareBtn = screen.getAllByRole('button', { name: /Поделиться/ })[0]
     await userEvent.click(shareBtn)
 
     await waitFor(() => {
       expect(screen.getAllByTitle('Вы уже поделились этим мемом')[0]).toBeDisabled()
     })
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringMatching(/\/exchange\/meme\/11111111-1111-1111-1111-111111111111$/),
+    )
     expect(reactionCalls).toBe(2)
 
     // Open detail modal and verify both buttons are already marked & disabled
     await userEvent.click(screen.getAllByRole('button', { name: /Статистика/ })[0])
     const dialog = await screen.findByRole('dialog')
+    expect(dialog.tagName).toBe('DIALOG')
     expect(within(dialog).getByRole('button', { name: /Лайк поставлен/ })).toBeDisabled()
     expect(within(dialog).getByRole('button', { name: /Репост сделан/ })).toBeDisabled()
     expect(fetchMock).toHaveBeenCalled()
@@ -568,6 +575,7 @@ describe('SocialPage', () => {
   })
 
   it('polls memes every 10 seconds and updates likes without page reload', async () => {
+    await import('@/pages/SocialPage')
     vi.useFakeTimers()
 
     let pollCount = 0

@@ -25,14 +25,14 @@
   --color-line-strong: #bdb3c9;
 
   /* Функциональные цвета (только для данных) */
-  --color-positive: #1f6b47;
-  --color-negative: #a8365b;
+  --color-positive: #0e4c2d;
+  --color-negative: #7d1f42;
 
   /* Цвета плиток-иконок мемов */
   --tile-capy-bg: #e8d8fc;  --tile-capy-fg: #6a45b8;
-  --tile-cat-bg: #ffdec5;   --tile-cat-fg: #d9642a;
-  --tile-wait-bg: #dbe9f2;  --tile-wait-fg: #3a6f9a;
-  --tile-fsc-bg: #d8edc5;   --tile-fsc-fg: #3a7d3a;
+  --tile-cat-bg: #ffdec5;   --tile-cat-fg: #c45518;
+  --tile-wait-bg: #dbe9f2;  --tile-wait-fg: #33658e;
+  --tile-fsc-bg: #d8edc5;   --tile-fsc-fg: #2f6f2f;
 
   /* Шрифты */
   --font-display: 'Unbounded', 'Arial Black', system-ui, sans-serif;

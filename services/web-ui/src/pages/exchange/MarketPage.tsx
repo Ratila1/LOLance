@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { CardLabel, ExchangeShell, InfoCard, MemeCell, StatTiles } from '@/components/exchange/parts'
 import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
 import { ButtonLink } from '@/components/ui/Button'
-import { MemeImage } from '@/components/ui/MemeImage'
+import { Listbox } from '@/components/ui/Listbox'
+import { MemeStage } from '@/components/ui/MemeStage'
 import { Pagination } from '@/components/ui/Pagination'
 import { ArrowDown, ArrowUp, SearchIcon } from '@/components/ui/icons'
 import { Reveal } from '@/components/ui/Reveal'
@@ -217,7 +218,7 @@ export default function MarketPage() {
 
   const leader = useMemo(() => {
     if (enrichedInstruments.length === 0) return null
-    return [...enrichedInstruments].sort((a, b) => b.tfChange - a.tfChange)[0]
+    return enrichedInstruments.toSorted((a, b) => b.tfChange - a.tfChange)[0]
   }, [enrichedInstruments])
 
   const memeOfDay = leader ?? instruments[0]
@@ -245,7 +246,7 @@ export default function MarketPage() {
         <div className="stack">
           <Reveal>
             <section className="card quotes-card" aria-labelledby="quotes-title" ref={quotesRef}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div className="row-wrap row-between">
                 <div>
                   <CardLabel>01 / Котировки</CardLabel>
                   <h2 id="quotes-title" className="section-title card-heading">Все мемы</h2>
@@ -267,40 +268,46 @@ export default function MarketPage() {
                     onChange={(e) => { setQuery(e.target.value); resetPage() }}
                   />
                 </label>
-                <label className="filter"><span className="sr-only">Фильтр по динамике</span>
-                  <select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); resetPage() }}>
-                    <option value="all">Все мемы</option><option value="up">Растут</option><option value="down">Снижаются</option>
-                  </select>
-                </label>
-                <label className="filter"><span className="sr-only">Фильтр по доступности</span>
-                  <select
+                <div className="filter">
+                  <Listbox
+                    ariaLabel="Фильтр по динамике"
+                    value={mode}
+                    onChange={(value) => { setMode(value as typeof mode); resetPage() }}
+                    options={[
+                      { value: 'all', label: 'Все мемы' },
+                      { value: 'up', label: 'Растут' },
+                      { value: 'down', label: 'Снижаются' },
+                    ]}
+                  />
+                </div>
+                <div className="filter">
+                  <Listbox
+                    ariaLabel="Доступность для торговли"
                     value={availability}
-                    aria-label="Доступность для торговли"
-                    onChange={(e) => { setAvailability(e.target.value as typeof availability); resetPage() }}
-                  >
-                    <option value="all">Все сделки</option>
-                    <option value="buy">Доступно к покупке</option>
-                    <option value="sell">Доступно к продаже</option>
-                  </select>
-                </label>
-                <label className="filter"><span className="sr-only">Мемов на странице</span>
-                  <select
-                    value={pageSize}
-                    aria-label="Мемов на странице"
-                    onChange={(e) => { setPageSize(Number(e.target.value)); resetPage() }}
-                  >
-                    {PAGE_SIZES.map((size) => <option key={size} value={size}>По {size}</option>)}
-                  </select>
-                </label>
-                <label className="filter"><span className="sr-only">Период отслеживания</span>
-                  <select
+                    onChange={(value) => { setAvailability(value as typeof availability); resetPage() }}
+                    options={[
+                      { value: 'all', label: 'Все сделки' },
+                      { value: 'buy', label: 'Доступно к покупке' },
+                      { value: 'sell', label: 'Доступно к продаже' },
+                    ]}
+                  />
+                </div>
+                <div className="filter">
+                  <Listbox
+                    ariaLabel="Мемов на странице"
+                    value={String(pageSize)}
+                    onChange={(value) => { setPageSize(Number(value)); resetPage() }}
+                    options={PAGE_SIZES.map((size) => ({ value: String(size), label: `По ${size}` }))}
+                  />
+                </div>
+                <div className="filter">
+                  <Listbox
+                    ariaLabel="Период отслеживания"
                     value={timeframe}
-                    aria-label="Период отслеживания"
-                    onChange={(e) => { setTimeframe(e.target.value as MarketTimeframe); resetPage() }}
-                  >
-                    {TIMEFRAMES.map((tf) => <option key={tf.id} value={tf.id}>{tf.label}</option>)}
-                  </select>
-                </label>
+                    onChange={(value) => { setTimeframe(value as MarketTimeframe); resetPage() }}
+                    options={TIMEFRAMES.map((tf) => ({ value: tf.id, label: tf.label }))}
+                  />
+                </div>
               </div>
 
               {loading ? (
@@ -355,11 +362,9 @@ export default function MarketPage() {
           {!loading && !(failed && instruments.length === 0) && memeOfDay && (
             <InfoCard label="В тренде" icon="star" title="Мем дня" delay={60}>
               <div className="media-frame meme-hero">
-                <MemeImage
+                <MemeStage
                   src={memeOfDay.imageUrl}
                   alt={memeOfDay.name}
-                  className="meme-hero__media"
-                  imgClassName="meme-hero__media"
                   fallback={<div className="meme-hero__fallback"><span>{memeOfDay.ticker}</span></div>}
                 />
               </div>

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { createMeme, type MemeApiItem } from '@/api/memes'
+import { Dialog } from '@/components/ui/Dialog'
 import { CloseIcon } from '@/components/ui/icons'
 
 interface PublishMemeModalProps {
@@ -46,14 +47,6 @@ export function PublishMemeModal({ onClose, onCreated }: PublishMemeModalProps) 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
 
   async function handleFileSelect(file: File | undefined) {
     if (!file) return
@@ -135,16 +128,7 @@ export function PublishMemeModal({ onClose, onCreated }: PublishMemeModalProps) 
   }
 
   return (
-    <div
-      className="social-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="publish-meme-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div className="social-modal">
+    <Dialog className="social-modal" labelledBy="publish-meme-title" onClose={onClose}>
         <div className="social-modal__head">
           <div>
             <span className="tag">Соцсеть / Новый пост</span>
@@ -306,15 +290,9 @@ export function PublishMemeModal({ onClose, onCreated }: PublishMemeModalProps) 
                 <label>
                   Тип файла
                   <select
+                    className="field__input"
                     value={contentType}
                     onChange={(e) => setContentType(e.target.value)}
-                    style={{
-                      padding: '10px 12px',
-                      border: 'var(--border-strong)',
-                      background: 'var(--color-paper)',
-                      fontFamily: 'var(--font-body)',
-                      fontSize: '0.9rem',
-                    }}
                   >
                     <option value="image/webp">image/webp</option>
                     <option value="image/png">image/png</option>
@@ -336,7 +314,7 @@ export function PublishMemeModal({ onClose, onCreated }: PublishMemeModalProps) 
             />
           </label>
 
-          {error && <p className="social-status-banner">{error}</p>}
+          {error && <p className="social-status-banner" role="alert">{error}</p>}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
             <button type="button" className="btn" onClick={onClose}>
@@ -347,7 +325,6 @@ export function PublishMemeModal({ onClose, onCreated }: PublishMemeModalProps) 
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Dialog>
   )
 }

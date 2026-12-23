@@ -70,7 +70,7 @@ export default function WalletPage() {
         aside={<ButtonLink to="/exchange" variant="secondary" size="sm">На биржу</ButtonLink>}
       />
       <Ticker compact />
-      <div className="container" style={{ paddingBlock: 32 }}>
+      <div className="container wallet-page">
         {isDemo && (
           <div className="notice notice--demo" role="status">
             <strong>Демо-режим.</strong> Баланс, позиции и операции учебные; они не связаны с реальной биржей.
@@ -94,7 +94,7 @@ export default function WalletPage() {
           <div className="card">
             <CardLabel>00 / Данные</CardLabel>
             <h2 className="section-title card-heading">Биржу не удалось загрузить</h2>
-            <p className="empty-state__text" style={{ marginTop: 10 }}>{error ?? 'Проверьте соединение и повторите попытку.'}</p>
+            <p className="empty-state__text wallet-empty__text">{error ?? 'Проверьте соединение и повторите попытку.'}</p>
             <div className="aside-action">
               <button type="button" className="btn btn--primary" onClick={() => void refreshMarket()}>Повторить</button>
             </div>
@@ -103,7 +103,7 @@ export default function WalletPage() {
           <div className="card">
             <CardLabel>00 / Вход</CardLabel>
             <h2 className="section-title card-heading">Нужен вход</h2>
-            <p className="empty-state__text" style={{ marginTop: 10 }}>
+            <p className="empty-state__text wallet-empty__text">
               Кошелёк показывает ваш баланс и позиции. Войдите, чтобы увидеть свои данные.
             </p>
             <div className="aside-action">
@@ -130,8 +130,9 @@ export default function WalletPage() {
                       <ButtonLink to="/exchange/trade" variant="primary" size="sm" icon="arrow">Перейти к торговле</ButtonLink>
                     </div>
                   ) : (
-                    <table className="data-table">
-                      <caption className="sr-only">Ваши позиции в мемах</caption>
+                    <div className="table-scroll">
+                      <table className="data-table">
+                        <caption className="sr-only">Ваши позиции в мемах</caption>
                       <thead>
                         <tr><th scope="col">Мем</th><th scope="col">Кол-во</th><th scope="col">Средняя цена</th><th scope="col">Стоимость</th><th scope="col">За 24 ч</th></tr>
                       </thead>
@@ -153,8 +154,9 @@ export default function WalletPage() {
                             </tr>
                           )
                         })}
-                      </tbody>
-                    </table>
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                   <p className="table-note">Резерв — единицы мемов, заблокированные под открытые заявки. Деньги виртуальные.</p>
                 </section>
@@ -172,8 +174,9 @@ export default function WalletPage() {
                   {recentTrades.length === 0 ? (
                     <p className="empty">Сделок пока нет.</p>
                   ) : (
-                    <table className="data-table">
-                      <caption className="sr-only">Последние сделки</caption>
+                    <div className="table-scroll">
+                      <table className="data-table">
+                        <caption className="sr-only">Последние сделки</caption>
                       <thead><tr><th scope="col">Дата</th><th scope="col">Мем</th><th scope="col">Сторона</th><th scope="col">Объём</th><th scope="col">На сумму</th></tr></thead>
                       <tbody>
                         {recentTrades.map((t) => (
@@ -187,6 +190,7 @@ export default function WalletPage() {
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   )}
                 </section>
 
@@ -201,8 +205,9 @@ export default function WalletPage() {
                   {activeOrders.length === 0 ? (
                     <p className="empty">Активных заявок нет.</p>
                   ) : (
-                    <table className="data-table">
-                      <caption className="sr-only">Активные заявки</caption>
+                    <div className="table-scroll">
+                      <table className="data-table">
+                        <caption className="sr-only">Активные заявки</caption>
                       <thead><tr><th scope="col">Мем</th><th scope="col">Сторона</th><th scope="col">Тип</th><th scope="col">Кол-во</th><th scope="col">Статус</th></tr></thead>
                       <tbody>
                         {activeOrders.map((o) => (
@@ -216,6 +221,7 @@ export default function WalletPage() {
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   )}
                 </section>
               </div>

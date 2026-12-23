@@ -5,9 +5,12 @@ import { CardLabel, ExchangeShell, InfoCard } from '@/components/exchange/parts'
 import { MemeTile } from '@/components/ui/MemeTile'
 import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
 import { ButtonLink } from '@/components/ui/Button'
+import { Listbox } from '@/components/ui/Listbox'
 import { Reveal } from '@/components/ui/Reveal'
+import { useSlidingIndicator } from '@/components/ui/useSlidingIndicator'
 import { useAuth } from '@/store/AuthContext'
 import { useExchange, type PlaceResult } from '@/store/ExchangeContext'
+import { useToast } from '@/store/ToastContext'
 import type { OrderType, Side } from '@/store/exchangeLogic'
 import { formatPrice } from '@/utils/format'
 import { orderStatusLabel, orderStatusReasonLabel } from '@/utils/orders'
@@ -157,18 +160,29 @@ export default function TradePage() {
   const [submitStatus, setSubmitStatus] = useState<PlaceResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
+  const { push: toast } = useToast()
+  const sideSeg = useSlidingIndicator<HTMLDivElement>([side])
   const uid = useId()
 
   const meme = instruments.find((i) => i.id === (selectedId ?? assetParam)) ?? instruments[0]
   const parsedQty = Number(qty)
-  const parsedLimit = limit ? Number(limit.replace(',', '.')) : undefined
+  const displayedLimit = limitEdited ? limit : meme ? priceInputValue(meme.price) : ''
+  const parsedLimit = displayedLimit ? Number(displayedLimit.replace(',', '.')) : undefined
   const unitPrice = type === 'limit' && parsedLimit ? parsedLimit : (meme?.price ?? 0)
   const sum = Number.isFinite(parsedQty) && parsedQty > 0 ? unitPrice * parsedQty : 0
   const holding = meme ? holdings[meme.ticker.toUpperCase()] : undefined
-  const available = holding ? Math.max(0, holding.qty - holding.reservedQty) : 0
+  const held = holding ? Math.max(0, holding.qty) : 0
+  const reserved = holding ? Math.max(0, holding.reservedQty) : 0
+  const available = Math.max(0, held - reserved)
   const marketLoading = status === 'loading'
   const marketError = status === 'error' && instruments.length === 0
   const sellBlocked = side === 'sell' && available <= 0
+  const allHeldReserved = sellBlocked && held > 0 && reserved > 0
+  const sellBlockedMessage = meme
+    ? allHeldReserved
+      ? `Все доступные мемы ${meme.ticker} уже выставлены на продажу (в заявках: ${reserved}). Отмените заявку в разделе «Заявки», чтобы выставить ещё.`
+      : `Нет доступных мемов ${meme.ticker} для продажи. Сначала купите мем на вкладке «Купить».`
+    : ''
   const delisted = meme?.status === 'DELISTED'
 
   useEffect(() => {
@@ -185,7 +199,7 @@ export default function TradePage() {
     if (!Number.isInteger(parsedQty) || parsedQty <= 0) return 'Укажите целое количество больше нуля.'
     if (type === 'limit' && (!parsedLimit || parsedLimit <= 0)) return 'Укажите лимитную цену больше нуля.'
     if (side === 'sell' && available <= 0) {
-      return `Нет доступных мемов ${meme.ticker} для продажи. Сначала купите мем.`
+      return sellBlockedMessage
     }
     if (side === 'sell' && parsedQty > available) {
       return `Доступно для продажи: ${available} ${meme.ticker}.`
@@ -195,6 +209,19 @@ export default function TradePage() {
     }
     return null
   })()
+
+  const memoQty = Number.isInteger(parsedQty) && parsedQty > 0 ? parsedQty : 1
+  const maxOrderQty =
+    side === 'sell'
+      ? available
+      : unitPrice > 0 && Number.isFinite(unitPrice)
+        ? Math.max(0, Math.floor((cash + 1e-9) / unitPrice))
+        : 0
+  const applyQtyRatio = (ratio: number) => {
+    if (maxOrderQty <= 0) return
+    setQty(String(Math.max(1, Math.floor(maxOrderQty * ratio))))
+    setSubmitStatus(null)
+  }
 
   const selectAsset = (id: string) => {
     setSelectedId(id)
@@ -220,6 +247,8 @@ export default function TradePage() {
         limitPrice: type === 'limit' ? parsedLimit : undefined,
       })
       setSubmitStatus(result)
+      if (result.ok) toast('Готово: заявка обработана', { tone: 'success' })
+      else toast('Заявка не исполнена — подробности в форме', { tone: 'error' })
       if (result.order || result.ok) setRefreshKey((value) => value + 1)
     } finally {
       setSubmitting(false)
@@ -316,12 +345,25 @@ export default function TradePage() {
                 </div>
               </div>
 
-              <label className="field-label" htmlFor={`${uid}-asset`}>Актив</label>
-              <select id={`${uid}-asset`} value={meme.id} onChange={(event) => selectAsset(event.target.value)}>
-                {instruments.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.ticker}</option>)}
-              </select>
+              <span className="field-label">Актив</span>
+              <Listbox
+                className="listbox--field"
+                id={`${uid}-asset`}
+                ariaLabel="Актив"
+                value={meme.id}
+                onChange={selectAsset}
+                options={instruments.map((m) => ({
+                  value: m.id,
+                  label: `${m.name} · ${m.ticker}`,
+                }))}
+              />
 
-              <div className="seg seg--gap" role="group" aria-label="Направление заявки">
+              <div
+                ref={sideSeg.ref}
+                className="seg seg--gap seg--sliding"
+                role="group"
+                aria-label="Направление заявки"
+              >
                 <button type="button" className="seg__btn seg__btn--buy" aria-pressed={side === 'buy'} onClick={() => { setSide('buy'); setSubmitStatus(null) }}>Купить</button>
                 <button type="button" className="seg__btn seg__btn--sell" aria-pressed={side === 'sell'} onClick={() => { setSide('sell'); setSubmitStatus(null) }}>Продать</button>
               </div>
@@ -341,14 +383,22 @@ export default function TradePage() {
                       id={`${uid}-limit`}
                       inputMode="decimal"
                       placeholder={String(meme.price)}
-                      value={limit}
+                      value={displayedLimit}
                       onChange={(event) => { setLimit(event.target.value); setLimitEdited(true); setSubmitStatus(null) }}
                     />
                   </div>
                 ) : null}
                 <div className="field-row">
                   <label htmlFor={`${uid}-qty`}>Количество</label>
-                  <div className="field-row__input">
+                  <div className="field-row__input field-row__input--qty">
+                    <button
+                      type="button"
+                      className="stepper-btn"
+                      aria-label="Уменьшить количество"
+                      onClick={() => { setQty(String(Math.max(1, memoQty - 1))); setSubmitStatus(null) }}
+                    >
+                      −
+                    </button>
                     <input
                       id={`${uid}-qty`}
                       inputMode="numeric"
@@ -356,12 +406,33 @@ export default function TradePage() {
                       onChange={(event) => { setQty(event.target.value.replace(/\D/g, '')); setSubmitStatus(null) }}
                       aria-describedby={`${uid}-qty-hint`}
                     />
+                    <button
+                      type="button"
+                      className="stepper-btn"
+                      aria-label="Увеличить количество"
+                      onClick={() => { setQty(String(memoQty + 1)); setSubmitStatus(null) }}
+                    >
+                      +
+                    </button>
                     {side === 'sell' && (
                       <button type="button" className="btn btn--sm" onClick={() => setQty(String(available))} disabled={available <= 0}>
                         Макс
                       </button>
                     )}
                   </div>
+                </div>
+                <div className="qty-presets" role="group" aria-label="Быстрый выбор количества">
+                  {[0.25, 0.5, 0.75, 1].map((ratio) => (
+                    <button
+                      key={ratio}
+                      type="button"
+                      className="qty-preset"
+                      onClick={() => applyQtyRatio(ratio)}
+                      disabled={maxOrderQty <= 0}
+                    >
+                      {Math.round(ratio * 100)}%
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -378,8 +449,11 @@ export default function TradePage() {
                     : `Доступно для продажи: ${available} ${meme.ticker}.${holding ? ` Средняя цена: ${formatPrice(holding.avgPrice)}.` : ''}`}
               </p>
               {sellBlocked && (
-                <p className="form-hint form-hint--error" role="alert">
-                  Нет доступных мемов {meme.ticker} для продажи. Сначала купите мем на вкладке «Купить».
+                <p
+                  className={`form-hint${allHeldReserved ? '' : ' form-hint--error'}`}
+                  role={allHeldReserved ? 'note' : 'alert'}
+                >
+                  {sellBlockedMessage}
                 </p>
               )}
 
