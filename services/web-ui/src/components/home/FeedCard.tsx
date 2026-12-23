@@ -55,7 +55,7 @@ export function FeedCard() {
       <div className="section-head">
         <div>
           <p className="eyebrow">02 / Соцсеть</p>
-          <h2 id="feed-title" className="section-title" style={{ marginTop: 6 }}>
+          <h2 id="feed-title" className="section-title mt-6">
             Лента<br />сообщества
           </h2>
         </div>

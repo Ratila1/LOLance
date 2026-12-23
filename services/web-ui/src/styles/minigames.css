@@ -413,7 +413,7 @@
 .mg-color-btn--black { background: #1d1729; }
 
 .mg-color-btn--active {
-  outline: 3px solid var(--color-lime);
+  outline: 3px solid var(--color-plum);
   outline-offset: 2px;
   transform: translate(-1px, -1px);
   box-shadow: var(--shadow-hard);
@@ -631,17 +631,29 @@
 .mg-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .mg-chip {
-  padding: 5px 10px;
+  min-height: 34px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 700;
   background: var(--color-paper);
   border: var(--border-strong);
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.mg-chip:hover:not(:disabled) {
+  background: var(--color-lavender-soft);
+  border-color: var(--color-plum);
+}
+
+.mg-chip:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .mg-chip:disabled {
@@ -651,6 +663,7 @@
 
 .mg-chip--active {
   background: var(--color-lime);
+  border-color: var(--color-plum);
 }
 
 .mg-hint {
@@ -722,3 +735,23 @@
   background: var(--color-lavender-soft);
   border: var(--border-thin);
 }
+
+/* --- Мини-игры: бегунок вкладок, подсказка онбординга, shimmer --- */
+.mg-lobby__tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.mg-ingame-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.mg-ingame-tab--pink { --indicator-bg: var(--color-pink-hot); }
+.mg-ingame-tab--lavender { --indicator-bg: var(--color-lavender); }
+.mg-ingame-tab--lime { --indicator-bg: var(--color-lime); }
+.mg-ingame-tabs.has-indicator::before {
+  background: var(--indicator-bg, var(--color-lime));
+  border: 2px solid var(--color-plum);
+  box-shadow: var(--shadow-hard-small);
+}
+.mg-ingame-tabs.has-indicator .mg-ingame-tab[aria-pressed='true'] { background: transparent; box-shadow: none; }
+.mg-skeleton-row {
+  height: 14px; border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--color-lavender-soft) 25%, #faf5ff 37%, var(--color-lavender-soft) 63%);
+  background-size: 400% 100%; animation: shimmer 1.4s ease infinite;
+}
+.mg-empty { padding: 18px; border: var(--border-thin); background: var(--color-paper); }
+.mg-empty::before { content: '✦'; display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 10px; border: var(--border-strong); background: var(--color-lime); }

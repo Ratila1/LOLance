@@ -41,10 +41,28 @@ function userFromAuthResponse(res: AuthResponse): AuthUser {
   return userFromPlayer(res.player)
 }
 
+function readStorage(key: string): string | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStorage(key: string, value: string | null) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // хранилище может быть недоступно (приватный режим, квота) — не роняем приложение
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY))
+  const [token, setToken] = useState<string | null>(() => readStorage(TOKEN_KEY))
   const [user, setUser] = useState<AuthUser | null>(() => {
-    const raw = localStorage.getItem(USER_KEY)
+    const raw = readStorage(USER_KEY)
     if (!raw) return null
     try {
       return JSON.parse(raw) as AuthUser
@@ -53,13 +71,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   })
 
+  // Персистим только как побочный эффект, а не внутри setState-апдейтеров.
+  useEffect(() => {
+    writeStorage(TOKEN_KEY, token)
+    writeStorage(USER_KEY, user ? JSON.stringify(user) : null)
+  }, [token, user])
+
   const persist = useCallback((nextToken: string | null, nextUser: AuthUser | null) => {
     setToken(nextToken)
     setUser(nextUser)
-    if (nextToken) localStorage.setItem(TOKEN_KEY, nextToken)
-    else localStorage.removeItem(TOKEN_KEY)
-    if (nextUser) localStorage.setItem(USER_KEY, JSON.stringify(nextUser))
-    else localStorage.removeItem(USER_KEY)
   }, [])
 
   const logout = useCallback(() => {
@@ -88,17 +108,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateAvatar = useCallback(async (avatarUrl: string | null) => {
     if (!token) throw new Error('Authentication required')
     const me = await authApi.updateAvatar(token, avatarUrl)
-    setUser((prev) => {
-      const next: AuthUser = {
-        playerId: me.playerId,
-        email: me.email ?? prev?.email ?? '',
-        displayName: me.displayName,
-        kind: me.kind,
-        avatarUrl: me.avatarUrl ?? null,
-      }
-      localStorage.setItem(USER_KEY, JSON.stringify(next))
-      return next
-    })
+    setUser((prev) => ({
+      playerId: me.playerId,
+      email: me.email ?? prev?.email ?? '',
+      displayName: me.displayName,
+      kind: me.kind,
+      avatarUrl: me.avatarUrl ?? null,
+    }))
   }, [token])
 
   // Validate stored token on mount (best-effort).
@@ -108,17 +124,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authApi.getMe(token)
       .then((me) => {
         if (cancelled) return
-        setUser((prev) => {
-          const next: AuthUser = {
-            playerId: me.playerId,
-            email: me.email ?? prev?.email ?? '',
-            displayName: me.displayName,
-            kind: me.kind,
-            avatarUrl: me.avatarUrl ?? null,
-          }
-          localStorage.setItem(USER_KEY, JSON.stringify(next))
-          return next
-        })
+        setUser((prev) => ({
+          playerId: me.playerId,
+          email: me.email ?? prev?.email ?? '',
+          displayName: me.displayName,
+          kind: me.kind,
+          avatarUrl: me.avatarUrl ?? null,
+        }))
       })
       .catch((err: unknown) => {
         if (cancelled) return

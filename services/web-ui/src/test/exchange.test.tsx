@@ -43,22 +43,26 @@ describe('exchange logic', () => {
   })
 })
 
-const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+const renderAt = async (path: string) => {
+  const result = render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+  await screen.findByRole('heading', { level: 1 })
+  return result
+}
 
 describe('exchange pages', () => {
-  it('shows the marquee ticker with a hidden duplicate group', () => {
-    const { container } = renderAt('/exchange')
+  it('shows the marquee ticker with a hidden duplicate group', async () => {
+    const { container } = await renderAt('/exchange')
     expect(container.querySelectorAll('.ticker__group')).toHaveLength(2)
     expect(container.querySelector('.ticker__group[aria-hidden="true"]')).toBeTruthy()
   })
   it('market search filters rows', async () => {
-    renderAt('/exchange')
+    await renderAt('/exchange')
     await userEvent.type(screen.getByPlaceholderText('Поиск мема'), 'кот')
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
     expect(screen.getByText('Показано 1–1 из 1 мем · Демо-котировки')).toBeInTheDocument()
   })
   it('trade form executes demo order and updates balance', async () => {
-    renderAt('/exchange/trade')
+    await renderAt('/exchange/trade')
     expect(screen.getByText('642,00 М', { selector: 'output' })).toBeInTheDocument()
     await userEvent.selectOptions(screen.getByLabelText('Тип заявки'), 'market')
     await userEvent.click(screen.getByRole('button', { name: /Купить CAPY/ }))
@@ -66,7 +70,7 @@ describe('exchange pages', () => {
     expect(screen.getAllByText('1 838,00 М').length).toBeGreaterThan(0)
   })
   it('trade form shows an error for too many units', async () => {
-    renderAt('/exchange/trade')
+    await renderAt('/exchange/trade')
     const qty = screen.getByLabelText('Количество')
     await userEvent.clear(qty)
     await userEvent.type(qty, '999')
@@ -74,13 +78,20 @@ describe('exchange pages', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Недостаточно средств')
   })
   it('orders page cancels an order', async () => {
-    renderAt('/exchange/orders')
+    await renderAt('/exchange/orders')
     expect(screen.getAllByRole('button', { name: /Отменить/ })).toHaveLength(3)
     await userEvent.click(screen.getByRole('button', { name: /Отменить заявку: CAPY/ }))
     expect(screen.getAllByRole('button', { name: /Отменить/ })).toHaveLength(2)
   })
+  it('history page has no fake period filter, wraps its table and labels totals honestly', async () => {
+    const { container } = await renderAt('/exchange/history')
+    expect(screen.queryByRole('combobox', { name: 'Период' })).not.toBeInTheDocument()
+    expect(screen.queryByText('За 7 дней')).not.toBeInTheDocument()
+    expect(screen.getByText('Всего сделок')).toBeInTheDocument()
+    expect(container.querySelector('.table-scroll table.data-table')).toBeTruthy()
+  })
   it('unknown meme shows a picker instead of redirecting', async () => {
-    renderAt('/exchange/meme/nope')
+    await renderAt('/exchange/meme/nope')
     expect(await screen.findByRole('heading', { level: 1, name: 'Мем не найден' })).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Поиск по названию или тикеру')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /На рынок/ })).toBeInTheDocument()
@@ -176,7 +187,7 @@ describe('exchange pages', () => {
       return Promise.resolve(new Response(JSON.stringify({ data: {} }), { status: 200 }))
     })
 
-    renderAt('/exchange')
+    await renderAt('/exchange')
     expect(await screen.findByText('Лягушонок Пепе')).toBeInTheDocument()
     expect(screen.getByText('150,00 М')).toBeInTheDocument()
     expect(screen.getByText('Биржа', { selector: '.stat-tile__value' })).toBeInTheDocument()

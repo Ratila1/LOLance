@@ -67,6 +67,7 @@ describe('AdminNotificationsPage', () => {
         <App />
       </MemoryRouter>,
     )
+    await screen.findByRole('heading', { level: 1 })
 
     expect(screen.getByRole('link', { name: 'Админ-панель' })).toHaveAttribute('href', '/admin')
 

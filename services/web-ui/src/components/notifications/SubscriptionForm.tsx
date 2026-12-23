@@ -10,6 +10,7 @@ import {
 } from '@/api/notifications'
 import { useExchange } from '@/store/ExchangeContext'
 import { useNotifications } from '@/store/NotificationsContext'
+import { useToast } from '@/store/ToastContext'
 import { formatPrice } from '@/utils/format'
 
 interface SubscriptionFormProps {
@@ -24,6 +25,7 @@ const TICKER_TYPES: SubscriptionType[] = ['PRICE_ABOVE', 'PRICE_BELOW', 'MY_TRAD
 export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: SubscriptionFormProps) {
   const { instruments, getInstrument } = useExchange()
   const { subscriptions, telegramStatus, subscribe } = useNotifications()
+  const { push: toast } = useToast()
   const uid = useId()
 
   const normalizedLocked = lockedTicker ? lockedTicker.trim().toUpperCase() : undefined
@@ -134,6 +136,7 @@ export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: Su
       setSuccess(
         `Подписка создана: ${SUBSCRIPTION_TYPE_LABELS[created.type]}${created.ticker ? ` · ${created.ticker}` : ''}.`,
       )
+      toast(`Подписка оформлена${created.ticker ? `: ${created.ticker}` : ''}`, { tone: 'success' })
       onCreated?.(created)
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 409) {

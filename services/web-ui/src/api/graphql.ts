@@ -1,3 +1,5 @@
+import { fetchWithTimeout, TimeoutError } from './http'
+
 export class GraphQLError extends Error {
   status?: number
   code?: string
@@ -50,12 +52,18 @@ export async function graphqlRequest<T>(
     headers.Authorization = `Bearer ${token}`
   }
 
-  const res = await fetch('/graphql', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ query, variables }),
-    signal: options.signal,
-  })
+  let res: Response
+  try {
+    res = await fetchWithTimeout('/graphql', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query, variables }),
+      signal: options.signal,
+    })
+  } catch (error) {
+    if (error instanceof TimeoutError) throw new GraphQLError(error.message, 0, 'TIMEOUT')
+    throw error
+  }
 
   if (!res.ok) {
     let message = `Ошибка запроса (${res.status})`
@@ -83,7 +91,12 @@ export async function graphqlRequest<T>(
     throw new GraphQLError(message, status, code, traceId)
   }
 
-  const json = (await res.json()) as GraphQLResponse<T>
+  let json: GraphQLResponse<T>
+  try {
+    json = (await res.json()) as GraphQLResponse<T>
+  } catch {
+    throw new GraphQLError('Некорректный ответ сервера', res.status, 'INVALID_JSON')
+  }
   if (json.errors && json.errors.length > 0) {
     const first = json.errors[0]
     const extensions = first.extensions

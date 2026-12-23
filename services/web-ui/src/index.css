@@ -6,7 +6,5 @@
 @import './styles/notifications.css';
 @import './styles/minigames.css';
 @import './styles/motion.css';
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import './styles/utilities.css';
+@import './styles/features.css';

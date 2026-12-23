@@ -1,28 +1,32 @@
+import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { Layout } from './components/layout/Layout'
-import HomePage from './pages/HomePage'
-import LoginPage from './pages/LoginPage'
-import RegisterPage from './pages/RegisterPage'
-import ConfirmEmailPage from './pages/ConfirmEmailPage'
-import ProfilePage from './pages/ProfilePage'
-import MiniGamesPage from './pages/MiniGamesPage'
-import AdminNotificationsPage from './pages/AdminNotificationsPage'
-import SocialPage from './pages/SocialPage'
-import PlaceholderPage from './pages/PlaceholderPage'
-import HistoryPage from './pages/exchange/HistoryPage'
-import MarketPage from './pages/exchange/MarketPage'
-import MemeCardPage from './pages/exchange/MemeCardPage'
-import OrdersPage from './pages/exchange/OrdersPage'
-import PortfolioPage from './pages/exchange/PortfolioPage'
-import TradePage from './pages/exchange/TradePage'
-import WalletPage from './pages/WalletPage'
 import { ExchangeProvider } from './store/ExchangeContext'
 import { AuthProvider } from './store/AuthContext'
 import { NotificationsProvider } from './store/NotificationsContext'
+import { ToastProvider } from './store/ToastContext'
+
+const HomePage = lazy(() => import('./pages/HomePage'))
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const RegisterPage = lazy(() => import('./pages/RegisterPage'))
+const ConfirmEmailPage = lazy(() => import('./pages/ConfirmEmailPage'))
+const ProfilePage = lazy(() => import('./pages/ProfilePage'))
+const MiniGamesPage = lazy(() => import('./pages/MiniGamesPage'))
+const AdminNotificationsPage = lazy(() => import('./pages/AdminNotificationsPage'))
+const SocialPage = lazy(() => import('./pages/SocialPage'))
+const PlaceholderPage = lazy(() => import('./pages/PlaceholderPage'))
+const HistoryPage = lazy(() => import('./pages/exchange/HistoryPage'))
+const MarketPage = lazy(() => import('./pages/exchange/MarketPage'))
+const MemeCardPage = lazy(() => import('./pages/exchange/MemeCardPage'))
+const OrdersPage = lazy(() => import('./pages/exchange/OrdersPage'))
+const PortfolioPage = lazy(() => import('./pages/exchange/PortfolioPage'))
+const TradePage = lazy(() => import('./pages/exchange/TradePage'))
+const WalletPage = lazy(() => import('./pages/WalletPage'))
 
 export default function App() {
   return (
     <AuthProvider>
+      <ToastProvider>
       <ExchangeProvider>
         <NotificationsProvider>
           <Routes>
@@ -48,6 +52,7 @@ export default function App() {
         </Routes>
         </NotificationsProvider>
       </ExchangeProvider>
+      </ToastProvider>
     </AuthProvider>
   )
 }

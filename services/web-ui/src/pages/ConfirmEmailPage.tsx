@@ -18,14 +18,14 @@ export default function ConfirmEmailPage() {
         lead="Подтверждение по ссылке больше не нужно: код приходит на email."
       />
       <Ticker compact />
-      <div className="container" style={{ paddingBlock: 40 }}>
+      <div className="container page-pad">
         <section className="card auth-card">
           <p className="eyebrow">Email</p>
           <h2 className="section-title auth-card__title">Переходим на регистрацию</h2>
           <p className="auth-card__lead">
             Откройте письмо с 6-значным кодом и введите его на странице регистрации.
           </p>
-          <p style={{ marginTop: 18 }}>
+          <p className="mt-18">
             <Link className="btn btn--primary" to="/register">К регистрации</Link>
           </p>
         </section>
