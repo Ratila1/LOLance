@@ -160,6 +160,14 @@ public class OrderRepository {
 
     public record TickerSideDepth(String ticker, OrderSide side, long quantity) {}
 
+    public List<Order> findOpenByPlayer(UUID playerId) {
+        return dsl.selectFrom(ORDERS)
+                .where(ORDERS.PLAYER_ID.eq(playerId)
+                        .and(ORDERS.STATUS.in(OrderStatus.OPEN.name(), OrderStatus.PARTIALLY_FILLED.name())))
+                .orderBy(ORDERS.TICKER.asc(), ORDERS.CREATED_AT.asc(), ORDERS.ID.asc())
+                .fetch(this::map);
+    }
+
     public List<Order> findOpenByTickerForUpdate(String ticker) {
         return dsl.selectFrom(ORDERS)
                 .where(ORDERS.TICKER.eq(ticker)

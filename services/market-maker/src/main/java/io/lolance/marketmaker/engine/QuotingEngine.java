@@ -32,9 +32,13 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 
 /**
  * One quoting cycle: read the exchange state, compute fair prices, reconcile the resting book and
@@ -68,6 +72,8 @@ public class QuotingEngine {
     private final AtomicInteger rotation = new AtomicInteger();
     private final Map<String, Long> lastAttemptNanos = new ConcurrentHashMap<>();
     private static final int BATCH_THRESHOLD = 2;
+    private static final int FAST_PATH_MIN_TICKERS = 10;
+    private static final int BATCH_LIMIT = 100;
     private final Instant startedAt;
     private volatile boolean inventoryLoaded;
     private volatile long cashBalanceMinor;
@@ -140,6 +146,11 @@ public class QuotingEngine {
                 .sorted()
                 .toList();
 
+        if (tickers.size() >= FAST_PATH_MIN_TICKERS) {
+            doRunFastCycle(byTicker, tickers, deadline);
+            return;
+        }
+
         Map<String, List<Order>> openByTicker = new HashMap<>();
         for (Order order : exchange.listOpenOrders(deadline)) {
             if (order != null && order.ticker() != null) {
@@ -198,6 +209,320 @@ public class QuotingEngine {
                     openByTicker.getOrDefault(ticker, List.of()),
                     deadline, perTickerBudgetMinor, cashPool);
         }
+    }
+
+    /**
+     * Fast path for a full universe of tickers (300+): one open-orders read, cross-ticker
+     * cancel-batch and place-batch calls pushed through virtual threads (bounded by the shared
+     * request pacer), and one global bid budget. This turns ~4 HTTP calls per ticker into a few
+     * dozen batched calls per cycle and fits a full 312-ticker sweep in the 2s cycle budget.
+     */
+    private void doRunFastCycle(Map<String, Instrument> byTicker, List<String> tickers, Deadline deadline) {
+        List<Order> allOpen = exchange.listAllOpenOrders(deadline);
+        Map<String, List<Order>> openByTicker = new HashMap<>();
+        for (Order order : allOpen) {
+            if (order != null && order.ticker() != null) {
+                openByTicker.computeIfAbsent(order.ticker(), key -> new ArrayList<>()).add(order);
+            }
+        }
+        boolean inventoryReady = updateInventory(tickers, deadline);
+        stopInactiveTickers(byTicker, openByTicker, deadline);
+        if (!inventoryReady) {
+            return;
+        }
+
+        long spendableTotalMinor = Math.max(0L, cashBalanceMinor) / 100L * 90L;
+        long perTickerBudgetMinor = spendableTotalMinor / tickers.size();
+        Map<String, MarketDataClient.HypeSignal> hypeByTicker =
+                marketData.fetchHype(tickers, Deadline.after(deadline.remaining().dividedBy(3), time));
+
+        int size = tickers.size();
+        int start = Math.floorMod(rotation.getAndIncrement(), size);
+        List<String> ordered = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            ordered.add(tickers.get((start + i) % size));
+        }
+        ordered.sort((a, b) -> {
+            int byAge = Long.compare(
+                    lastAttemptNanos.getOrDefault(a, Long.MIN_VALUE),
+                    lastAttemptNanos.getOrDefault(b, Long.MIN_VALUE));
+            if (byAge != 0) {
+                return byAge;
+            }
+            boolean completeA = hasBothQuoteSides(openByTicker.getOrDefault(a, List.of()));
+            boolean completeB = hasBothQuoteSides(openByTicker.getOrDefault(b, List.of()));
+            if (completeA != completeB) {
+                return completeA ? 1 : -1;
+            }
+            return Double.compare(
+                    hypeByTicker.getOrDefault(b, MarketDataClient.HypeSignal.ZERO).index(),
+                    hypeByTicker.getOrDefault(a, MarketDataClient.HypeSignal.ZERO).index());
+        });
+
+        long keptBuyCostMinor = 0L;
+        List<FastTicker> dirty = new ArrayList<>();
+        for (String ticker : ordered) {
+            Instrument instrument = byTicker.get(ticker);
+            List<Order> openOrders = openByTicker.getOrDefault(ticker, List.of());
+            TickerState state = states.get(ticker);
+            if (state != null && state.retryAfterNanos() > time.nanoTime()) {
+                keptBuyCostMinor = addClamped(keptBuyCostMinor, openBuyCostMinor(openOrders));
+                continue;
+            }
+            if (foreignQuotesDetected(openOrders, state)) {
+                metrics.foreignQuotesDetected();
+                log.error("ticker={} reason=foreign_quotes_detected hint=another_instance_active skipped=this_cycle",
+                        ticker);
+                keptBuyCostMinor = addClamped(keptBuyCostMinor, openBuyCostMinor(openOrders));
+                continue;
+            }
+            long position = positions.getOrDefault(ticker, 0L);
+            long sellable = sellablePositions.getOrDefault(ticker, 0L);
+            MarketDataClient.HypeSignal hypeSignal =
+                    hypeByTicker.getOrDefault(ticker, MarketDataClient.HypeSignal.ZERO);
+            QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(),
+                    hypeSignal.index(), hypeSignal.velocity(), position, sellable,
+                    maxPositionPerTicker, perTickerBudgetMinor);
+            if (!plan.isEmpty() && restingLevelsMatch(plan, openOrders)) {
+                metrics.setFairPrice(ticker, plan.fairPriceMinor());
+                states.put(ticker, new TickerState(plan.fairPriceMinor(), idsOf(openOrders), 0, 0L));
+                lastAttemptNanos.put(ticker, time.nanoTime());
+                keptBuyCostMinor = addClamped(keptBuyCostMinor, openBuyCostMinor(openOrders));
+                continue;
+            }
+            dirty.add(new FastTicker(ticker, instrument, hypeSignal, openOrders,
+                    position, plan, repriceReason(state, plan)));
+        }
+
+        // Phase 1: cancel all stale orders across dirty tickers in cross-ticker batches.
+        List<Order> toCancel = new ArrayList<>();
+        for (FastTicker item : dirty) {
+            for (Order order : item.openOrders()) {
+                if (order.orderId() != null && !order.orderId().isBlank()) {
+                    toCancel.add(order);
+                }
+            }
+        }
+        Map<String, ExchangeClient.BatchCancelOutcome> cancelOutcomes = new HashMap<>();
+        if (!toCancel.isEmpty()) {
+            List<List<Order>> chunks = partition(toCancel, BATCH_LIMIT);
+            List<List<ExchangeClient.BatchCancelOutcome>> results = parallelMap(chunks,
+                    chunk -> exchange.cancelOrdersBatch(
+                            chunk.stream().map(Order::orderId).toList(), deadline));
+            for (List<ExchangeClient.BatchCancelOutcome> rows : results) {
+                for (ExchangeClient.BatchCancelOutcome row : rows) {
+                    if (row.orderId() != null) {
+                        cancelOutcomes.put(row.orderId().toString(), row);
+                    }
+                }
+            }
+        }
+
+        // Phase 2: account for kept/failed orders, then plan every dirty ticker against the
+        // remaining global bid budget and place all replacement orders in cross-ticker batches.
+        Map<String, List<Order>> pendingOrders = new HashMap<>();
+        for (FastTicker item : dirty) {
+            int cancelled = 0;
+            ExchangeApiException failure = null;
+            List<String> survivingIds = new ArrayList<>();
+            for (Order order : item.openOrders()) {
+                if (order.orderId() == null || order.orderId().isBlank()) {
+                    continue;
+                }
+                ExchangeClient.BatchCancelOutcome outcome = cancelOutcomes.get(order.orderId());
+                if (outcome != null && outcome.success()) {
+                    cancelled++;
+                } else if (outcome != null && isAlreadyGone(outcome.errorCode())) {
+                    log.info("ticker={} order={} reason=order_already_gone code={}",
+                            item.ticker(), order.orderId(), outcome.errorCode());
+                } else {
+                    survivingIds.add(order.orderId());
+                    ExchangeApiException mapped = outcome == null
+                            ? ExchangeApiException.Unavailable.protocol("MISSING_BATCH_RESULT",
+                            "cancel batch omitted order")
+                            : batchException(outcome.errorCode(), outcome.errorMessage());
+                    if (failure == null) {
+                        failure = mapped;
+                    }
+                }
+            }
+            if (failure != null) {
+                keptBuyCostMinor = addClamped(keptBuyCostMinor, openBuyCostMinor(item.openOrders()));
+                recordQuotingFailure(item.ticker(), states.get(item.ticker()), item.plan().fairPriceMinor(),
+                        survivingIds, failure);
+                continue;
+            }
+            pendingOrders.put(item.ticker(), item.openOrders());
+        }
+
+        long remainingBudgetMinor = Math.max(0L, spendableTotalMinor - keptBuyCostMinor);
+        List<FastTicker> toPlace = new ArrayList<>();
+        List<ExchangeClient.BatchOrderCommand> commands = new ArrayList<>();
+        List<FastOrderRef> refs = new ArrayList<>();
+        List<FastTicker> emptyPlans = new ArrayList<>();
+        for (FastTicker item : dirty) {
+            if (!pendingOrders.containsKey(item.ticker())) {
+                continue;
+            }
+            long position = positions.getOrDefault(item.ticker(), 0L);
+            long sellable = sellablePositions.getOrDefault(item.ticker(), 0L);
+            QuotePlan plan = strategy.plan(item.ticker(), item.instrument().basePriceMinor(),
+                    item.hype().index(), item.hype().velocity(), position, sellable,
+                    maxPositionPerTicker, Math.min(perTickerBudgetMinor, remainingBudgetMinor));
+            if (plan.isEmpty()) {
+                emptyPlans.add(item);
+                continue;
+            }
+            long bidCost = 0L;
+            for (QuoteLevel level : plan.bids()) {
+                bidCost = addClamped(bidCost,
+                        QuotingStrategy.estimatedBuyCostMinor(level.priceMinor(), level.quantity()));
+            }
+            remainingBudgetMinor = Math.max(0L, remainingBudgetMinor - bidCost);
+            int orderRefStart = refs.size();
+            List<ExchangeClient.BatchOrderCommand> tickerCommands = new ArrayList<>();
+            for (QuoteLevel level : plan.bids()) {
+                commands.add(new ExchangeClient.BatchOrderCommand(UUID.randomUUID().toString(),
+                        PlaceOrderRequest.limit(item.ticker(), Side.BUY, level.quantity(), level.priceMinor())));
+                refs.add(new FastOrderRef(item.ticker(), Side.BUY, level, orderRefStart++));
+            }
+            for (QuoteLevel level : plan.asks()) {
+                commands.add(new ExchangeClient.BatchOrderCommand(UUID.randomUUID().toString(),
+                        PlaceOrderRequest.limit(item.ticker(), Side.SELL, level.quantity(), level.priceMinor())));
+                refs.add(new FastOrderRef(item.ticker(), Side.SELL, level, orderRefStart++));
+            }
+            toPlace.add(new FastTicker(item.ticker(), item.instrument(), item.hype(), item.openOrders(),
+                    position, plan, item.reason()));
+            metrics.setFairPrice(item.ticker(), plan.fairPriceMinor());
+        }
+
+        for (FastTicker item : emptyPlans) {
+            states.remove(item.ticker());
+            metrics.clearFairPrice(item.ticker());
+            lastAttemptNanos.put(item.ticker(), time.nanoTime());
+            log.warn("ticker={} reason=no_quotable_levels fair={} position={}",
+                    item.ticker(), item.plan().fairPriceMinor(), item.position());
+        }
+
+        List<ExchangeClient.BatchPlaceOutcome> outcomes = new ArrayList<>();
+        if (!commands.isEmpty()) {
+            List<List<Integer>> indexChunks = partitionIndices(commands.size(), BATCH_LIMIT);
+            List<List<ExchangeClient.BatchPlaceOutcome>> results = parallelMap(indexChunks, chunk -> {
+                List<ExchangeClient.BatchOrderCommand> batch = chunk.stream().map(commands::get).toList();
+                return exchange.placeOrdersBatch(batch, deadline);
+            });
+            for (int c = 0; c < results.size(); c++) {
+                outcomes.addAll(results.get(c));
+            }
+        }
+
+        Map<String, FastPlacement> placements = new HashMap<>();
+        for (FastTicker item : toPlace) {
+            placements.put(item.ticker(), new FastPlacement(item, new ArrayList<>(), null));
+        }
+        for (int i = 0; i < refs.size() && i < outcomes.size(); i++) {
+            FastOrderRef ref = refs.get(i);
+            ExchangeClient.BatchPlaceOutcome outcome = outcomes.get(i);
+            FastPlacement placement = placements.get(ref.ticker());
+            if (placement == null) {
+                continue;
+            }
+            if (outcome != null && outcome.success() && outcome.order() != null) {
+                metrics.orderPlaced(ref.side(), "success");
+                Order order = outcome.order();
+                if (order.orderId() != null && !order.orderId().isBlank()) {
+                    placement.orderIds().add(order.orderId());
+                }
+            } else {
+                metrics.orderPlaced(ref.side(), "error");
+                ExchangeApiException mapped = outcome == null
+                        ? ExchangeApiException.Unavailable.protocol("MISSING_BATCH_RESULT",
+                        "order batch omitted item " + i)
+                        : batchException(outcome.errorCode(), outcome.errorMessage());
+                if (placement.failure() == null) {
+                    placement.failure = mapped;
+                }
+            }
+        }
+
+        ExchangeApiException fatal = null;
+        for (FastTicker item : toPlace) {
+            FastPlacement placement = placements.get(item.ticker());
+            if (placement == null) {
+                continue;
+            }
+            int cancelled = (int) item.openOrders().stream()
+                    .filter(order -> cancelOutcomes.getOrDefault(order.orderId(), null) != null
+                            && cancelOutcomes.get(order.orderId()).success())
+                    .count();
+            states.put(item.ticker(), new TickerState(item.plan().fairPriceMinor(),
+                    List.copyOf(placement.orderIds()),
+                    placement.failure() == null ? 0 : failuresOf(states.get(item.ticker())),
+                    0L));
+            lastAttemptNanos.put(item.ticker(), time.nanoTime());
+            log.info("ticker={} reason={} fair={} position={} cancelled={} placed={} failed={}",
+                    item.ticker(), item.reason(), item.plan().fairPriceMinor(), item.position(),
+                    cancelled, placement.orderIds().size(),
+                    placement.failure() == null ? "none" : placement.failure().code());
+            if (placement.failure() != null) {
+                if (placement.failure() instanceof ExchangeApiException.RateLimited
+                        || placement.failure() instanceof ExchangeApiException.Unauthorized) {
+                    if (fatal == null) {
+                        fatal = placement.failure();
+                    }
+                } else {
+                    onQuotingFailure(item.ticker(), placement.failure());
+                }
+            }
+        }
+        if (fatal != null) {
+            throw fatal;
+        }
+    }
+
+    private static <T, R> List<R> parallelMap(List<T> items, Function<T, R> fn) {
+        if (items.isEmpty()) {
+            return List.of();
+        }
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<R>> futures = items.stream().map(item -> executor.submit(() -> fn.apply(item))).toList();
+            List<R> results = new ArrayList<>(futures.size());
+            for (Future<R> future : futures) {
+                try {
+                    results.add(future.get());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("interrupted while waiting for exchange batch", e);
+                } catch (ExecutionException e) {
+                    Throwable cause = e.getCause();
+                    if (cause instanceof RuntimeException runtime) {
+                        throw runtime;
+                    }
+                    throw new IllegalStateException("exchange batch failed", cause);
+                }
+            }
+            return results;
+        }
+    }
+
+    private static <T> List<List<T>> partition(List<T> items, int size) {
+        List<List<T>> chunks = new ArrayList<>();
+        for (int i = 0; i < items.size(); i += size) {
+            chunks.add(items.subList(i, Math.min(items.size(), i + size)));
+        }
+        return chunks;
+    }
+
+    private static List<List<Integer>> partitionIndices(int total, int size) {
+        List<List<Integer>> chunks = new ArrayList<>();
+        for (int i = 0; i < total; i += size) {
+            List<Integer> chunk = new ArrayList<>();
+            for (int j = i; j < Math.min(total, i + size); j++) {
+                chunk.add(j);
+            }
+            chunks.add(chunk);
+        }
+        return chunks;
     }
 
     private void stopInactiveTickers(Map<String, Instrument> byTicker,
@@ -804,6 +1129,37 @@ public class QuotingEngine {
     }
 
     /** What was last quoted for a ticker, plus the retry bookkeeping of a failing ticker. */
+    private record FastTicker(String ticker, Instrument instrument, MarketDataClient.HypeSignal hype,
+                              List<Order> openOrders, long position, QuotePlan plan, String reason) {
+    }
+
+    private record FastOrderRef(String ticker, Side side, QuoteLevel level, int index) {
+    }
+
+    private static final class FastPlacement {
+        private final FastTicker item;
+        private final List<String> orderIds;
+        private ExchangeApiException failure;
+
+        private FastPlacement(FastTicker item, List<String> orderIds, ExchangeApiException failure) {
+            this.item = item;
+            this.orderIds = orderIds;
+            this.failure = failure;
+        }
+
+        private FastTicker item() {
+            return item;
+        }
+
+        private List<String> orderIds() {
+            return orderIds;
+        }
+
+        private ExchangeApiException failure() {
+            return failure;
+        }
+    }
+
     private record PlannedOrder(Side side, QuoteLevel level) {
     }
 
