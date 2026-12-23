@@ -23,7 +23,7 @@ public final class SubscriptionMatcher {
             case PRICE_ABOVE -> evaluatePriceAbove(sub, event, prevPrice);
             case PRICE_BELOW -> evaluatePriceBelow(sub, event, prevPrice);
             case MY_TRADES -> evaluateMyTrades(sub, event);
-            case NEWS, DAILY_DIGEST -> Optional.empty();
+            case MARKET_PRICE_ABOVE, MARKET_PRICE_BELOW, NEWS, DAILY_DIGEST -> Optional.empty();
         };
     }
 
