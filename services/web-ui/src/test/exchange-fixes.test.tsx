@@ -94,6 +94,22 @@ function installMock({
         })
       }
       if (query.includes('GetMarketQuotes')) return json({ data: { marketQuotes: [] } })
+      if (query.includes('GetMarketLeaderboard')) {
+        return json({
+          data: {
+            marketLeaderboard: {
+              asOf: '2026-12-17T10:00:00Z',
+              entries: [
+                { rank: 1, playerId: 'player-a', displayName: 'Alice', portfolioValueMinor: 1_500_000, cashMinor: 500_000, positionsValueMinor: 1_000_000 },
+                { rank: 2, playerId: 'player-b', displayName: 'Bob', portfolioValueMinor: 1_250_000, cashMinor: 250_000, positionsValueMinor: 1_000_000 },
+                { rank: 3, playerId: 'player-c', displayName: 'Carol', portfolioValueMinor: 1_100_000, cashMinor: 100_000, positionsValueMinor: 1_000_000 },
+                { rank: 4, playerId: 'player-d', displayName: 'Dave', portfolioValueMinor: 950_000, cashMinor: 50_000, positionsValueMinor: 900_000 },
+                { rank: 5, playerId: 'player-e', displayName: 'Eve', portfolioValueMinor: 800_000, cashMinor: 0, positionsValueMinor: 800_000 },
+              ],
+            },
+          },
+        })
+      }
       if (query.includes('GetMemesBatch')) return json({ data: { memesBatch: [pepeMeme] } })
       if (query.includes('GetMarketSeriesBatch')) {
         const tickers = Array.isArray(variables.tickers) ? (variables.tickers as string[]) : []
@@ -309,6 +325,20 @@ describe('exchange frontend fixes', () => {
     await renderAt('/wallet')
     expect(await screen.findByRole('heading', { level: 1, name: 'Кошелёк' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Нужен вход' })).toBeInTheDocument()
+  })
+
+  it('shows the live top-5 traders leaderboard with balances and X multiple', async () => {
+    localStorage.removeItem('lolance_demo')
+    installMock()
+    await renderAt('/exchange')
+
+    expect(await screen.findByRole('heading', { name: 'Топ трейдеров' })).toBeInTheDocument()
+    expect(await screen.findByText('Alice')).toBeInTheDocument()
+    expect(document.querySelectorAll('.lb-row')).toHaveLength(5)
+    expect(screen.getByText('1,50×')).toBeInTheDocument()
+    expect(screen.getByText('+50,0%')).toBeInTheDocument()
+    expect(screen.getByText('0,80×')).toBeInTheDocument()
+    expect(screen.getByText('−20,0%')).toBeInTheDocument()
   })
 
   it('draws a real listing-to-current chart when candles are missing', async () => {

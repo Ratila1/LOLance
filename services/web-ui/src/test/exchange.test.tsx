@@ -90,6 +90,14 @@ describe('exchange pages', () => {
     expect(screen.getByText('Всего сделок')).toBeInTheDocument()
     expect(container.querySelector('.table-scroll table.data-table')).toBeTruthy()
   })
+  it('shows the demo top-5 traders leaderboard on the market page', async () => {
+    await renderAt('/exchange')
+    expect(screen.getByRole('heading', { name: 'Топ трейдеров' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Топ-5 трейдеров биржи' })).toBeInTheDocument()
+    expect(screen.getByText('CapyTrader')).toBeInTheDocument()
+    expect(screen.getByText('1,84×')).toBeInTheDocument()
+  })
+
   it('unknown meme shows a picker instead of redirecting', async () => {
     await renderAt('/exchange/meme/nope')
     expect(await screen.findByRole('heading', { level: 1, name: 'Мем не найден' })).toBeInTheDocument()
