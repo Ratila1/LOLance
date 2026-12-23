@@ -29,7 +29,8 @@ class SchemaIT extends PostgresContainerBase {
             WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
             """);
         Set<String> tableNames = Set.of("telegram_links", "link_codes", "subscriptions",
-                "sent_notifications", "notification_log", "last_prices", "daily_stats", "processed_trade_stats");
+                "sent_notifications", "notification_log", "last_prices", "last_market_prices",
+                "daily_stats", "processed_trade_stats");
         assertThat(tables.map(r -> r.get("table_name", String.class)))
                 .containsAll(tableNames);
 
@@ -52,14 +53,22 @@ class SchemaIT extends PostgresContainerBase {
         assertThat(sentCols.map(r -> r.get("column_name", String.class)))
                 .contains("digest_day", "sent_at", "in_dlq");
 
-        // Check V4 ticker VARCHAR(16) on subscriptions and last_prices
+        // Check V4/V5 ticker VARCHAR(16) on subscriptions, last_prices and last_market_prices
         Result<Record> tickerLengths = dsl.fetch("""
             SELECT table_name, character_maximum_length FROM information_schema.columns
             WHERE table_schema = 'public' AND column_name = 'ticker'
-              AND table_name IN ('subscriptions', 'last_prices')
+              AND table_name IN ('subscriptions', 'last_prices', 'last_market_prices')
             """);
         assertThat(tickerLengths.map(r -> r.get("character_maximum_length", Integer.class)))
                 .containsOnly(16);
+
+        // Check V5 last_triggered_at on subscriptions
+        Result<Record> subCols = dsl.fetch("""
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'subscriptions'
+            """);
+        assertThat(subCols.map(r -> r.get("column_name", String.class)))
+                .contains("last_triggered_at");
 
         // Check sent_notifications PK
         Result<Record> pk = dsl.fetch("""

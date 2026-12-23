@@ -2,6 +2,7 @@ package io.lolance.notification.matching;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,5 +71,22 @@ class NotificationIdFactoryTest {
                 assertThat(f.get()).isTrue();
             }
         }
+    }
+
+    @Test
+    void marketPriceIdsAreDeterministicAndVaryByTimeAndPrice() {
+        var subId = UUID.randomUUID();
+        var t1 = Instant.parse("2026-12-23T10:00:00Z");
+        var t2 = Instant.parse("2026-12-23T10:00:05Z");
+
+        var id1 = NotificationIdFactory.ofMarketPrice(subId, t1, 15500L);
+        var id1Dup = NotificationIdFactory.ofMarketPrice(subId, t1, 15500L);
+        var idDiffTime = NotificationIdFactory.ofMarketPrice(subId, t2, 15500L);
+        var idDiffPrice = NotificationIdFactory.ofMarketPrice(subId, t1, 15600L);
+
+        assertThat(id1).hasSize(64).matches("[0-9a-f]{64}");
+        assertThat(id1).isEqualTo(id1Dup);
+        assertThat(id1).isNotEqualTo(idDiffTime);
+        assertThat(id1).isNotEqualTo(idDiffPrice);
     }
 }
