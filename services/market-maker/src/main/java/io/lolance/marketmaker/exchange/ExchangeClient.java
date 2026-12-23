@@ -149,7 +149,8 @@ public class ExchangeClient {
         List<BatchPlaceItem> items = commands.stream()
                 .map(command -> new BatchPlaceItem(command.idempotencyKey(), command.order()))
                 .toList();
-        RawResponse response = execute("POST", "/api/orders/batch", writeJson(items), null, deadline);
+        RawResponse response = execute("POST", "/api/orders/batch",
+                writeJson(java.util.Map.of("items", items)), null, deadline);
         List<BatchPlaceRow> rows = parseRows(response, BatchPlaceRow.class, "order batch");
         BatchPlaceOutcome[] outcomes = new BatchPlaceOutcome[commands.size()];
         for (BatchPlaceRow row : rows) {

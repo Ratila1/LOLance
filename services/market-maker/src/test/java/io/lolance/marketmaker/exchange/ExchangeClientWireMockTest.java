@@ -522,6 +522,7 @@ class ExchangeClientWireMockTest {
         assertThat(outcomes.get(1).errorCode()).isEqualTo("INSUFFICIENT_FUNDS");
         EXCHANGE.verify(postRequestedFor(urlEqualTo("/api/orders/batch"))
                 .withHeader("X-API-Key", equalTo(API_KEY))
+                .withRequestBody(matching("^\\{\\\"items\\\":\\[.*"))
                 .withRequestBody(matching(".*\"idempotencyKey\":\"k1\".*"))
                 .withRequestBody(matching(".*\"idempotencyKey\":\"k2\".*")));
     }
