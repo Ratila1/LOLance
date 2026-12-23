@@ -76,6 +76,37 @@ paths:
           schema: { type: string, format: email }
       responses:
         '204': { description: Sent or no-op (uniform for unknown, verified, or unverified emails) }
+  /api/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate a refresh token and issue a new token pair
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '200':
+          description: A new access token and rotated refresh token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke a refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '204': { description: Revoked or no-op }
+        '400': { $ref: '#/components/responses/Problem' }
 
   /api/instruments:
     get:
@@ -469,6 +500,11 @@ components:
       required: [token]
       properties:
         token: { type: string, minLength: 1 }
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, minLength: 1 }
     PlayerResponse:
       type: object
       properties:
@@ -487,6 +523,8 @@ components:
         accessToken: { type: string }
         tokenType: { type: string, example: Bearer }
         expiresInSeconds: { type: integer, format: int64 }
+        refreshToken: { type: string }
+        refreshExpiresInSeconds: { type: integer, format: int64 }
         player: { $ref: '#/components/schemas/PlayerResponse' }
     PlaceOrderRequest:
       type: object

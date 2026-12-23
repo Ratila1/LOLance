@@ -94,6 +94,22 @@ function installMock({
         })
       }
       if (query.includes('GetMarketQuotes')) return json({ data: { marketQuotes: [] } })
+      if (query.includes('GetMarketLeaderboard')) {
+        return json({
+          data: {
+            marketLeaderboard: {
+              asOf: '2026-12-17T10:00:00Z',
+              entries: [
+                { rank: 1, playerId: 'player-a', displayName: 'Alice', portfolioValueMinor: 1_500_000, cashMinor: 500_000, positionsValueMinor: 1_000_000 },
+                { rank: 2, playerId: 'player-b', displayName: 'Bob', portfolioValueMinor: 1_250_000, cashMinor: 250_000, positionsValueMinor: 1_000_000 },
+                { rank: 3, playerId: 'player-c', displayName: 'Carol', portfolioValueMinor: 1_100_000, cashMinor: 100_000, positionsValueMinor: 1_000_000 },
+                { rank: 4, playerId: 'player-d', displayName: 'Dave', portfolioValueMinor: 950_000, cashMinor: 50_000, positionsValueMinor: 900_000 },
+                { rank: 5, playerId: 'player-e', displayName: 'Eve', portfolioValueMinor: 800_000, cashMinor: 0, positionsValueMinor: 800_000 },
+              ],
+            },
+          },
+        })
+      }
       if (query.includes('GetMemesBatch')) return json({ data: { memesBatch: [pepeMeme] } })
       if (query.includes('GetMarketSeriesBatch')) {
         const tickers = Array.isArray(variables.tickers) ? (variables.tickers as string[]) : []
@@ -199,7 +215,11 @@ function installMock({
   })
 }
 
-const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+const renderAt = async (path: string) => {
+  const result = render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+  await screen.findByRole('heading', { level: 1 })
+  return result
+}
 
 afterEach(() => {
   vi.useRealTimers()
@@ -222,10 +242,20 @@ describe('exchange frontend fixes', () => {
           )
         }),
     )
+    await import('@/pages/exchange/MarketPage')
     vi.useFakeTimers()
 
     try {
-      renderAt('/exchange')
+      render(
+        <MemoryRouter initialEntries={['/exchange']}>
+          <App />
+        </MemoryRouter>,
+      )
+      for (let i = 0; i < 10 && !screen.queryByText('Загружаем данные…'); i += 1) {
+        await act(async () => {
+          await Promise.resolve()
+        })
+      }
       expect(screen.getByText('Загружаем данные…')).toBeInTheDocument()
 
       await act(async () => {
@@ -245,7 +275,7 @@ describe('exchange frontend fixes', () => {
     let allowInstruments = false
     installMock({ failInstruments: true, allowInstruments: () => allowInstruments })
 
-    renderAt('/exchange')
+    await renderAt('/exchange')
     expect(await screen.findByText('Биржу не удалось загрузить', {}, { timeout: 5000 })).toBeInTheDocument()
 
     allowInstruments = true
@@ -256,10 +286,11 @@ describe('exchange frontend fixes', () => {
 
   it('opens the meme picker from the tab and navigates to the card', async () => {
     localStorage.setItem('lolance_demo', '1')
-    renderAt('/exchange')
+    await renderAt('/exchange')
 
     await userEvent.click(screen.getByRole('button', { name: 'Карточка мема' }))
     const dialog = await screen.findByRole('dialog')
+    expect(dialog.tagName).toBe('DIALOG')
     const search = within(dialog).getByPlaceholderText('Поиск по названию или тикеру')
     expect(search).toBeInTheDocument()
 
@@ -271,7 +302,7 @@ describe('exchange frontend fixes', () => {
 
   it('shows the meme index picker at /exchange/meme', async () => {
     localStorage.setItem('lolance_demo', '1')
-    renderAt('/exchange/meme')
+    await renderAt('/exchange/meme')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Карточка мема' })).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Поиск по названию или тикеру')).toBeInTheDocument()
@@ -279,7 +310,7 @@ describe('exchange frontend fixes', () => {
 
   it('renders the wallet with demo positions and operations', async () => {
     localStorage.setItem('lolance_demo', '1')
-    renderAt('/wallet')
+    await renderAt('/wallet')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Кошелёк' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /Мемы в портфеле/ })).toBeInTheDocument()
@@ -291,16 +322,30 @@ describe('exchange frontend fixes', () => {
     localStorage.removeItem('lolance_demo')
     installMock()
 
-    renderAt('/wallet')
+    await renderAt('/wallet')
     expect(await screen.findByRole('heading', { level: 1, name: 'Кошелёк' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Нужен вход' })).toBeInTheDocument()
+  })
+
+  it('shows the live top-5 traders leaderboard with balances and X multiple', async () => {
+    localStorage.removeItem('lolance_demo')
+    installMock()
+    await renderAt('/exchange')
+
+    expect(await screen.findByRole('heading', { name: 'Топ трейдеров' })).toBeInTheDocument()
+    expect(await screen.findByText('Alice')).toBeInTheDocument()
+    expect(document.querySelectorAll('.lb-row')).toHaveLength(5)
+    expect(screen.getByText('1,50×')).toBeInTheDocument()
+    expect(screen.getByText('+50,0%')).toBeInTheDocument()
+    expect(screen.getByText('0,80×')).toBeInTheDocument()
+    expect(screen.getByText('−20,0%')).toBeInTheDocument()
   })
 
   it('draws a real listing-to-current chart when candles are missing', async () => {
     localStorage.removeItem('lolance_demo')
     installMock({ candles: [] })
 
-    renderAt('/exchange/meme/pepe')
+    await renderAt('/exchange/meme/pepe')
     expect(await screen.findByRole('heading', { level: 1, name: 'Лягушонок Пепе' })).toBeInTheDocument()
     await waitFor(() => {
       const candles = Array.from(document.querySelectorAll('.chart__candle'))
@@ -311,11 +356,37 @@ describe('exchange frontend fixes', () => {
     expect(screen.queryByText('Данных за выбранный период пока нет.')).not.toBeInTheDocument()
   })
 
+  it('makes the price chart keyboard-operable and keeps the hover legend out of live regions', async () => {
+    localStorage.removeItem('lolance_demo')
+    const candles = Array.from({ length: 8 }, (_, i) => ({
+      ticker: 'PEPE',
+      interval: '1m',
+      openTime: `2026-12-17T10:0${i}:00Z`,
+      open: 14000 + i * 100,
+      high: 14500 + i * 100,
+      low: 13500 + i * 100,
+      close: 14200 + i * 100,
+      volume: 10,
+      trades: 1,
+    }))
+    installMock({ candles })
+
+    await renderAt('/exchange/meme/pepe')
+    await waitFor(() => {
+      expect(document.querySelector('.chart-terminal__legend')).not.toBeNull()
+    })
+    const plot = document.querySelector('.chart__plot') as HTMLElement
+    expect(plot).toHaveAttribute('tabindex', '0')
+    expect(plot).toHaveAttribute('role', 'group')
+    expect(plot.getAttribute('aria-label')).toMatch(/Управление графиком PEPE/)
+    expect(document.querySelector('.chart-terminal__legend')).not.toHaveAttribute('aria-live')
+  })
+
   it('still shows the chart error when candle data cannot be loaded', async () => {
     localStorage.removeItem('lolance_demo')
     installMock({ failCandles: true })
 
-    renderAt('/exchange/meme/pepe')
+    await renderAt('/exchange/meme/pepe')
     expect(await screen.findByRole('heading', { level: 1, name: 'Лягушонок Пепе' })).toBeInTheDocument()
     expect(await screen.findByText('Candles request failed (500)')).toBeInTheDocument()
   })

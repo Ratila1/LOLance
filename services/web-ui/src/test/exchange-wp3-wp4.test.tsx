@@ -490,7 +490,8 @@ describe('Market pagination', () => {
     expect(within(table).getByText('Мем 01')).toBeInTheDocument()
     expect(within(table).queryByText('Мем 11')).not.toBeInTheDocument()
 
-    await userEvent.selectOptions(screen.getByLabelText('Мемов на странице'), '20')
+    await userEvent.click(screen.getByRole('button', { name: 'Мемов на странице' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'По 20' }))
     expect(
       await screen.findByText('Показано 1–12 из 12 мемов · Биржевые котировки'),
     ).toBeInTheDocument()
@@ -573,7 +574,8 @@ describe('WP-4: orders and trade UX', () => {
     expect(screen.getAllByText(/Нет встречных заявок/).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('button', { name: /Отменить/ })).toHaveLength(1)
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Статус' }), 'rejected')
+    await userEvent.click(screen.getByRole('button', { name: 'Статус' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Отклонённые' }))
     expect(screen.getByText('Отклонена')).toBeInTheDocument()
     expect(screen.queryByText('Исполнена')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Отменить/ })).not.toBeInTheDocument()
@@ -590,6 +592,48 @@ describe('WP-4: orders and trade UX', () => {
     expect(screen.getByText(/Нет доступных мемов AAA для продажи/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Продать AAA/ })).toBeDisabled()
     expect(state.placeCalls).toBe(0)
+  })
+
+  it('does not claim there are no memes after all owned units are listed for sale', async () => {
+    signIn()
+    const portfolio = {
+      balanceMinor: 100000,
+      reservedMinor: 0,
+      positions: [{ ticker: 'AAA', quantity: 5, reservedQuantity: 0, avgPriceMinor: 10000 }],
+    }
+    installMock({
+      portfolio,
+      placeHandler: async (input) => {
+        portfolio.positions[0].reservedQuantity = Number(input.quantity ?? 0)
+        return json({
+          data: {
+            placeOrder: {
+              orderId: 'sell-1',
+              ticker: 'AAA',
+              side: 'SELL',
+              type: 'LIMIT',
+              quantity: 5,
+              priceMinor: 15000,
+              filledQuantity: 0,
+              avgFillPriceMinor: null,
+              status: 'OPEN',
+              statusReason: null,
+              createdAt: '2026-12-17T10:00:00Z',
+              updatedAt: '2026-12-17T10:00:00Z',
+            },
+          },
+        })
+      },
+    })
+    renderAt('/exchange/trade')
+
+    await screen.findByRole('button', { name: /Купить AAA/ })
+    await userEvent.click(screen.getByRole('button', { name: 'Продать' }))
+    await userEvent.click(await screen.findByRole('button', { name: /Продать AAA/ }))
+
+    expect(await screen.findByText(/Заявка размещена: продажа 5 AAA/)).toBeInTheDocument()
+    expect(screen.queryByText(/Нет доступных мемов/)).not.toBeInTheDocument()
+    expect(screen.getByText(/уже выставлены на продажу/)).toBeInTheDocument()
   })
 
   it('submits only once while a placement request is in flight', async () => {

@@ -59,4 +59,18 @@ class NotificationMetricsTest {
         
         assertThat(registry.counter("notification_digest_enqueued_total").count()).isEqualTo(5.0);
     }
+
+    @Test
+    void marketPriceMetricsIncrement() {
+        var registry = new SimpleMeterRegistry();
+        var metrics = new NotificationMetrics(registry);
+
+        metrics.incrementMarketPricePolls();
+        metrics.incrementMarketPricePollErrors();
+        metrics.incrementMarketPriceCooldownSkipped();
+
+        assertThat(registry.counter("notification_market_price_polls_total").count()).isEqualTo(1.0);
+        assertThat(registry.counter("notification_market_price_poll_errors_total").count()).isEqualTo(1.0);
+        assertThat(registry.counter("notification_market_price_cooldown_skipped_total").count()).isEqualTo(1.0);
+    }
 }

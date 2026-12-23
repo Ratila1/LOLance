@@ -5,12 +5,14 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent,
+  type WheelEvent as ReactWheelEvent,
 } from 'react'
 import { fetchMarketSeriesCached, type CandleDto } from '@/api/marketData'
 import { useExchange, type MarketInstrument } from '@/store/ExchangeContext'
+import { useSlidingIndicator } from '@/components/ui/useSlidingIndicator'
 import type { Meme } from '@/data/memes'
 import { axisTicks, makeSeries } from '@/data/series'
 import { changeDirection, formatChange, formatInt, formatPrice } from '@/utils/format'
@@ -278,6 +280,7 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
   const plotRef = useRef<HTMLDivElement | null>(null)
   const panStateRef = useRef<{ startX: number; origStart: number; origEnd: number } | null>(null)
   const lastTrackedPriceRef = useRef<number>(meme.price)
+  const rangeIndicator = useSlidingIndicator<HTMLDivElement>([range])
 
   const candlesKey = `${meme.ticker}:${range}`
 
@@ -610,13 +613,65 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
     setHoverIdx(idx)
   }
 
-  const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
+  // React вешает onWheel пассивно на корень, поэтому preventDefault там игнорируется.
+  // Для зума нужен нативный не-пассивный слушатель на самом графике.
+  const wheelHandlerRef = useRef<(e: globalThis.WheelEvent) => void>(() => {})
+  wheelHandlerRef.current = (e: globalThis.WheelEvent) => {
     if (!useCandles || fullCandles.length <= MIN_ZOOM_CANDLES) return
     e.preventDefault()
-    const rect = e.currentTarget.getBoundingClientRect()
+    const el = plotRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
     const focusRatio = rect.width > 0 ? Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) : 0.5
     zoomBy(e.deltaY < 0 ? 0.78 : 1.28, focusRatio)
   }
+
+  useEffect(() => {
+    const el = plotRef.current
+    if (!el || !showChart) return
+    const onWheel = (e: globalThis.WheelEvent) => wheelHandlerRef.current(e)
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [range, showChart])
+
+  const handlePlotKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!useCandles || fullCandles.length <= MIN_ZOOM_CANDLES) return
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault()
+      zoomBy(0.8, 0.5)
+      return
+    }
+    if (e.key === '-' || e.key === '_') {
+      e.preventDefault()
+      zoomBy(1.25, 0.5)
+      return
+    }
+    if (e.key === 'Home' || e.key === '0') {
+      e.preventDefault()
+      setViewWindow(null)
+      setPriceScale(1)
+      return
+    }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && viewWindow) {
+      e.preventDefault()
+      const span = viewWindow.end - viewWindow.start
+      const step = Math.max(1, Math.round(span * 0.1)) * (e.key === 'ArrowLeft' ? -1 : 1)
+      let nextStart = viewWindow.start + step
+      let nextEnd = viewWindow.end + step
+      if (nextStart < 0) {
+        nextStart = 0
+        nextEnd = span
+      }
+      if (nextEnd > fullCandles.length) {
+        nextEnd = fullCandles.length
+        nextStart = fullCandles.length - span
+      }
+      setViewWindow({ start: nextStart, end: nextEnd })
+    }
+  }
+
+  const yAxisCleanupRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => yAxisCleanupRef.current?.(), [])
 
   const handlePlotPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!isZoomed || !viewWindow) return
@@ -641,15 +696,19 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
       const dy = moveEvent.clientY - startY
       setPriceScale(clampPriceScale(startScale * Math.exp(dy * 0.008)))
     }
-    const onUp = () => {
+    const cleanup = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      if (yAxisCleanupRef.current === cleanup) yAxisCleanupRef.current = null
     }
+    const onUp = () => cleanup()
+    yAxisCleanupRef.current?.()
+    yAxisCleanupRef.current = cleanup
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
   }
 
-  const handleYAxisWheel = (e: WheelEvent<HTMLDivElement>) => {
+  const handleYAxisWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
     if (!useCandles) return
     e.preventDefault()
     setPriceScale((prev) => clampPriceScale(prev * (e.deltaY > 0 ? 1.15 : 0.87)))
@@ -663,7 +722,7 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
     <div className="chart">
       <div className="chart__head">
         <div className="chart__price">
-          <span className="chart__value">{formatPrice(meme.price)}</span>
+          <span key={meme.price} className="chart__value chart__value--pulse">{formatPrice(meme.price)}</span>
           <span className={`change change--${dir}`}>{formatChange(rangeChange)}</span>
           {range === 'live' && isLive && (
             <span className="live-pill" aria-label="Поток в реальном времени">
@@ -684,7 +743,7 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
       </div>
 
       <div className="chart__toolbar">
-        <div className="seg" role="group" aria-label="Период графика">
+        <div ref={rangeIndicator.ref} className="seg seg--sliding" role="group" aria-label="Период графика">
           {CHART_RANGES.map((r) => (
             <button
               key={r.id}
@@ -708,7 +767,7 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
       {showChart ? (
         <div className={useCandles ? 'chart-terminal' : ''}>
           {useCandles && activeCandle && (
-            <div className="chart-terminal__legend mono" aria-live="polite">
+            <div className="chart-terminal__legend mono">
               <span className="chart-terminal__time">{formatTooltipTime(activeCandle.openTime)}</span>
               <span>O <b>{formatPrice(activeCandle.open / 100)}</b></span>
               <span>H <b>{formatPrice(activeCandle.high / 100)}</b></span>
@@ -731,12 +790,15 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
               className={`chart__plot${isZoomed ? ' chart__plot--pannable' : ''}`}
               key={range}
               ref={plotRef}
+              tabIndex={0}
+              role="group"
+              aria-label={`Управление графиком ${meme.ticker}: + и − масштаб, стрелки сдвиг, Home сброс`}
+              onKeyDown={handlePlotKeyDown}
               onMouseMove={handleMouseMove}
               onMouseLeave={() => {
                 setHoverIdx(null)
                 panStateRef.current = null
               }}
-              onWheel={handleWheel}
               onPointerDown={handlePlotPointerDown}
               onPointerUp={handlePlotPointerUp}
               onPointerCancel={handlePlotPointerUp}
@@ -855,6 +917,19 @@ export function PriceChart({ meme }: { meme: Meme | MarketInstrument }) {
                   </>
                 )}
               </svg>
+              {useCandles && hoverIdx !== null && activeCandle && (
+                <div
+                  className={`chart__tooltip${hoverIdx > chartCandles.length * 0.72 ? ' chart__tooltip--left' : hoverIdx < chartCandles.length * 0.28 ? ' chart__tooltip--right' : ''}`}
+                  style={{ left: `${((hoverIdx + 0.5) / chartCandles.length) * 100}%` }}
+                  aria-hidden="true"
+                >
+                  <span className="chart__tooltip-time">{formatTooltipTime(activeCandle.openTime)}</span>
+                  <strong>{formatPrice(activeCandle.close / 100)}</strong>
+                  <span className={activeCandle.close >= activeCandle.open ? 'is-up' : 'is-down'}>
+                    {activeCandle.close >= activeCandle.open ? '▲' : '▼'}
+                  </span>
+                </div>
+              )}
             </div>
             <div
               className={`chart__y${useCandles ? ' chart__y--interactive' : ''}`}

@@ -106,7 +106,7 @@ class NotificationSecretsValidatorTest {
                 null
         );
         return new NotificationProperties(sender, null, telegram, null, null, null, null,
-                "http://localhost:8081", "http://localhost:8083", internalToken);
+                "http://localhost:8081", "http://localhost:8083", internalToken, null);
     }
 
     private static SecurityStarterProperties secProps(String internalToken, String adminToken) {

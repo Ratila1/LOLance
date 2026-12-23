@@ -18,9 +18,9 @@ export default function MiniGamesPage() {
         }
       />
       <Ticker compact />
-      <main className="container" style={{ paddingBlock: 'clamp(24px, 3.2vw, 40px) clamp(40px, 5vw, 64px)' }}>
+      <div className="container page-pad--tall">
         <MiniGamesHub />
-      </main>
+      </div>
     </>
   )
 }

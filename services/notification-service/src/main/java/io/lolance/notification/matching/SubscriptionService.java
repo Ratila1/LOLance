@@ -82,7 +82,10 @@ public class SubscriptionService {
 
         var subscriptionId = UUID.randomUUID();
         var now = Instant.now();
-        boolean oneShot = ("PRICE_ABOVE".equals(request.type()) || "PRICE_BELOW".equals(request.type()))
+        boolean oneShot = ("PRICE_ABOVE".equals(request.type())
+                || "PRICE_BELOW".equals(request.type())
+                || "MARKET_PRICE_ABOVE".equals(request.type())
+                || "MARKET_PRICE_BELOW".equals(request.type()))
                 && Boolean.TRUE.equals(request.oneShot());
 
         try {
@@ -126,7 +129,7 @@ public class SubscriptionService {
 
     private static void validateRequestParams(CreateSubscriptionRequest request) {
         switch (request.type()) {
-            case "PRICE_ABOVE", "PRICE_BELOW" -> {
+            case "PRICE_ABOVE", "PRICE_BELOW", "MARKET_PRICE_ABOVE", "MARKET_PRICE_BELOW" -> {
                 if (request.ticker() == null || request.ticker().isBlank()) {
                     throw new ValidationException("ticker is required for " + request.type());
                 }

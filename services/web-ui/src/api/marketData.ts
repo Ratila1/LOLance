@@ -383,12 +383,15 @@ export async function fetchQuoteSeriesCached(
 export function subscribeQuotesStream(
   onPriceTick: (tick: PriceTickDto) => void,
   onHypeTick?: (tick: HypeTickDto) => void,
+  onConnectionChange?: (connected: boolean) => void,
 ): () => void {
   if (typeof EventSource === 'undefined') {
     return () => {}
   }
 
   const es = new EventSource('/api/quotes/stream')
+  es.onopen = () => onConnectionChange?.(true)
+  es.onerror = () => onConnectionChange?.(false)
   const handlePrice = (event: MessageEvent<string>) => {
     try {
       const parsed = JSON.parse(event.data) as PriceTickDto
@@ -417,5 +420,50 @@ export function subscribeQuotesStream(
     es.removeEventListener('price', handlePrice as EventListener)
     es.removeEventListener('hype', handleHype as EventListener)
     es.close()
+  }
+}
+
+export interface LeaderboardEntryDto {
+  rank: number
+  playerId: string
+  displayName: string
+  portfolioValueMinor: number
+  cashMinor: number
+  positionsValueMinor: number
+}
+
+export interface LeaderboardDto {
+  asOf: string
+  entries: LeaderboardEntryDto[]
+}
+
+/** Топ трейдеров биржи: портфель, кэш и стоимость позиций в minor units. */
+export async function fetchLeaderboard(limit = 5, signal?: AbortSignal): Promise<LeaderboardDto> {
+  const query = `
+    query GetMarketLeaderboard($limit: Int!) {
+      marketLeaderboard(limit: $limit) {
+        asOf
+        entries {
+          rank
+          playerId
+          displayName
+          portfolioValueMinor
+          cashMinor
+          positionsValueMinor
+        }
+      }
+    }
+  `
+  const data = await graphqlRequest<{ marketLeaderboard: LeaderboardDto }>(
+    query,
+    { limit },
+    { signal },
+  )
+  if (!data.marketLeaderboard || !Array.isArray(data.marketLeaderboard.entries)) {
+    throw new Error('Invalid leaderboard response')
+  }
+  return {
+    asOf: data.marketLeaderboard.asOf,
+    entries: data.marketLeaderboard.entries,
   }
 }

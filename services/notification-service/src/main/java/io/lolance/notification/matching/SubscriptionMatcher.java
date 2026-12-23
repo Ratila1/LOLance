@@ -23,7 +23,33 @@ public final class SubscriptionMatcher {
             case PRICE_ABOVE -> evaluatePriceAbove(sub, event, prevPrice);
             case PRICE_BELOW -> evaluatePriceBelow(sub, event, prevPrice);
             case MY_TRADES -> evaluateMyTrades(sub, event);
-            case NEWS, DAILY_DIGEST -> Optional.empty();
+            case MARKET_PRICE_ABOVE, MARKET_PRICE_BELOW, NEWS, DAILY_DIGEST -> Optional.empty();
+        };
+    }
+
+    public static Optional<MatchResult> evaluateMarketPrice(Subscription sub, String ticker, long currentPriceMinor, OptionalLong prevPrice) {
+        if (!sub.active()) return Optional.empty();
+        if (sub.thresholdMinor() == null) return Optional.empty();
+        if (sub.ticker() == null || !sub.ticker().equals(ticker)) return Optional.empty();
+        if (prevPrice.isEmpty()) return Optional.empty();
+
+        long prev = prevPrice.getAsLong();
+        long threshold = sub.thresholdMinor();
+
+        return switch (sub.type()) {
+            case MARKET_PRICE_ABOVE -> {
+                if (prev < threshold && currentPriceMinor >= threshold) {
+                    yield Optional.of(new MatchResult(formatMarketPriceAlert(sub.ticker(), currentPriceMinor, threshold, "above")));
+                }
+                yield Optional.empty();
+            }
+            case MARKET_PRICE_BELOW -> {
+                if (prev > threshold && currentPriceMinor <= threshold) {
+                    yield Optional.of(new MatchResult(formatMarketPriceAlert(sub.ticker(), currentPriceMinor, threshold, "below")));
+                }
+                yield Optional.empty();
+            }
+            case PRICE_ABOVE, PRICE_BELOW, MY_TRADES, NEWS, DAILY_DIGEST -> Optional.empty();
         };
     }
 
@@ -98,6 +124,16 @@ public final class SubscriptionMatcher {
     private static String formatPriceAlert(String ticker, long currentMinor, long thresholdMinor, String direction) {
         return String.format(Locale.ROOT,
                 "$%s %s %.2f HYP: now %.2f HYP",
+                HtmlUtils.htmlEscape(ticker),
+                direction,
+                thresholdMinor / 100.0,
+                currentMinor / 100.0
+        );
+    }
+
+    private static String formatMarketPriceAlert(String ticker, long currentMinor, long thresholdMinor, String direction) {
+        return String.format(Locale.ROOT,
+                "📊 Market price of $%s %s %.2f HYP: now %.2f HYP",
                 HtmlUtils.htmlEscape(ticker),
                 direction,
                 thresholdMinor / 100.0,

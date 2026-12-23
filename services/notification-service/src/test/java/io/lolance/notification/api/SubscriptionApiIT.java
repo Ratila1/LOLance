@@ -197,6 +197,73 @@ class SubscriptionApiIT extends AbstractIT {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void marketPriceSubscriptionsSupportCrudValidationAndCoexistWithTradeAlerts() throws Exception {
+        var playerId = UUID.randomUUID();
+        var principal = new PlayerPrincipal(playerId, "MarketPlayer", "HUMAN");
+
+        // Create MARKET_PRICE_ABOVE (201) and PRICE_ABOVE (201) with same ticker and threshold
+        mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateSubscriptionRequest("MARKET_PRICE_ABOVE", "STONKS", 15000L, false))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.type").value("MARKET_PRICE_ABOVE"));
+
+        mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateSubscriptionRequest("PRICE_ABOVE", "STONKS", 15000L, false))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.type").value("PRICE_ABOVE"));
+
+        // Duplicate MARKET_PRICE_ABOVE -> 409
+        mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateSubscriptionRequest("MARKET_PRICE_ABOVE", "STONKS", 15000L, false))))
+                .andExpect(status().isConflict());
+
+        // Validation errors -> 400
+        mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateSubscriptionRequest("MARKET_PRICE_BELOW", null, 15000L, false))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateSubscriptionRequest("MARKET_PRICE_BELOW", "STONKS", 0L, false))))
+                .andExpect(status().isBadRequest());
+
+        // Create MARKET_PRICE_BELOW, list both, then delete
+        var createBelow = mockMvc.perform(post("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateSubscriptionRequest("MARKET_PRICE_BELOW", "STONKS", 12000L, true))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.oneShot").value(true))
+                .andReturn();
+        var belowSub = objectMapper.readValue(
+                createBelow.getResponse().getContentAsString(), SubscriptionResponse.class);
+
+        mockMvc.perform(get("/api/subscriptions")
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3));
+
+        mockMvc.perform(delete("/api/subscriptions/{id}", belowSub.id())
+                        .with(authentication(new TestingAuthenticationToken(principal, null, "ROLE_PLAYER"))))
+                .andExpect(status().isNoContent());
+    }
 }
 
 @SpringBootTest

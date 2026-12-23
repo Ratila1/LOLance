@@ -3,6 +3,7 @@ package io.lolance.notification.matching;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
 
@@ -21,6 +22,10 @@ public final class NotificationIdFactory {
                 ? subscriptionId + ":" + digestDay
                 : subscriptionId + ":" + digestDay + ":manual:" + runId;
         return sha256Hex(input);
+    }
+
+    public static String ofMarketPrice(UUID subscriptionId, Instant triggeredAt, long priceMinor) {
+        return sha256Hex(subscriptionId + ":market:" + triggeredAt.toEpochMilli() + ":" + priceMinor);
     }
 
     private static String sha256Hex(String input) {

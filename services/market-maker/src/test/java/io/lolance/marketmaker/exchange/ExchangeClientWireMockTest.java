@@ -480,6 +480,24 @@ class ExchangeClientWireMockTest {
         EXCHANGE.verify(6, getRequestedFor(urlEqualTo("/api/instruments")));
     }
 
+    @Test
+    void businessRejectionsDoNotCountAsCircuitBreakerFailures() {
+        EXCHANGE.stubFor(get(urlPathEqualTo("/api/instruments")).willReturn(
+                aResponse().withStatus(422)
+                        .withHeader("Content-Type", "application/problem+json")
+                        .withBody("""
+                                {"type":"about:blank","title":"Unprocessable Entity","status":422,
+                                 "detail":"no funds","code":"INSUFFICIENT_FUNDS"}
+                                """)));
+        ExchangeClient client = client();
+
+        for (int call = 0; call < 6; call++) {
+            assertThatThrownBy(() -> client.listInstruments(deadline()))
+                    .isInstanceOf(ExchangeApiException.Unprocessable.class);
+        }
+        EXCHANGE.verify(6, getRequestedFor(urlEqualTo("/api/instruments")));
+    }
+
     private static String orders(int count) {
         StringBuilder json = new StringBuilder("[");
         for (int i = 0; i < count; i++) {

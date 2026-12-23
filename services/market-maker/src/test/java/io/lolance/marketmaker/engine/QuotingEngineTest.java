@@ -118,6 +118,22 @@ class QuotingEngineTest {
             }
             """;
 
+    private static final String PLACED_SELL_ORDER_JSON = """
+            {
+              "orderId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+              "ticker": "STONKS",
+              "side": "SELL",
+              "type": "LIMIT",
+              "quantity": 10,
+              "priceMinor": 121,
+              "filledQuantity": 0,
+              "avgFillPriceMinor": null,
+              "status": "OPEN",
+              "createdAt": "2026-12-09T10:09:00Z",
+              "updatedAt": "2026-12-09T10:09:00Z"
+            }
+            """;
+
     private static final String RESTING_ORDERS_JSON = """
             [
               {
@@ -222,17 +238,21 @@ class QuotingEngineTest {
             """;
 
     private static String portfolio(long quantity) {
+        return portfolio(quantity, 100_000_000L, 0L);
+    }
+
+    private static String portfolio(long quantity, long balanceMinor, long reservedMinor) {
         return """
                 {
                   "playerId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
                   "displayName": "market-maker",
-                  "balanceMinor": 100000000,
-                  "reservedMinor": 0,
+                  "balanceMinor": %d,
+                  "reservedMinor": %d,
                   "positions": [
                     {"ticker": "STONKS", "quantity": %d, "reservedQuantity": 0, "avgPriceMinor": 120}
                   ]
                 }
-                """.formatted(quantity);
+                """.formatted(balanceMinor, reservedMinor, quantity);
     }
 
     private static final String EMPTY_PORTFOLIO = """
@@ -436,9 +456,48 @@ class QuotingEngineTest {
         engine.runCycle();
 
         // A 422 is permanent; retrying the whole cancel/replace every 5 s only adds load.
-        API.verify(1, postRequestedFor(urlEqualTo("/api/orders")));
+        API.verify(1, postRequestedFor(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"BUY\".*")));
+        API.verify(1, postRequestedFor(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"SELL\".*")));
         assertThat(registry.get("mm.quote.failures").tag("code", "INSUFFICIENT_FUNDS").counter().count())
                 .isEqualTo(1.0);
+    }
+
+    @Test
+    void buyRejectionStillPlacesAsksSoSellersKeepLiquidity() {
+        stubQuotedTicker("[]", "[]");
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"BUY\".*"))
+                .willReturn(aResponse().withStatus(422)
+                        .withHeader("Content-Type", "application/problem+json")
+                        .withBody("{\"code\":\"INSUFFICIENT_FUNDS\",\"detail\":\"no funds\"}")));
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"SELL\".*"))
+                .willReturn(okJson(PLACED_SELL_ORDER_JSON)));
+
+        engine().runCycle();
+
+        API.verify(1, postRequestedFor(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"SELL\".*"))
+                .withRequestBody(matching(".*\"priceMinor\"\\s*:\\s*121.*")));
+    }
+
+    @Test
+    void bidSizeIsCappedByAvailableCashWhileAsksRemainFullSize() {
+        stubQuotedTicker("[]", "[]");
+        API.stubFor(get(urlPathEqualTo("/api/portfolio"))
+                .willReturn(okJson(portfolio(1000, 500, 0))));
+
+        engine().runCycle();
+
+        // 500 minor at a 1% target-budget safety margin buys four shares at 119 + fees.
+        API.verify(1, postRequestedFor(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"BUY\".*"))
+                .withRequestBody(matching(".*\"quantity\"\\s*:\\s*4[,}].*")));
+        API.verify(1, postRequestedFor(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"side\"\\s*:\\s*\"SELL\".*"))
+                .withRequestBody(matching(".*\"quantity\"\\s*:\\s*10[,}].*")));
     }
 
     @Test
@@ -906,5 +965,85 @@ class QuotingEngineTest {
         assertThat(registry.get("mm.cycle.finished").tag("result", "rate_limited").counter().count())
                 .isEqualTo(1.0);
         assertThat(registry.get("mm.cycle.finished").tag("result", "ok").counter().count()).isZero();
+    }
+
+    @Test
+    void tickersMissingAQuoteSideAreRepricedBeforeFullyQuotedHighHypeTickers() {
+        API.stubFor(get(urlPathEqualTo("/api/instruments")).willReturn(okJson("""
+                [
+                  {"ticker":"AAAA","memeId":"22222222-2222-2222-2222-222222222222",
+                   "status":"TRADING","lastPriceMinor":120,"initialPriceMinor":120,
+                   "totalShares":10000,"listedAt":"2026-12-09T10:00:00Z"},
+                  {"ticker":"ZZZZ","memeId":"33333333-3333-3333-3333-333333333333",
+                   "status":"TRADING","lastPriceMinor":120,"initialPriceMinor":120,
+                   "totalShares":10000,"listedAt":"2026-12-09T10:00:00Z"}
+                ]
+                """)));
+        API.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("OPEN"))
+                .willReturn(okJson("""
+                        [
+                          {"orderId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","ticker":"AAAA","side":"BUY",
+                           "type":"LIMIT","quantity":5,"priceMinor":119,"filledQuantity":0,
+                           "status":"OPEN","createdAt":"2026-12-09T10:09:00Z",
+                           "updatedAt":"2026-12-09T10:09:00Z"},
+                          {"orderId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","ticker":"AAAA","side":"SELL",
+                           "type":"LIMIT","quantity":5,"priceMinor":121,"filledQuantity":0,
+                           "status":"OPEN","createdAt":"2026-12-09T10:09:00Z",
+                           "updatedAt":"2026-12-09T10:09:00Z"},
+                          {"orderId":"cccccccc-cccc-cccc-cccc-cccccccccccc","ticker":"ZZZZ","side":"BUY",
+                           "type":"LIMIT","quantity":5,"priceMinor":119,"filledQuantity":0,
+                           "status":"OPEN","createdAt":"2026-12-09T10:09:00Z",
+                           "updatedAt":"2026-12-09T10:09:00Z"}
+                        ]
+                        """)));
+        API.stubFor(get(urlPathEqualTo("/api/orders"))
+                .withQueryParam("status", equalTo("PARTIALLY_FILLED"))
+                .willReturn(okJson("[]")));
+        API.stubFor(get(urlPathEqualTo("/api/portfolio")).willReturn(okJson("""
+                {
+                  "playerId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                  "displayName":"market-maker",
+                  "balanceMinor":100000000,
+                  "reservedMinor":0,
+                  "positions":[
+                    {"ticker":"AAAA","quantity":1000,"reservedQuantity":0,"avgPriceMinor":120},
+                    {"ticker":"ZZZZ","quantity":1000,"reservedQuantity":0,"avgPriceMinor":120}
+                  ]
+                }
+                """)));
+        API.stubFor(get(urlPathEqualTo("/api/hype")).willReturn(okJson("""
+                {
+                  "window":"5m",
+                  "items":[
+                    {"ticker":"AAAA","window":"5m","index":100.0,"eventsCount":0,"ratePerMin":0.0,
+                     "velocity":0.0,"trend":"FLAT","totals":{"views":0,"likes":0,"reposts":0},
+                     "computedAt":"2026-12-09T10:10:00Z"},
+                    {"ticker":"ZZZZ","window":"5m","index":0.0,"eventsCount":0,"ratePerMin":0.0,
+                     "velocity":0.0,"trend":"FLAT","totals":{"views":0,"likes":0,"reposts":0},
+                     "computedAt":"2026-12-09T10:10:00Z"}
+                  ]
+                }
+                """)));
+        API.stubFor(get(urlPathEqualTo("/api/orderbook/AAAA")).willReturn(okJson(ORDERBOOK_JSON)));
+        API.stubFor(get(urlPathEqualTo("/api/orderbook/ZZZZ")).willReturn(okJson(ORDERBOOK_JSON)));
+        API.stubFor(delete(anyUrl()).willReturn(okJson(CANCELLED_ORDER_JSON)));
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"ticker\"\\s*:\\s*\"ZZZZ\".*"))
+                .willReturn(okJson(PLACED_ORDER_JSON)));
+        API.stubFor(post(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"ticker\"\\s*:\\s*\"AAAA\".*"))
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "1")));
+
+        engine().runCycle();
+
+        // ZZZZ has no asks, so it must be quoted before the high-hype AAAA ticker consumes the budget.
+        API.verify(2, postRequestedFor(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"ticker\"\\s*:\\s*\"ZZZZ\".*")));
+        API.verify(1, postRequestedFor(urlEqualTo("/api/orders"))
+                .withRequestBody(matching(".*\"ticker\"\\s*:\\s*\"AAAA\".*")));
+        API.verify(3, deleteRequestedFor(anyUrl()));
+        assertThat(registry.get("mm.cycle.finished").tag("result", "rate_limited").counter().count())
+                .isEqualTo(1.0);
     }
 }

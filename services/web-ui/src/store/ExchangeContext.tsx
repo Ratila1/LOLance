@@ -366,6 +366,8 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
   const hasTradesByTickerRef = useRef(new Map<string, boolean>())
   const seriesPendingRef = useRef(0)
   const seriesGenerationRef = useRef(0)
+  const streamConnectedRef = useRef(false)
+  const accountRequestIdRef = useRef(0)
 
   const requestSeries = useCallback(
     async (
@@ -621,6 +623,8 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       setAccountLoading(false)
       return false
     }
+    const requestId = ++accountRequestIdRef.current
+    const isCurrent = () => requestId === accountRequestIdRef.current
     setAccountLoading(true)
     try {
       try {
@@ -629,6 +633,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
           ordersSize: 100,
           tradesSize: 50,
         })
+        if (!isCurrent()) return false
         if (summary.portfolio) setPortfolio(summary.portfolio)
         setLiveOrders(summary.orders)
         setLiveTrades(summary.trades)
@@ -644,6 +649,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
         fetchMyOrders({ status: 'ALL', size: 100 }),
         fetchTrades({ mine: true, size: 50 }),
       ])
+      if (!isCurrent()) return false
 
       if (portfolioResult.status === 'fulfilled') setPortfolio(portfolioResult.value)
       if (ordersResult.status === 'fulfilled') {
@@ -659,7 +665,7 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
       )
       return portfolioResult.status === 'fulfilled' && ordersResult.status === 'fulfilled'
     } finally {
-      setAccountLoading(false)
+      if (isCurrent()) setAccountLoading(false)
     }
   }, [status, isAuthenticated])
 
@@ -694,25 +700,39 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (status !== 'live') return
-    return subscribeQuotesStream(
+    streamConnectedRef.current = false
+    const unsubscribe = subscribeQuotesStream(
       (tick) => {
         const targetTicker = tick.ticker.toUpperCase()
         const nextPrice = tick.priceMinor / 100
         const nextFair = tick.fairPriceMinor && tick.fairPriceMinor > 0 ? tick.fairPriceMinor / 100 : undefined
         hasTradesByTickerRef.current.set(targetTicker, true)
-        setLiveInstruments((prev) =>
-          prev.map((inst) => {
+        setLiveInstruments((prev) => {
+          let changed = false
+          const next = prev.map((inst) => {
             if (inst.ticker !== targetTicker) return inst
+            const nextChange = tick.change24hPct === undefined ? inst.change24h : round1(tick.change24hPct)
+            const nextFairValue = nextFair ?? inst.fairPrice
+            if (
+              inst.price === nextPrice &&
+              inst.change24h === nextChange &&
+              inst.fairPrice === nextFairValue &&
+              inst.hasTrades
+            ) {
+              return inst
+            }
+            changed = true
             return {
               ...inst,
               price: nextPrice,
               hasTrades: true,
               lastTradedPrice: nextPrice,
-              fairPrice: nextFair ?? inst.fairPrice,
-              change24h: tick.change24hPct === undefined ? inst.change24h : round1(tick.change24hPct),
+              fairPrice: nextFairValue,
+              change24h: nextChange,
             }
-          }),
-        )
+          })
+          return changed ? next : prev
+        })
         setSeriesByTimeframe((prev) => appendLivePrice(prev, targetTicker, nextPrice))
       },
       (tick) => {
@@ -741,7 +761,14 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
           setSeriesByTimeframe((prev) => appendLivePrice(prev, targetTicker, nextFair))
         }
       },
+      (connected) => {
+        streamConnectedRef.current = connected
+      },
     )
+    return () => {
+      streamConnectedRef.current = false
+      unsubscribe()
+    }
   }, [status])
 
   // Фоновое real-time обновление котировок и каталога на главной странице биржи,
@@ -749,11 +776,13 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (status !== 'live' || demoModeRef.current) return
     const QUOTES_POLL_MS = 3_000
-    const CATALOG_POLL_MS = 30_000
     let active = true
+    let pollInFlight = false
 
     const pollQuotes = async () => {
-      if (!active || document.visibilityState !== 'visible') return
+      // При живом SSE опрос не нужен — не дублируем поток запросами каждые 3 секунды.
+      if (!active || streamConnectedRef.current || pollInFlight || document.visibilityState !== 'visible') return
+      pollInFlight = true
       try {
         const quotes = await fetchMarketQuotes()
         if (!active || !Array.isArray(quotes) || quotes.length === 0) return
@@ -806,21 +835,21 @@ export function ExchangeProvider({ children }: { children: ReactNode }) {
         })
       } catch {
         // тихий фоновый поллинг не переводит биржу в ошибку
+      } finally {
+        pollInFlight = false
       }
     }
 
     const quotesTimer = window.setInterval(() => void pollQuotes(), QUOTES_POLL_MS)
-    const catalogTimer = window.setInterval(() => {
-      if (!active || document.visibilityState !== 'visible' || inFlightRef.current) return
-      void loadMarket()
-    }, CATALOG_POLL_MS)
+    // Каталог перепроверяется по focus/visibilitychange (revalidate выше) и SSE;
+    // отдельный 30-секундный таймер зря дёргал GraphQL в фоне.
 
     return () => {
       active = false
       window.clearInterval(quotesTimer)
-      window.clearInterval(catalogTimer)
+      streamConnectedRef.current = false
     }
-  }, [status, loadMarket])
+  }, [status])
 
   const instruments = useMemo(() => {
     if (status === 'demo') return DEMO_INSTRUMENTS

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { SUBSCRIPTION_TYPE_LABELS } from '@/api/notifications'
+import { isPriceThresholdType, SUBSCRIPTION_TYPE_LABELS } from '@/api/notifications'
 import { SubscriptionForm } from '@/components/notifications/SubscriptionForm'
 import { ButtonLink } from '@/components/ui/Button'
+import { Dialog } from '@/components/ui/Dialog'
 import { CloseIcon, TrashIcon } from '@/components/ui/icons'
 import { useAuth } from '@/store/AuthContext'
 import { useExchange } from '@/store/ExchangeContext'
@@ -26,14 +26,6 @@ export function TickerSubscribeModal({ ticker, onClose }: TickerSubscribeModalPr
   const instrument = getInstrument(upperTicker)
   const existing = subscriptionsForTicker(upperTicker)
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
   async function handleDelete(id: string) {
     setDeletingId(id)
     setDeleteError(null)
@@ -46,17 +38,8 @@ export function TickerSubscribeModal({ ticker, onClose }: TickerSubscribeModalPr
     }
   }
 
-  const modal = (
-    <div
-      className="social-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="ticker-sub-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div className="social-modal">
+  return (
+    <Dialog className="social-modal" labelledBy="ticker-sub-modal-title" onClose={onClose} sheet>
         <div className="social-modal__head">
           <div>
             <span className="tag">Уведомления · {upperTicker}</span>
@@ -69,7 +52,14 @@ export function TickerSubscribeModal({ ticker, onClose }: TickerSubscribeModalPr
                   {instrument.status === 'TRADING' ? 'Торгуется' : 'Делистинг'}
                 </span>
                 <span className="mono" style={{ fontSize: '0.84rem' }}>
-                  {formatPrice(instrument.price)}
+                  {instrument.hasTrades &&
+                  instrument.fairPrice !== undefined &&
+                  instrument.lastTradedPrice !== undefined &&
+                  Math.abs(instrument.fairPrice - instrument.lastTradedPrice) >= 0.005
+                    ? `Сделка: ${formatPrice(instrument.lastTradedPrice)} · Рынок: ${formatPrice(instrument.fairPrice)}`
+                    : instrument.hasTrades === false
+                      ? `${formatPrice(instrument.fairPrice ?? instrument.price)} (рыночная)`
+                      : formatPrice(instrument.price)}
                 </span>
                 <span className={`change change--${changeDirection(instrument.change24h)}`} style={{ fontSize: '0.82rem' }}>
                   {formatChange(instrument.change24h)}
@@ -119,9 +109,13 @@ export function TickerSubscribeModal({ ticker, onClose }: TickerSubscribeModalPr
                     <div key={sub.id} className="notif-sub-row">
                       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                         <strong>{SUBSCRIPTION_TYPE_LABELS[sub.type]}</strong>
-                        {sub.thresholdMinor != null && (
-                          <span className="mono">{formatPrice(sub.thresholdMinor / 100)}</span>
+                        {sub.thresholdMinor != null && isPriceThresholdType(sub.type) && (
+                          <span className="mono">
+                            {sub.type === 'PRICE_ABOVE' || sub.type === 'MARKET_PRICE_ABOVE' ? '≥' : '≤'}{' '}
+                            {formatPrice(sub.thresholdMinor / 100)}
+                          </span>
                         )}
+                        {sub.oneShot && <span className="tag tag--lavender">Одноразовая</span>}
                         <span className={`status-pill ${sub.active ? 'status-pill--ok' : 'status-pill--muted'}`}>
                           {sub.active ? 'Активна' : 'Неактивна'}
                         </span>
@@ -142,12 +136,6 @@ export function TickerSubscribeModal({ ticker, onClose }: TickerSubscribeModalPr
             )}
           </>
         )}
-      </div>
-    </div>
+    </Dialog>
   )
-
-  // Портал в body: иначе position: fixed у backdrop становится относительным
-  // к карточке, у которой при :hover задан transform (карточка «О меме» /
-  // таблица котировок), и окно «телепортируется» при движении курсора.
-  return createPortal(modal, document.body)
 }

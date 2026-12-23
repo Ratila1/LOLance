@@ -28,10 +28,17 @@ public final class AuthDtos {
     ) {
     }
 
+    public record RefreshTokenRequest(
+            @NotBlank String refreshToken
+    ) {
+    }
+
     public record AuthResponse(
             String accessToken,
             @Schema(example = "Bearer") String tokenType,
             long expiresInSeconds,
+            String refreshToken,
+            long refreshExpiresInSeconds,
             PlayerResponse player
     ) {
     }

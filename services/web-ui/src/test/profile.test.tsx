@@ -10,15 +10,16 @@ afterEach(() => {
 })
 
 describe('ProfilePage', () => {
-  it('shows login prompt when unauthenticated', () => {
+  it('shows login prompt when unauthenticated', async () => {
     render(
       <MemoryRouter initialEntries={['/profile']}>
         <App />
       </MemoryRouter>,
     )
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Профиль')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Профиль')
     expect(screen.getByRole('heading', { name: 'Нужен вход' })).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
   })
 
   it('shows account info, portfolio summary, and rotates API key when authenticated', async () => {

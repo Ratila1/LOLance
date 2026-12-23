@@ -1,3 +1,8 @@
+import { fetchWithTimeout, TimeoutError } from './http'
+import { getStoredToken, refreshAccessToken } from './session'
+
+export { getStoredToken }
+
 export class GraphQLError extends Error {
   status?: number
   code?: string
@@ -27,35 +32,43 @@ interface GraphQLResponse<T> {
   }>
 }
 
-const TOKEN_KEY = 'lolance_auth_token'
-
-export function getStoredToken(): string | null {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null
-  } catch {
-    return null
-  }
-}
-
 export async function graphqlRequest<T>(
   query: string,
   variables?: Record<string, unknown>,
   options: { token?: string | null; signal?: AbortSignal } = {},
 ): Promise<T> {
-  const token = options.token !== undefined ? options.token : getStoredToken()
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  }
-  if (token) {
-    headers.Authorization = `Bearer ${token}`
+  const explicitToken = options.token !== undefined
+  let token = explicitToken ? options.token : getStoredToken()
+
+  const send = (authToken: string | null | undefined) => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    }
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`
+    }
+    return fetchWithTimeout('/graphql', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query, variables }),
+      signal: options.signal,
+    })
   }
 
-  const res = await fetch('/graphql', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ query, variables }),
-    signal: options.signal,
-  })
+  let res: Response
+  try {
+    res = await send(token)
+    if (res.status === 401 && !explicitToken) {
+      const refreshed = await refreshAccessToken()
+      if (refreshed) {
+        token = refreshed.accessToken
+        res = await send(token)
+      }
+    }
+  } catch (error) {
+    if (error instanceof TimeoutError) throw new GraphQLError(error.message, 0, 'TIMEOUT')
+    throw error
+  }
 
   if (!res.ok) {
     let message = `Ошибка запроса (${res.status})`
@@ -83,7 +96,12 @@ export async function graphqlRequest<T>(
     throw new GraphQLError(message, status, code, traceId)
   }
 
-  const json = (await res.json()) as GraphQLResponse<T>
+  let json: GraphQLResponse<T>
+  try {
+    json = (await res.json()) as GraphQLResponse<T>
+  } catch {
+    throw new GraphQLError('Некорректный ответ сервера', res.status, 'INVALID_JSON')
+  }
   if (json.errors && json.errors.length > 0) {
     const first = json.errors[0]
     const extensions = first.extensions

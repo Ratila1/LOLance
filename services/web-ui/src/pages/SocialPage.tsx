@@ -7,9 +7,12 @@ import { PublishMemeModal } from '@/components/social/PublishMemeModal'
 import { ButtonLink } from '@/components/ui/Button'
 import { ArrowRight, SearchIcon } from '@/components/ui/icons'
 import { MemeLightbox } from '@/components/ui/MemeLightbox'
+import { MemeStage } from '@/components/ui/MemeStage'
 import { Reveal } from '@/components/ui/Reveal'
+import { useSlidingIndicator } from '@/components/ui/useSlidingIndicator'
 import { MEMES } from '@/data/memes'
 import { useAuth } from '@/store/AuthContext'
+import { useToast } from '@/store/ToastContext'
 import { changeDirection, formatChange, formatInt } from '@/utils/format'
 import {
   loadUserReactionIds,
@@ -102,7 +105,10 @@ function estimateComments(meme: MemeApiItem): number {
 
 export default function SocialPage() {
   const { isAuthenticated, user } = useAuth()
+  const { push: toast } = useToast()
   const [tab, setTab] = useState<FeedTab>('hot')
+  const tabsIndicator = useSlidingIndicator<HTMLDivElement>([tab])
+  const swipeStartRef = useRef<{ id: string; x: number; y: number } | null>(null)
   const [query, setQuery] = useState('')
   const [memes, setMemes] = useState<MemeApiItem[]>([])
   const [page, setPage] = useState(0)
@@ -277,12 +283,16 @@ export default function SocialPage() {
 
   const toggleFollow = (handle: string) => {
     setFollowedSources((prev) => {
-      const next = prev.includes(handle) ? prev.filter((item) => item !== handle) : [...prev, handle]
+      const wasFollowed = prev.includes(handle)
+      const next = wasFollowed ? prev.filter((item) => item !== handle) : [...prev, handle]
       try {
         localStorage.setItem(FOLLOWING_STORAGE_KEY, JSON.stringify(next))
       } catch {
         // ignore storage errors
       }
+      toast(wasFollowed ? `Вы отписались от ${handle}` : `Подписка на ${handle} оформлена`, {
+        tone: wasFollowed ? 'info' : 'success',
+      })
       return next
     })
   }
@@ -359,11 +369,15 @@ export default function SocialPage() {
       markUserReaction(meme.id, kind)
       if (type === 'repost') {
         try {
-          await navigator.clipboard?.writeText(window.location.href)
+          const shareUrl = `${window.location.origin}/exchange/meme/${encodeURIComponent(meme.id)}`
+          await navigator.clipboard?.writeText(shareUrl)
         } catch {
           // ignore clipboard errors
         }
         setStatusMessage(`Вы поделились мемом «${meme.title}»!`)
+        toast('Ссылка на мем скопирована', { tone: 'success' })
+      } else {
+        toast('Лайк поставлен', { tone: 'success' })
       }
     } catch {
       setStatusMessage(
@@ -371,6 +385,7 @@ export default function SocialPage() {
           ? 'Не удалось поставить лайк. Попробуйте ещё раз.'
           : 'Не удалось сделать репост. Попробуйте ещё раз.',
       )
+      toast('Не получилось — попробуйте ещё раз', { tone: 'error' })
     } finally {
       inFlightReactionsRef.current[kind].delete(meme.id)
     }
@@ -409,17 +424,34 @@ export default function SocialPage() {
     const handle = formatSourceHandle(meme)
     const isFollowed = followedSources.includes(handle)
     return (
-      <article key={meme.id} className="card meme-feed-card">
+      <article
+        key={meme.id}
+        className="card meme-feed-card"
+        onPointerDown={(event) => {
+          if (event.pointerType === 'mouse') return
+          swipeStartRef.current = { id: meme.id, x: event.clientX, y: event.clientY }
+        }}
+        onPointerUp={(event) => {
+          const start = swipeStartRef.current
+          swipeStartRef.current = null
+          if (!start || start.id !== meme.id) return
+          const dx = event.clientX - start.x
+          const dy = event.clientY - start.y
+          if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+          void handleReaction(meme, dx < 0 ? 'like' : 'repost')
+        }}
+      >
         <div className="meme-feed-card__head">
           <button
             type="button"
-            className="meme-feed-card__source"
+            className="meme-feed-card__source link-reset"
             title={isFollowed ? 'Отписаться от источника' : 'Подписаться на источник'}
+            aria-pressed={isFollowed}
             onClick={() => toggleFollow(handle)}
-            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer' }}
           >
             <span className="meme-feed-card__avatar">{getSourceInitials(meme)}</span>
             <span>{handle}</span>
+            {isFollowed && <span className="meme-feed-card__follow-check" aria-hidden="true">✓</span>}
           </button>
           <span className="tag tag--lavender">МЕМ · {meme.ticker}</span>
         </div>
@@ -432,7 +464,7 @@ export default function SocialPage() {
             title="Открыть на весь экран"
             onClick={() => setLightboxMeme({ src: meme.imageUrl, alt: meme.title })}
           >
-            <img src={meme.imageUrl} alt={meme.title} loading="lazy" />
+            <MemeStage src={meme.imageUrl} alt={meme.title} loading="lazy" />
           </button>
         </div>
 
@@ -445,24 +477,24 @@ export default function SocialPage() {
           <div className="meme-meta">
             <button
               type="button"
-              className="meme-share-btn"
-              style={{ textDecoration: 'none' }}
+              className="meme-share-btn no-underline"
               onClick={() => handleReaction(meme, 'like')}
               disabled={likedIds.has(meme.id)}
               aria-pressed={likedIds.has(meme.id)}
               title={likedIds.has(meme.id) ? 'Вы уже поставили лайк' : 'Поставить лайк'}
+              data-tooltip={likedIds.has(meme.id) ? 'Вы уже поставили лайк' : 'Поставить лайк'}
             >
-              {likedIds.has(meme.id) ? '♥' : '♡'} {formatInt(estimateReactions(meme))}
+              <span className="heart" aria-hidden="true">{likedIds.has(meme.id) ? '♥' : '♡'}</span> {formatInt(estimateReactions(meme))}
             </button>
             <button
               type="button"
-              className="meme-share-btn"
-              style={{ textDecoration: 'none' }}
+              className="meme-share-btn no-underline"
               onClick={() => handleReaction(meme, 'repost')}
               disabled={repostedIds.has(meme.id)}
               aria-pressed={repostedIds.has(meme.id)}
               aria-label={`Поделиться (${formatInt(estimateReposts(meme))})`}
               title={repostedIds.has(meme.id) ? 'Вы уже поделились этим мемом' : 'Поделиться'}
+              data-tooltip={repostedIds.has(meme.id) ? 'Вы уже поделились' : 'Поделиться ссылкой'}
             >
               ↗ {formatInt(estimateReposts(meme))}
             </button>
@@ -483,8 +515,7 @@ export default function SocialPage() {
 
   const trendingItems = useMemo(() => {
     if (!isDemoMode && memes.length > 0) {
-      return [...memes]
-        .sort((a, b) => b.viralityScore - a.viralityScore)
+      return memes.toSorted((a, b) => b.viralityScore - a.viralityScore)
         .slice(0, 6)
         .map((m) => ({
           id: m.id,
@@ -517,32 +548,29 @@ export default function SocialPage() {
       />
       <Ticker compact />
 
-      <main className="container social-main">
+      <div className="container social-main">
         <div className="social-toolbar">
-          <div className="tabs" role="tablist" aria-label="Сортировка ленты мемов">
+          <div ref={tabsIndicator.ref} className="tabs tabs--sliding" role="group" aria-label="Сортировка ленты мемов">
             <button
               type="button"
-              role="tab"
               className="tab"
-              aria-selected={tab === 'hot'}
+              aria-pressed={tab === 'hot'}
               onClick={() => setTab('hot')}
             >
               Горячее
             </button>
             <button
               type="button"
-              role="tab"
               className="tab"
-              aria-selected={tab === 'fresh'}
+              aria-pressed={tab === 'fresh'}
               onClick={() => setTab('fresh')}
             >
               Свежее
             </button>
             <button
               type="button"
-              role="tab"
               className="tab"
-              aria-selected={tab === 'following'}
+              aria-pressed={tab === 'following'}
               onClick={() => setTab('following')}
             >
               Подписки
@@ -578,11 +606,7 @@ export default function SocialPage() {
         </div>
 
         {statusMessage && (
-          <div
-            className="social-status-banner"
-            role="status"
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}
-          >
+          <div className="social-status-banner row-wrap row-between" role="status">
             <span>{statusMessage}</span>
             {authRequiredPrompt && (
               <ButtonLink to="/login" size="sm" variant="primary">
@@ -595,7 +619,7 @@ export default function SocialPage() {
         {loading && memes.length === 0 ? (
           <div className="card">
             <p className="eyebrow">Загрузка</p>
-            <p style={{ marginTop: 8 }}>Подгружаем мемы из ленты…</p>
+            <p className="mt-8">Подгружаем мемы из ленты…</p>
           </div>
         ) : (
           <>
@@ -612,7 +636,7 @@ export default function SocialPage() {
                         setLightboxMeme({ src: featuredMeme.imageUrl, alt: featuredMeme.title })
                       }
                     >
-                      <img src={featuredMeme.imageUrl} alt={featuredMeme.title} />
+                      <MemeStage src={featuredMeme.imageUrl} alt={featuredMeme.title} />
                     </button>
                   </div>
                   <div className="featured-meme__body">
@@ -625,8 +649,7 @@ export default function SocialPage() {
                     <div className="meme-meta">
                       <button
                         type="button"
-                        className="meme-share-btn"
-                        style={{ textDecoration: 'none' }}
+                        className="meme-share-btn no-underline"
                         onClick={() => handleReaction(featuredMeme, 'like')}
                         disabled={likedIds.has(featuredMeme.id)}
                         aria-pressed={likedIds.has(featuredMeme.id)}
@@ -636,8 +659,7 @@ export default function SocialPage() {
                       </button>
                       <button
                         type="button"
-                        className="meme-share-btn"
-                        style={{ textDecoration: 'none' }}
+                        className="meme-share-btn no-underline"
                         onClick={() => handleReaction(featuredMeme, 'repost')}
                         disabled={repostedIds.has(featuredMeme.id)}
                         aria-pressed={repostedIds.has(featuredMeme.id)}
@@ -662,7 +684,7 @@ export default function SocialPage() {
             ) : (
               <div className="card">
                 <h2 className="section-title">Ничего не найдено</h2>
-                <p style={{ marginTop: 8, color: 'var(--color-muted)' }}>
+                <p className="text-muted mt-8">
                   Попробуйте изменить поисковый запрос или переключить вкладку.
                 </p>
               </div>
@@ -674,7 +696,7 @@ export default function SocialPage() {
               <aside className="card card--pink trending-sidebar" aria-labelledby="trending-title">
                 <div>
                   <span className="tag">Сводка / 24 ч</span>
-                  <h2 id="trending-title" className="section-title" style={{ marginTop: 10 }}>
+                  <h2 id="trending-title" className="section-title mt-10">
                     В тренде
                   </h2>
                 </div>
@@ -687,10 +709,9 @@ export default function SocialPage() {
                         {item.meme ? (
                           <button
                             type="button"
-                            className="trending-list__name"
+                            className="trending-list__name link-reset link-reset--left"
                             title={item.name}
                             onClick={() => setSelectedMeme(item.meme)}
-                            style={{ background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer' }}
                           >
                             {idx + 1}. {item.name}
                           </button>
@@ -733,15 +754,15 @@ export default function SocialPage() {
             {!isLastPage && !isDemoMode && (
               <div
                 ref={loadMoreTriggerRef}
+                className="social-load-more"
                 data-testid="social-load-more-sentinel"
-                style={{ minHeight: 24, display: 'flex', justifyContent: 'center', padding: '12px 0' }}
               >
                 {loadingMore && <span className="social-empty">Загружаем ещё мемы…</span>}
               </div>
             )}
           </>
         )}
-      </main>
+      </div>
 
       {selectedMeme && (
         <MemeDetailModal
@@ -767,7 +788,7 @@ export default function SocialPage() {
               const next = [created, ...prev]
               return tab === 'fresh'
                 ? next
-                : next.sort((a, b) => b.viralityScore - a.viralityScore)
+                : next.toSorted((a, b) => b.viralityScore - a.viralityScore)
             })
             setStatusMessage(`Мем «${created.title}» опубликован!`)
           }}
