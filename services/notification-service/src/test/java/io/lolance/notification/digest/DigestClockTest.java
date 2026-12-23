@@ -101,6 +101,6 @@ class DigestClockTest {
         var bus = new NotificationProperties.Bus("notify.exchange", "notify.send", "notify.retry.exchange", "notify.dlq", "notify.digest.delay");
         var digest = new NotificationProperties.Digest(zone, "0 55 18 * * *", LocalTime.of(19, 0), null, null);
         return new NotificationProperties("log", null, null, null, digest, retry, bus,
-                "http://localhost:8081", "http://localhost:8083", "test-internal-token");
+                "http://localhost:8081", "http://localhost:8083", "test-internal-token", null);
     }
 }

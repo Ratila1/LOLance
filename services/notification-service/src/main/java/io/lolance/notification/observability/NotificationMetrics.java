@@ -15,6 +15,9 @@ public class NotificationMetrics {
     private final Counter notificationsRateLimitedTotal;
     private final Counter notificationsRetryTotal;
     private final Counter digestEnqueuedTotal;
+    private final Counter marketPricePollsTotal;
+    private final Counter marketPricePollErrorsTotal;
+    private final Counter marketPriceCooldownSkippedTotal;
 
     public NotificationMetrics(MeterRegistry registry) {
         this.registry = registry;
@@ -33,6 +36,18 @@ public class NotificationMetrics {
 
         this.digestEnqueuedTotal = Counter.builder("notification_digest_enqueued_total")
                 .description("Total digest notifications enqueued")
+                .register(registry);
+
+        this.marketPricePollsTotal = Counter.builder("notification_market_price_polls_total")
+                .description("Total completed market price quote polls")
+                .register(registry);
+
+        this.marketPricePollErrorsTotal = Counter.builder("notification_market_price_poll_errors_total")
+                .description("Total errors during market price quote polling")
+                .register(registry);
+
+        this.marketPriceCooldownSkippedTotal = Counter.builder("notification_market_price_cooldown_skipped_total")
+                .description("Total market price alerts skipped due to cooldown")
                 .register(registry);
     }
 
@@ -85,5 +100,17 @@ public class NotificationMetrics {
 
     public void incrementDigestEnqueued(int count) {
         digestEnqueuedTotal.increment(count);
+    }
+
+    public void incrementMarketPricePolls() {
+        marketPricePollsTotal.increment();
+    }
+
+    public void incrementMarketPricePollErrors() {
+        marketPricePollErrorsTotal.increment();
+    }
+
+    public void incrementMarketPriceCooldownSkipped() {
+        marketPriceCooldownSkippedTotal.increment();
     }
 }

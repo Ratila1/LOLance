@@ -1,6 +1,9 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { ApiError } from '@/api/auth'
 import {
+  isMarketPriceType,
+  isPriceThresholdType,
+  isTradePriceType,
   MAX_ACTIVE_SUBSCRIPTIONS,
   SUBSCRIPTION_TYPE_HINTS,
   SUBSCRIPTION_TYPE_LABELS,
@@ -19,8 +22,23 @@ interface SubscriptionFormProps {
   onGoToTelegram?: () => void
 }
 
-const ALL_TYPES: SubscriptionType[] = ['PRICE_ABOVE', 'PRICE_BELOW', 'MY_TRADES', 'NEWS', 'DAILY_DIGEST']
-const TICKER_TYPES: SubscriptionType[] = ['PRICE_ABOVE', 'PRICE_BELOW', 'MY_TRADES', 'NEWS']
+const ALL_TYPES: SubscriptionType[] = [
+  'MARKET_PRICE_ABOVE',
+  'MARKET_PRICE_BELOW',
+  'PRICE_ABOVE',
+  'PRICE_BELOW',
+  'MY_TRADES',
+  'NEWS',
+  'DAILY_DIGEST',
+]
+const TICKER_TYPES: SubscriptionType[] = [
+  'MARKET_PRICE_ABOVE',
+  'MARKET_PRICE_BELOW',
+  'PRICE_ABOVE',
+  'PRICE_BELOW',
+  'MY_TRADES',
+  'NEWS',
+]
 
 export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: SubscriptionFormProps) {
   const { instruments, getInstrument } = useExchange()
@@ -31,7 +49,7 @@ export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: Su
   const normalizedLocked = lockedTicker ? lockedTicker.trim().toUpperCase() : undefined
   const allowedTypes = normalizedLocked ? TICKER_TYPES : ALL_TYPES
 
-  const [type, setType] = useState<SubscriptionType>('PRICE_ABOVE')
+  const [type, setType] = useState<SubscriptionType>('MARKET_PRICE_ABOVE')
   const [ticker, setTicker] = useState<string>(normalizedLocked ?? instruments[0]?.ticker ?? '')
   const [customTicker, setCustomTicker] = useState('')
   const [useCustomTicker, setUseCustomTicker] = useState(false)
@@ -42,7 +60,9 @@ export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: Su
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
-  const needsPrice = type === 'PRICE_ABOVE' || type === 'PRICE_BELOW'
+  const needsPrice = isPriceThresholdType(type)
+  const isMarket = isMarketPriceType(type)
+  const isTrade = isTradePriceType(type)
   const isDigest = type === 'DAILY_DIGEST'
 
   const effectiveTicker = useMemo(() => {
@@ -57,6 +77,13 @@ export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: Su
     [effectiveTicker, getInstrument],
   )
 
+  const referencePrice = useMemo(() => {
+    if (!selectedInstrument) return undefined
+    if (isMarket) return selectedInstrument.fairPrice ?? selectedInstrument.price
+    if (isTrade) return selectedInstrument.lastTradedPrice ?? selectedInstrument.price
+    return selectedInstrument.price
+  }, [selectedInstrument, isMarket, isTrade])
+
   useEffect(() => {
     if (normalizedLocked) {
       setTicker(normalizedLocked)
@@ -67,17 +94,17 @@ export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: Su
   }, [normalizedLocked, instruments, ticker])
 
   useEffect(() => {
-    if (needsPrice && selectedInstrument && !priceTouched) {
-      const factor = type === 'PRICE_ABOVE' ? 1.05 : 0.95
-      setPriceText((selectedInstrument.price * factor).toFixed(2))
+    if (needsPrice && referencePrice !== undefined && !priceTouched) {
+      const factor = type === 'PRICE_ABOVE' || type === 'MARKET_PRICE_ABOVE' ? 1.05 : 0.95
+      setPriceText((referencePrice * factor).toFixed(2))
     }
-  }, [needsPrice, selectedInstrument, type, priceTouched])
+  }, [needsPrice, referencePrice, type, priceTouched])
 
   const activeCount = subscriptions.filter((s) => s.active).length
 
   function applyPercentPreset(pct: number) {
-    if (!selectedInstrument) return
-    const next = Math.max(0.01, selectedInstrument.price * (1 + pct / 100))
+    if (referencePrice === undefined) return
+    const next = Math.max(0.01, referencePrice * (1 + pct / 100))
     setPriceTouched(true)
     setPriceText(next.toFixed(2))
   }
@@ -187,14 +214,42 @@ export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: Su
             setSuccess(null)
           }}
         >
-          {allowedTypes.map((t) => (
-            <option key={t} value={t}>
-              {SUBSCRIPTION_TYPE_LABELS[t]}
-            </option>
-          ))}
+          <optgroup label="По цене рынка (без сделок)">
+            {allowedTypes
+              .filter((t) => t === 'MARKET_PRICE_ABOVE' || t === 'MARKET_PRICE_BELOW')
+              .map((t) => (
+                <option key={t} value={t}>
+                  {SUBSCRIPTION_TYPE_LABELS[t]}
+                </option>
+              ))}
+          </optgroup>
+          <optgroup label="По реальным сделкам">
+            {allowedTypes
+              .filter((t) => t === 'PRICE_ABOVE' || t === 'PRICE_BELOW' || t === 'MY_TRADES')
+              .map((t) => (
+                <option key={t} value={t}>
+                  {SUBSCRIPTION_TYPE_LABELS[t]}
+                </option>
+              ))}
+          </optgroup>
+          <optgroup label="Новости и сводки">
+            {allowedTypes
+              .filter((t) => t === 'NEWS' || t === 'DAILY_DIGEST')
+              .map((t) => (
+                <option key={t} value={t}>
+                  {SUBSCRIPTION_TYPE_LABELS[t]}
+                </option>
+              ))}
+          </optgroup>
         </select>
         <p className="field__hint">{SUBSCRIPTION_TYPE_HINTS[type]}</p>
       </div>
+
+      {isTrade && selectedInstrument && selectedInstrument.hasTrades === false && (
+        <div className="social-status-banner" role="note">
+          Сделок по тикеру ещё не было — алерт сработает только после реальных сделок. Для отслеживания движения рынка выберите «Рынок: цена выше/ниже порога».
+        </div>
+      )}
 
       {!isDigest && (
         <div className="field">
@@ -243,9 +298,10 @@ export function SubscriptionForm({ lockedTicker, onCreated, onGoToTelegram }: Su
                 >
                   {useCustomTicker ? 'Выбрать из списка биржи' : 'Ввести тикер вручную'}
                 </button>
-                {selectedInstrument && (
+                {selectedInstrument && referencePrice !== undefined && (
                   <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>
-                    Текущая цена: {formatPrice(selectedInstrument.price)}
+                    {isMarket ? 'Рыночная цена: ' : isTrade ? 'Цена последней сделки: ' : 'Текущая цена: '}
+                    {formatPrice(referencePrice)}
                   </span>
                 )}
               </div>

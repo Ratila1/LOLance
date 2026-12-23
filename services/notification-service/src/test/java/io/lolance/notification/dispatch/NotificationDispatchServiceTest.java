@@ -51,7 +51,7 @@ class NotificationDispatchServiceTest {
         var retryProps = new NotificationProperties.Retry(List.of(5000, 15000, 45000, 120000, 300000));
         var busProps = new NotificationProperties.Bus("notify.exchange", "notify.send", "notify.retry.exchange", "notify.dlq", "notify.digest.delay");
         var rateProps = new NotificationProperties.RateLimit(false, 1, 30, java.time.Duration.ofHours(1));
-        var props = new NotificationProperties("log", null, null, rateProps, null, retryProps, busProps, null, null, null);
+        var props = new NotificationProperties("log", null, null, rateProps, null, retryProps, busProps, null, null, null, null);
 
         var amqpTemplate = org.mockito.Mockito.mock(org.springframework.amqp.core.AmqpTemplate.class);
         retryRouter = org.mockito.Mockito.spy(new RetryRouter(amqpTemplate, props));

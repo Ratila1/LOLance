@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { SUBSCRIPTION_TYPE_LABELS } from '@/api/notifications'
+import { isPriceThresholdType, SUBSCRIPTION_TYPE_LABELS } from '@/api/notifications'
 import { SubscriptionForm } from '@/components/notifications/SubscriptionForm'
 import { ButtonLink } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
@@ -52,7 +52,14 @@ export function TickerSubscribeModal({ ticker, onClose }: TickerSubscribeModalPr
                   {instrument.status === 'TRADING' ? 'Торгуется' : 'Делистинг'}
                 </span>
                 <span className="mono" style={{ fontSize: '0.84rem' }}>
-                  {formatPrice(instrument.price)}
+                  {instrument.hasTrades &&
+                  instrument.fairPrice !== undefined &&
+                  instrument.lastTradedPrice !== undefined &&
+                  Math.abs(instrument.fairPrice - instrument.lastTradedPrice) >= 0.005
+                    ? `Сделка: ${formatPrice(instrument.lastTradedPrice)} · Рынок: ${formatPrice(instrument.fairPrice)}`
+                    : instrument.hasTrades === false
+                      ? `${formatPrice(instrument.fairPrice ?? instrument.price)} (рыночная)`
+                      : formatPrice(instrument.price)}
                 </span>
                 <span className={`change change--${changeDirection(instrument.change24h)}`} style={{ fontSize: '0.82rem' }}>
                   {formatChange(instrument.change24h)}
@@ -102,9 +109,13 @@ export function TickerSubscribeModal({ ticker, onClose }: TickerSubscribeModalPr
                     <div key={sub.id} className="notif-sub-row">
                       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                         <strong>{SUBSCRIPTION_TYPE_LABELS[sub.type]}</strong>
-                        {sub.thresholdMinor != null && (
-                          <span className="mono">{formatPrice(sub.thresholdMinor / 100)}</span>
+                        {sub.thresholdMinor != null && isPriceThresholdType(sub.type) && (
+                          <span className="mono">
+                            {sub.type === 'PRICE_ABOVE' || sub.type === 'MARKET_PRICE_ABOVE' ? '≥' : '≤'}{' '}
+                            {formatPrice(sub.thresholdMinor / 100)}
+                          </span>
                         )}
+                        {sub.oneShot && <span className="tag tag--lavender">Одноразовая</span>}
                         <span className={`status-pill ${sub.active ? 'status-pill--ok' : 'status-pill--muted'}`}>
                           {sub.active ? 'Активна' : 'Неактивна'}
                         </span>

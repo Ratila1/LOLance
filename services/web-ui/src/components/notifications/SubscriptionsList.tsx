@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  isMarketPriceType,
+  isPriceThresholdType,
+  isTradePriceType,
   MAX_ACTIVE_SUBSCRIPTIONS,
+  SUBSCRIPTION_SOURCE_BADGE,
   SUBSCRIPTION_TYPE_LABELS,
   type SubscriptionResponse,
   type SubscriptionType,
@@ -9,7 +13,7 @@ import {
 import { StatTiles } from '@/components/exchange/parts'
 import { RefreshIcon, SearchIcon, TrashIcon } from '@/components/ui/icons'
 import { Listbox } from '@/components/ui/Listbox'
-import { useExchange } from '@/store/ExchangeContext'
+import { useExchange, type MarketInstrument } from '@/store/ExchangeContext'
 import { useNotifications } from '@/store/NotificationsContext'
 import { changeDirection, formatChange, formatPrice } from '@/utils/format'
 
@@ -17,17 +21,35 @@ interface SubscriptionsListProps {
   onCreateClick?: () => void
 }
 
-function renderCondition(sub: SubscriptionResponse, currentPrice?: number): { main: string; hint?: string } {
-  if ((sub.type === 'PRICE_ABOVE' || sub.type === 'PRICE_BELOW') && sub.thresholdMinor != null) {
+function renderCondition(sub: SubscriptionResponse, inst?: MarketInstrument): { main: string; hint?: string } {
+  if (isPriceThresholdType(sub.type) && sub.thresholdMinor != null) {
     const threshold = sub.thresholdMinor / 100
-    const sign = sub.type === 'PRICE_ABOVE' ? '≥' : '≤'
+    const isAbove = sub.type === 'PRICE_ABOVE' || sub.type === 'MARKET_PRICE_ABOVE'
+    const sign = isAbove ? '≥' : '≤'
     let hint: string | undefined
-    if (currentPrice !== undefined && currentPrice > 0) {
-      const diffPct = ((threshold - currentPrice) / currentPrice) * 100
-      const reached = sub.type === 'PRICE_ABOVE' ? currentPrice >= threshold : currentPrice <= threshold
-      hint = reached
-        ? 'Порог достигнут'
-        : `${diffPct > 0 ? '+' : ''}${diffPct.toFixed(1)}% от текущей`
+
+    if (isMarketPriceType(sub.type)) {
+      const refPrice = inst?.fairPrice ?? inst?.price
+      if (refPrice !== undefined && refPrice > 0) {
+        const diffPct = ((threshold - refPrice) / refPrice) * 100
+        const reached = isAbove ? refPrice >= threshold : refPrice <= threshold
+        hint = reached
+          ? 'Порог достигнут (рынок)'
+          : `${diffPct > 0 ? '+' : ''}${diffPct.toFixed(1)}% от рыночной`
+      }
+    } else if (isTradePriceType(sub.type)) {
+      if (inst && inst.hasTrades === false) {
+        hint = 'Ожидает реальных сделок'
+      } else {
+        const refPrice = inst?.lastTradedPrice ?? inst?.price
+        if (refPrice !== undefined && refPrice > 0) {
+          const diffPct = ((threshold - refPrice) / refPrice) * 100
+          const reached = isAbove ? refPrice >= threshold : refPrice <= threshold
+          hint = reached
+            ? 'Порог достигнут (сделка)'
+            : `${diffPct > 0 ? '+' : ''}${diffPct.toFixed(1)}% от посл. сделки`
+        }
+      }
     }
     return { main: `${sign} ${formatPrice(threshold)}`, hint }
   }
@@ -178,8 +200,9 @@ export function SubscriptionsList({ onCreateClick }: SubscriptionsListProps) {
           <tbody>
             {filtered.map((sub) => {
               const inst = sub.ticker ? getInstrument(sub.ticker) : undefined
-              const cond = renderCondition(sub, inst?.price)
+              const cond = renderCondition(sub, inst)
               const dir = inst ? changeDirection(inst.change24h) : 'flat'
+              const sourceBadge = SUBSCRIPTION_SOURCE_BADGE[sub.type]
 
               return (
                 <tr key={sub.id}>
@@ -204,7 +227,15 @@ export function SubscriptionsList({ onCreateClick }: SubscriptionsListProps) {
                         </div>
                         {inst ? (
                           <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--color-muted)' }}>
-                            {inst.name} · {formatPrice(inst.price)}{' '}
+                            {inst.name} ·{' '}
+                            {inst.hasTrades &&
+                            inst.fairPrice !== undefined &&
+                            inst.lastTradedPrice !== undefined &&
+                            Math.abs(inst.fairPrice - inst.lastTradedPrice) >= 0.005
+                              ? `Сделка: ${formatPrice(inst.lastTradedPrice)} · Рынок: ${formatPrice(inst.fairPrice)}`
+                              : inst.hasTrades === false && inst.fairPrice !== undefined
+                                ? `Рынок: ${formatPrice(inst.fairPrice)}`
+                                : formatPrice(inst.price)}{' '}
                             <span className={`change change--${dir}`}>({formatChange(inst.change24h)})</span>
                           </span>
                         ) : (
@@ -223,7 +254,14 @@ export function SubscriptionsList({ onCreateClick }: SubscriptionsListProps) {
                   <td>
                     <div style={{ display: 'grid', gap: 4 }}>
                       <span>{SUBSCRIPTION_TYPE_LABELS[sub.type]}</span>
-                      {sub.oneShot && <span className="tag tag--lavender">Одноразовая</span>}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {sourceBadge && (
+                          <span className={`status-pill ${sourceBadge === 'Рынок' ? 'status-pill--ok' : 'status-pill--muted'}`}>
+                            {sourceBadge}
+                          </span>
+                        )}
+                        {sub.oneShot && <span className="tag tag--lavender">Одноразовая</span>}
+                      </div>
                     </div>
                   </td>
                   <td>

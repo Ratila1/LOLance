@@ -148,5 +148,11 @@ notification:
   retention:
     enabled: ${NOTIFICATION_RETENTION_ENABLED:true}
     days: ${NOTIFICATION_RETENTION_DAYS:30}
+  market-price:
+    enabled: ${NOTIFICATION_MARKET_PRICE_ENABLED:true}
+    poll-interval: ${NOTIFICATION_MARKET_PRICE_POLL_INTERVAL:5s}
+    cooldown: ${NOTIFICATION_MARKET_PRICE_COOLDOWN:5m}
+    connect-timeout: ${NOTIFICATION_MARKET_PRICE_CONNECT_TIMEOUT:1s}
+    read-timeout: ${NOTIFICATION_MARKET_PRICE_READ_TIMEOUT:2s}
   security:
     validate-secrets: ${NOTIFICATION_SECURITY_VALIDATE_SECRETS:true}

@@ -166,6 +166,70 @@ class SubscriptionMatcherTest {
         assertThat(text).contains("&amp; &quot;quotes&quot;");
     }
 
+    @ParameterizedTest
+    @MethodSource("crossings")
+    void marketPriceAboveFiresOnlyOnUpwardCrossing(Long prev, long current, long threshold, boolean expected) {
+        var sub = new Subscription(UUID.randomUUID(), PLAYER_ID, SubscriptionType.MARKET_PRICE_ABOVE, TICKER, threshold, false, true);
+
+        var result = SubscriptionMatcher.evaluateMarketPrice(
+                sub, TICKER, current, prev != null ? OptionalLong.of(prev) : OptionalLong.empty());
+
+        assertThat(result.isPresent()).isEqualTo(expected);
+        if (expected) {
+            assertThat(result.get().text()).startsWith("📊 Market price of $STONKS above ");
+        }
+    }
+
+    static Stream<Object[]> downwardCrossings() {
+        return Stream.of(
+                new Object[]{null, 14000L, 15000L, false},
+                new Object[]{16000L, 15000L, 15000L, true},
+                new Object[]{16000L, 14000L, 15000L, true},
+                new Object[]{14000L, 13000L, 15000L, false},
+                new Object[]{14000L, 16000L, 15000L, false}
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("downwardCrossings")
+    void marketPriceBelowFiresOnlyOnDownwardCrossing(Long prev, long current, long threshold, boolean expected) {
+        var sub = new Subscription(UUID.randomUUID(), PLAYER_ID, SubscriptionType.MARKET_PRICE_BELOW, TICKER, threshold, false, true);
+
+        var result = SubscriptionMatcher.evaluateMarketPrice(
+                sub, TICKER, current, prev != null ? OptionalLong.of(prev) : OptionalLong.empty());
+
+        assertThat(result.isPresent()).isEqualTo(expected);
+        if (expected) {
+            assertThat(result.get().text()).startsWith("📊 Market price of $STONKS below ");
+        }
+    }
+
+    @Test
+    void tradeAndMarketEvaluatorsAreStrictlyIsolated() {
+        var marketAbove = new Subscription(UUID.randomUUID(), PLAYER_ID, SubscriptionType.MARKET_PRICE_ABOVE, TICKER, 15000L, false, true);
+        var marketBelow = new Subscription(UUID.randomUUID(), PLAYER_ID, SubscriptionType.MARKET_PRICE_BELOW, TICKER, 15000L, false, true);
+        assertThat(SubscriptionMatcher.evaluateTrade(marketAbove, tradeEvent(16000L, OptionalLong.of(14000L)), OptionalLong.of(14000L))).isEmpty();
+        assertThat(SubscriptionMatcher.evaluateTrade(marketBelow, tradeEvent(14000L, OptionalLong.of(16000L)), OptionalLong.of(16000L))).isEmpty();
+
+        for (SubscriptionType type : java.util.List.of(
+                SubscriptionType.PRICE_ABOVE,
+                SubscriptionType.PRICE_BELOW,
+                SubscriptionType.MY_TRADES,
+                SubscriptionType.NEWS,
+                SubscriptionType.DAILY_DIGEST)) {
+            var sub = new Subscription(UUID.randomUUID(), PLAYER_ID, type, TICKER, 15000L, false, true);
+            assertThat(SubscriptionMatcher.evaluateMarketPrice(sub, TICKER, 16000L, OptionalLong.of(14000L))).isEmpty();
+        }
+    }
+
+    @Test
+    void marketPriceEscapesHtmlInTicker() {
+        var sub = new Subscription(UUID.randomUUID(), PLAYER_ID, SubscriptionType.MARKET_PRICE_ABOVE, "<XSS>", 15000L, false, true);
+        var result = SubscriptionMatcher.evaluateMarketPrice(sub, "<XSS>", 16000L, OptionalLong.of(14000L));
+        assertThat(result).isPresent();
+        assertThat(result.get().text()).isEqualTo("📊 Market price of $&lt;XSS&gt; above 150.00 HYP: now 160.00 HYP");
+    }
+
     private TradeEvent tradeEvent(long priceMinor, OptionalLong prevPrice) {
         return new TradeEvent(
                 UUID.randomUUID(), UUID.randomUUID(), TICKER, priceMinor, 10L,

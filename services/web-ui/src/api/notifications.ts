@@ -3,11 +3,25 @@ import { getStoredToken } from './graphql'
 import { refreshAccessToken } from './session'
 
 export type SubscriptionType =
+  | 'MARKET_PRICE_ABOVE'
+  | 'MARKET_PRICE_BELOW'
   | 'PRICE_ABOVE'
   | 'PRICE_BELOW'
   | 'MY_TRADES'
   | 'NEWS'
   | 'DAILY_DIGEST'
+
+export function isMarketPriceType(type: SubscriptionType): boolean {
+  return type === 'MARKET_PRICE_ABOVE' || type === 'MARKET_PRICE_BELOW'
+}
+
+export function isTradePriceType(type: SubscriptionType): boolean {
+  return type === 'PRICE_ABOVE' || type === 'PRICE_BELOW'
+}
+
+export function isPriceThresholdType(type: SubscriptionType): boolean {
+  return isMarketPriceType(type) || isTradePriceType(type)
+}
 
 export interface CreateSubscriptionRequest {
   type: SubscriptionType
@@ -71,16 +85,29 @@ export const TICKER_REGEX = /^[A-Z0-9][A-Z0-9-]{0,14}[A-Z0-9]$/
 export const MAX_ACTIVE_SUBSCRIPTIONS = 100
 
 export const SUBSCRIPTION_TYPE_LABELS: Record<SubscriptionType, string> = {
-  PRICE_ABOVE: 'Цена выше порога',
-  PRICE_BELOW: 'Цена ниже порога',
+  MARKET_PRICE_ABOVE: 'Рынок: цена выше порога',
+  MARKET_PRICE_BELOW: 'Рынок: цена ниже порога',
+  PRICE_ABOVE: 'Сделка: цена выше порога',
+  PRICE_BELOW: 'Сделка: цена ниже порога',
   MY_TRADES: 'Мои сделки',
   NEWS: 'Новости',
   DAILY_DIGEST: 'Дневной дайджест',
 }
 
+export const SUBSCRIPTION_SOURCE_BADGE: Partial<Record<SubscriptionType, 'Рынок' | 'Сделка'>> = {
+  MARKET_PRICE_ABOVE: 'Рынок',
+  MARKET_PRICE_BELOW: 'Рынок',
+  PRICE_ABOVE: 'Сделка',
+  PRICE_BELOW: 'Сделка',
+}
+
 export const SUBSCRIPTION_TYPE_HINTS: Record<SubscriptionType, string> = {
-  PRICE_ABOVE: 'Сработает, когда цена сделки превысит или достигнет указанного порога.',
-  PRICE_BELOW: 'Сработает, когда цена сделки опустится до порога или ниже.',
+  MARKET_PRICE_ABOVE:
+    'Реагирует на расчётную рыночную цену (от хайпа и котировок), работает даже без сделок; для многоразовой подписки пауза между повторами 5 мин.',
+  MARKET_PRICE_BELOW:
+    'Реагирует на снижение расчётной рыночной цены, работает даже без сделок; для многоразовой подписки пауза между повторами 5 мин.',
+  PRICE_ABOVE: 'Реагирует только на реальные сделки игроков на бирже (пересечение порога вверх между сделками).',
+  PRICE_BELOW: 'Реагирует только на реальные сделки игроков на бирже (пересечение порога вниз между сделками).',
   MY_TRADES: 'Уведомления об исполнении ваших заявок (по конкретному тикеру или по всему портфелю).',
   NEWS: 'Публикация важных новостей по тикеру или по всему рынку.',
   DAILY_DIGEST: 'Ежедневная сводка портфеля и топ-движений рынка в 19:00.',
