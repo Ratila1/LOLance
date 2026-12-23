@@ -66,6 +66,8 @@ public class QuotingEngine {
     private final Map<String, ReentrantLock> tickerLocks = new ConcurrentHashMap<>();
     private final ReentrantLock cycleLock = new ReentrantLock();
     private final AtomicInteger rotation = new AtomicInteger();
+    private final Map<String, Long> lastAttemptNanos = new ConcurrentHashMap<>();
+    private static final int BATCH_THRESHOLD = 2;
     private final Instant startedAt;
     private volatile boolean inventoryLoaded;
     private volatile long cashBalanceMinor;
@@ -154,7 +156,7 @@ public class QuotingEngine {
         // Keep a 1% global cash safety margin and share the rest across tickers. Each ticker's
         // budget excludes reservations of other tickers via the cycle-local free-cash pool, so a
         // single high-priced meme can never consume everyone else's bid capacity.
-        long spendableTotalMinor = Math.max(0L, cashBalanceMinor) / 100L * 99L;
+        long spendableTotalMinor = Math.max(0L, cashBalanceMinor) / 100L * 90L;
         long perTickerBudgetMinor = tickers.isEmpty() ? 0L : spendableTotalMinor / tickers.size();
         CashPool cashPool = new CashPool(Math.max(0L, cashBalanceMinor - Math.max(0L, cashReservedMinor)));
 
@@ -175,6 +177,12 @@ public class QuotingEngine {
             ordered.add(tickers.get((start + i) % size));
         }
         ordered.sort((a, b) -> {
+            int byAge = Long.compare(
+                    lastAttemptNanos.getOrDefault(a, Long.MIN_VALUE),
+                    lastAttemptNanos.getOrDefault(b, Long.MIN_VALUE));
+            if (byAge != 0) {
+                return byAge;
+            }
             boolean completeA = hasBothQuoteSides(openByTicker.getOrDefault(a, List.of()));
             boolean completeB = hasBothQuoteSides(openByTicker.getOrDefault(b, List.of()));
             if (completeA != completeB) {
@@ -223,6 +231,7 @@ public class QuotingEngine {
             return;
         }
         try {
+            lastAttemptNanos.put(ticker, time.nanoTime());
             long position = positions.getOrDefault(ticker, 0L);
             long sellable = sellablePositions.getOrDefault(ticker, 0L);
             // Existing bids on this ticker will be released before replacement, so include their
@@ -363,6 +372,55 @@ public class QuotingEngine {
         int cancelled = 0;
         long releasedBuyMinor = 0L;
         ExchangeApiException failure = null;
+        if (openOrders.size() > BATCH_THRESHOLD) {
+            List<String> ids = openOrders.stream()
+                    .map(Order::orderId)
+                    .filter(id -> id != null && !id.isBlank())
+                    .toList();
+            List<ExchangeClient.BatchCancelOutcome> outcomes;
+            try {
+                outcomes = exchange.cancelOrdersBatch(ids, deadline);
+            } catch (ExchangeApiException.RateLimited | ExchangeApiException.Unauthorized e) {
+                throw e;
+            } catch (ExchangeApiException e) {
+                survivingIds.addAll(ids);
+                return new CancelResult(0, 0L, e);
+            }
+            Map<String, ExchangeClient.BatchCancelOutcome> byId = new HashMap<>();
+            for (ExchangeClient.BatchCancelOutcome outcome : outcomes) {
+                if (outcome.orderId() != null) {
+                    byId.put(outcome.orderId().toString(), outcome);
+                }
+            }
+            for (Order order : openOrders) {
+                if (order.orderId() == null || order.orderId().isBlank()) {
+                    continue;
+                }
+                ExchangeClient.BatchCancelOutcome outcome = byId.get(order.orderId());
+                if (outcome != null && outcome.success()) {
+                    cancelled++;
+                    if (order.side() == Side.BUY) {
+                        releasedBuyMinor = addClamped(releasedBuyMinor,
+                                QuotingStrategy.estimatedBuyCostMinor(order.priceOrZero(), remainingQuantity(order)));
+                    }
+                } else if (outcome != null && isAlreadyGone(outcome.errorCode())) {
+                    log.info("ticker={} order={} reason=order_already_gone code={}",
+                            order.ticker(), order.orderId(), outcome.errorCode());
+                } else {
+                    survivingIds.add(order.orderId());
+                    ExchangeApiException mapped = outcome == null
+                            ? ExchangeApiException.Unavailable.protocol("MISSING_BATCH_RESULT",
+                                    "cancel batch omitted order")
+                            : batchException(outcome.errorCode(), outcome.errorMessage());
+                    log.warn("ticker={} order={} reason=cancel_failed code={}",
+                            order.ticker(), order.orderId(), mapped.code());
+                    if (failure == null) {
+                        failure = mapped;
+                    }
+                }
+            }
+            return new CancelResult(cancelled, releasedBuyMinor, failure);
+        }
         for (Order order : openOrders) {
             if (order.orderId() == null || order.orderId().isBlank()) {
                 continue;
@@ -400,6 +458,16 @@ public class QuotingEngine {
      */
     private PlaceResult place(String ticker, QuotePlan plan, Deadline deadline,
                               List<String> orderIds, AtomicReference<PendingLevel> inFlight) {
+        List<PlannedOrder> all = new ArrayList<>(plan.bids().size() + plan.asks().size());
+        for (QuoteLevel level : plan.bids()) {
+            all.add(new PlannedOrder(Side.BUY, level));
+        }
+        for (QuoteLevel level : plan.asks()) {
+            all.add(new PlannedOrder(Side.SELL, level));
+        }
+        if (all.size() > BATCH_THRESHOLD) {
+            return placeBatch(ticker, all, deadline, orderIds, inFlight);
+        }
         SideResult bids = placeSide(ticker, Side.BUY, plan.bids(), deadline, orderIds, inFlight);
         ExchangeApiException failure = bids.failure();
         if (failure == null || failure instanceof ExchangeApiException.Unprocessable) {
@@ -412,6 +480,80 @@ public class QuotingEngine {
             }
         }
         return new PlaceResult(List.copyOf(orderIds), failure, bids.spentMinor());
+    }
+
+    private PlaceResult placeBatch(String ticker, List<PlannedOrder> planned, Deadline deadline,
+                                   List<String> orderIds, AtomicReference<PendingLevel> inFlight) {
+        List<ExchangeClient.BatchOrderCommand> commands = new ArrayList<>(planned.size());
+        for (PlannedOrder item : planned) {
+            QuoteLevel level = item.level();
+            commands.add(new ExchangeClient.BatchOrderCommand(UUID.randomUUID().toString(),
+                    PlaceOrderRequest.limit(ticker, item.side(), level.quantity(), level.priceMinor())));
+        }
+        if (!planned.isEmpty()) {
+            QuoteLevel first = planned.get(0).level();
+            inFlight.set(new PendingLevel(planned.get(0).side(), first.priceMinor(), first.quantity(), time.now()));
+        }
+        List<ExchangeClient.BatchPlaceOutcome> outcomes;
+        try {
+            outcomes = exchange.placeOrdersBatch(commands, deadline);
+        } catch (ExchangeApiException e) {
+            for (PlannedOrder item : planned) {
+                metrics.orderPlaced(item.side(), "error");
+            }
+            return new PlaceResult(List.copyOf(orderIds), e, 0L);
+        }
+        inFlight.set(null);
+        long spentMinor = 0L;
+        ExchangeApiException failure = null;
+        for (int i = 0; i < planned.size(); i++) {
+            PlannedOrder item = planned.get(i);
+            QuoteLevel level = item.level();
+            ExchangeClient.BatchPlaceOutcome outcome = i < outcomes.size() ? outcomes.get(i) : null;
+            if (outcome != null && outcome.success() && outcome.order() != null) {
+                metrics.orderPlaced(item.side(), "success");
+                if (item.side() == Side.BUY) {
+                    spentMinor = addClamped(spentMinor,
+                            QuotingStrategy.estimatedBuyCostMinor(level.priceMinor(), level.quantity()));
+                }
+                Order order = outcome.order();
+                if (order.orderId() != null && !order.orderId().isBlank()) {
+                    orderIds.add(order.orderId());
+                }
+            } else {
+                metrics.orderPlaced(item.side(), "error");
+                ExchangeApiException mapped = outcome == null
+                        ? ExchangeApiException.Unavailable.protocol("MISSING_BATCH_RESULT",
+                                "order batch omitted item " + i)
+                        : batchException(outcome.errorCode(), outcome.errorMessage());
+                if (failure == null) {
+                    failure = mapped;
+                }
+            }
+        }
+        return new PlaceResult(List.copyOf(orderIds), failure, spentMinor);
+    }
+
+    private static boolean isAlreadyGone(String code) {
+        if (code == null) {
+            return false;
+        }
+        return code.contains("NOT_FOUND") || code.contains("NOT_CANCELLABLE") || code.contains("CONFLICT");
+    }
+
+    private static ExchangeApiException batchException(String code, String message) {
+        String safeCode = code == null || code.isBlank() ? "EXCHANGE_ERROR" : code;
+        String detail = message == null ? "" : message;
+        if (safeCode.contains("RATE_LIMIT")) {
+            return new ExchangeApiException.RateLimited(safeCode, 1L, detail);
+        }
+        if (safeCode.contains("UNAUTHORIZED") || safeCode.contains("FORBIDDEN")) {
+            return new ExchangeApiException.Unauthorized(safeCode, detail);
+        }
+        if (safeCode.contains("NOT_FOUND")) {
+            return new ExchangeApiException.NotFound(safeCode, detail);
+        }
+        return new ExchangeApiException.Unprocessable(safeCode, detail);
     }
 
     private SideResult placeSide(String ticker, Side side, List<QuoteLevel> levels, Deadline deadline,
@@ -662,6 +804,9 @@ public class QuotingEngine {
     }
 
     /** What was last quoted for a ticker, plus the retry bookkeeping of a failing ticker. */
+    private record PlannedOrder(Side side, QuoteLevel level) {
+    }
+
     private record PendingLevel(Side side, long priceMinor, long quantity, Instant attemptedAt) {
     }
 

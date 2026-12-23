@@ -498,6 +498,58 @@ class ExchangeClientWireMockTest {
         EXCHANGE.verify(6, getRequestedFor(urlEqualTo("/api/instruments")));
     }
 
+    @Test
+    void batchPlaceSendsAllOrdersInOneRequestAndPreservesItemErrors() {
+        EXCHANGE.stubFor(post(urlEqualTo("/api/orders/batch")).willReturn(
+                aResponse().withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                [
+                                  {"index":0,"success":true,"order":%s,"errorCode":null,"errorMessage":null},
+                                  {"index":1,"success":false,"order":null,"errorCode":"INSUFFICIENT_FUNDS","errorMessage":"no funds"}
+                                ]
+                                """.formatted(ORDER_JSON))));
+
+        List<ExchangeClient.BatchPlaceOutcome> outcomes = client().placeOrdersBatch(List.of(
+                new ExchangeClient.BatchOrderCommand("k1", PlaceOrderRequest.limit("STONKS", Side.BUY, 10, 120)),
+                new ExchangeClient.BatchOrderCommand("k2", PlaceOrderRequest.limit("STONKS", Side.BUY, 10, 121))),
+                deadline());
+
+        assertThat(outcomes).hasSize(2);
+        assertThat(outcomes.get(0).success()).isTrue();
+        assertThat(outcomes.get(0).order().orderId()).isEqualTo(ORDER_ID);
+        assertThat(outcomes.get(1).success()).isFalse();
+        assertThat(outcomes.get(1).errorCode()).isEqualTo("INSUFFICIENT_FUNDS");
+        EXCHANGE.verify(postRequestedFor(urlEqualTo("/api/orders/batch"))
+                .withHeader("X-API-Key", equalTo(API_KEY))
+                .withRequestBody(matching(".*\"idempotencyKey\":\"k1\".*"))
+                .withRequestBody(matching(".*\"idempotencyKey\":\"k2\".*")));
+    }
+
+    @Test
+    void batchCancelSendsAllOrderIdsInOneRequestAndReportsPerItemOutcome() {
+        EXCHANGE.stubFor(post(urlEqualTo("/api/orders/cancel-batch")).willReturn(
+                aResponse().withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                [
+                                  {"orderId":"%s","success":false,"order":null,"errorCode":"ORDER_NOT_FOUND","errorMessage":"gone"}
+                                ]
+                                """.formatted(ORDER_ID))));
+
+        List<ExchangeClient.BatchCancelOutcome> outcomes =
+                client().cancelOrdersBatch(List.of(ORDER_ID, "cccccccc-cccc-cccc-cccc-cccccccccccc"), deadline());
+
+        assertThat(outcomes).hasSize(1);
+        assertThat(outcomes.get(0).orderId().toString()).isEqualTo(ORDER_ID);
+        assertThat(outcomes.get(0).success()).isFalse();
+        assertThat(outcomes.get(0).errorCode()).isEqualTo("ORDER_NOT_FOUND");
+        EXCHANGE.verify(postRequestedFor(urlEqualTo("/api/orders/cancel-batch"))
+                .withHeader("X-API-Key", equalTo(API_KEY))
+                .withRequestBody(matching(".*\"orderIds\".*"))
+                .withRequestBody(matching(".*" + ORDER_ID + ".*")));
+    }
+
     private static String orders(int count) {
         StringBuilder json = new StringBuilder("[");
         for (int i = 0; i < count; i++) {

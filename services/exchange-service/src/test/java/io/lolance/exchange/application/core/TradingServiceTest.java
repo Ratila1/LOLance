@@ -54,6 +54,25 @@ class TradingServiceTest {
     }
 
     @Test
+    void placeOrdersBatch_reportsPerItemFailuresAndContinues() {
+        when(instrumentRepository.findByTicker("PEPE")).thenReturn(Optional.empty());
+        UUID player = UUID.randomUUID();
+        ExchangeDtos.PlaceOrderRequest req = new ExchangeDtos.PlaceOrderRequest(
+                "PEPE", OrderSide.BUY, OrderType.LIMIT, 1, 100L);
+        var results = service.placeOrdersBatch(player, java.util.List.of(
+                new ExchangeDtos.BatchPlaceOrderItem("k1", req),
+                new ExchangeDtos.BatchPlaceOrderItem("k2", req)));
+
+        assertThat(results).hasSize(2);
+        assertThat(results).allSatisfy(r -> {
+            assertThat(r.success()).isFalse();
+            assertThat(r.errorCode()).isEqualTo("UNKNOWN_TICKER");
+        });
+        assertThat(results.get(0).index()).isZero();
+        assertThat(results.get(1).index()).isEqualTo(1);
+    }
+
+    @Test
     void placeOrder_requiresIdempotencyKey() {
         ExchangeDtos.PlaceOrderRequest req = new ExchangeDtos.PlaceOrderRequest("PEPE", OrderSide.BUY, OrderType.LIMIT, 1, 100L);
         assertThatThrownBy(() -> service.placeOrder(UUID.randomUUID(), " ", req))

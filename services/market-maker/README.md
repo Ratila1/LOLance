@@ -10,7 +10,9 @@ GET    exchange     /api/orders?status=OPEN&size=100&page=N  -> own resting orde
 GET    exchange     /api/portfolio                          -> authoritative position per ticker
 GET    market-data  /api/hype?tickers=A,B&window=1m
 POST   exchange     /api/orders                             (X-API-Key + Idempotency-Key)
+POST   exchange     /api/orders/batch                       (up to 100 orders, per-item results)
 DELETE exchange     /api/orders/{orderId}
+POST   exchange     /api/orders/cancel-batch                (up to 100 order ids, per-item results)
 ```
 
 ## Configuration
@@ -22,7 +24,7 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 | `EXCHANGE_URL` | `http://localhost:8081` | exchange-service base URL; must be an absolute `http(s)` URL (validated at startup) |
 | `MARKET_DATA_URL` | `http://localhost:8083` | market-data-service base URL; must be an absolute `http(s)` URL (validated at startup) |
 | `MM_API_KEY` | empty | market-maker API key, must equal exchange `BOOTSTRAP_MM_API_KEY`. Empty key is logged as a warning at startup, all authenticated calls then fail with 401 |
-| `MM_REFRESH_MS` | `5000` | refresh loop period (fixed delay) |
+| `MM_REFRESH_MS` | `1000` | refresh loop period (fixed delay) |
 | `MM_INITIAL_DELAY_MS` | `1000` | delay before the first cycle |
 | `MM_SPREAD_MINOR` | `1` | distance between levels, minor units |
 | `MM_LEVELS` | `3` | BUY levels and SELL levels per ticker |
@@ -38,11 +40,11 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 | `MM_MAX_POSITION_PER_TICKER` | `20000` | position limit per ticker, shares; the side that would grow the position past it is not quoted (`0` = unlimited) |
 | `MM_HYPE_WINDOW` | `1m` | hype window passed to market-data; one of `1m`, `5m`, `15m`, `1h` (the windows market-data supports) |
 | `MM_HYPE_MAX_AGE_SECONDS` | `600` | hype samples older than this are ignored (quoted at the base price) |
-| `MM_CYCLE_BUDGET_MS` | `2000` | wall-clock budget for one whole cycle |
+| `MM_CYCLE_BUDGET_MS` | `25000` | wall-clock budget for one whole cycle |
 | `MM_CONNECT_TIMEOUT_MS` | `1000` | HTTP connect timeout |
 | `MM_REQUEST_TIMEOUT_MS` | `2000` | per-request timeout (capped further by the cycle budget) |
 | `MM_MAX_BACKOFF_SECONDS` | `30` | cap applied to `Retry-After` and to the retry backoff |
-| `MM_MAX_REQUESTS_PER_SECOND` | `40` | client-side request pacing, below the exchange's 50 rps limit for `MARKET_MAKER` |
+| `MM_MAX_REQUESTS_PER_SECOND` | `45` | client-side request pacing, below the exchange's 50 rps limit for `MARKET_MAKER` |
 | `MM_FAILURE_BACKOFF_MAX_SECONDS` | `60` | cap of the per-ticker exponential backoff after a failed reprice |
 | `MM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `5` | consecutive failures within the window that trip the circuit breaker open |
 | `MM_CIRCUIT_BREAKER_WINDOW_MS` | `60000` | time window (ms) for counting failures toward the circuit breaker threshold |
@@ -114,15 +116,21 @@ One cycle (all calls share one budget, `MM_CYCLE_BUDGET_MS`):
 6. A resting level is considered in sync only when it is **unfilled** and its quantity matches the
    plan exactly, so a partial fill is topped up and a changed level size is applied. Otherwise the
    ticker's own orders are cancelled and the plan is placed: `N` LIMIT BUY below fair and `N` LIMIT
-   SELL above fair, one fresh `Idempotency-Key` (UUID) per new order, stopping at the first error and
-   recording what actually rests. An unchanged fair with matching resting orders causes no
-   `POST`/`DELETE` traffic at all. Ask quantities are capped by the sellable share count and bid
-   quantities by the remaining position room, so no side can cross its limit or sell shares the
-   bot does not hold; the exchange is long-only. If cancelling any old quote fails (other than
-   404/409 "already gone"), placement is skipped and the ticker backs off, so replacement orders are
-   never stacked next to surviving old ones.
-7. Each cycle starts at a different ticker (round-robin offset), so a cycle that runs out of budget or
-   rate limit does not starve the same tail of the ticker list every time.
+   SELL above fair, one fresh `Idempotency-Key` (UUID) per new order, recording what actually rests.
+   Plans with more than two orders use the exchange batch endpoints (one cancel-batch call and one
+   batch place call per ticker, bounded at 100 items) so a full three-level reprice costs two HTTP
+   calls instead of twelve; per-item 422 rejections still leave the opposite side placed. An
+   unchanged fair with matching resting orders causes no `POST`/`DELETE` traffic at all. Ask
+   quantities are capped by the sellable share count and bid quantities by the remaining position
+   room, so no side can cross its limit or sell shares the bot does not hold; the exchange is
+   long-only. If cancelling any old quote fails (other than 404/409 "already gone"), placement is
+   skipped and the ticker backs off, so replacement orders are never stacked next to surviving old
+   ones.
+7. Tickers are selected oldest-attempt-first (`lastAttemptNanos`), with incomplete books first on
+   ties. A ticker that was just processed moves to the back, so a cycle that hits its budget or rate
+   limit never starves the same tail of the ticker list. Only 90% of the cash balance is distributed
+   as per-ticker bid budgets, leaving a free-cash pool so tickers without resting bids can still
+   receive a bid instead of every ticker looping only its own reserved cash.
 8. Each ticker has its own `ReentrantLock` (one cycle holds the loop lock), so orders for one book are
    never interleaved.
 

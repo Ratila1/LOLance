@@ -126,6 +126,57 @@ public class ExchangeClient {
                 Order.class, "order");
     }
 
+    public record BatchOrderCommand(String idempotencyKey, PlaceOrderRequest order) {
+    }
+
+    public record BatchPlaceOutcome(boolean success, Order order, String errorCode, String errorMessage) {
+    }
+
+    public record BatchCancelOutcome(UUID orderId, boolean success, Order order, String errorCode, String errorMessage) {
+    }
+
+    private record BatchPlaceItem(String idempotencyKey, PlaceOrderRequest order) {
+    }
+
+    private record BatchPlaceRow(int index, boolean success, Order order, String errorCode, String errorMessage) {
+    }
+
+    private record BatchCancelRow(UUID orderId, boolean success, Order order, String errorCode, String errorMessage) {
+    }
+
+    /** Places several orders in one exchange call; per-item failures are returned, not thrown. */
+    public List<BatchPlaceOutcome> placeOrdersBatch(List<BatchOrderCommand> commands, Deadline deadline) {
+        List<BatchPlaceItem> items = commands.stream()
+                .map(command -> new BatchPlaceItem(command.idempotencyKey(), command.order()))
+                .toList();
+        RawResponse response = execute("POST", "/api/orders/batch", writeJson(items), null, deadline);
+        List<BatchPlaceRow> rows = parseRows(response, BatchPlaceRow.class, "order batch");
+        BatchPlaceOutcome[] outcomes = new BatchPlaceOutcome[commands.size()];
+        for (BatchPlaceRow row : rows) {
+            if (row != null && row.index() >= 0 && row.index() < outcomes.length) {
+                outcomes[row.index()] = new BatchPlaceOutcome(row.success(), row.order(), row.errorCode(), row.errorMessage());
+            }
+        }
+        List<BatchPlaceOutcome> result = new ArrayList<>(commands.size());
+        for (int i = 0; i < outcomes.length; i++) {
+            result.add(outcomes[i] != null ? outcomes[i]
+                    : new BatchPlaceOutcome(false, null, "MISSING_BATCH_RESULT", "exchange omitted batch item " + i));
+        }
+        return result;
+    }
+
+    /** Cancels several orders in one exchange call; per-item failures are returned, not thrown. */
+    public List<BatchCancelOutcome> cancelOrdersBatch(List<String> orderIds, Deadline deadline) {
+        RawResponse response = execute("POST", "/api/orders/cancel-batch",
+                writeJson(java.util.Map.of("orderIds", orderIds)), null, deadline);
+        List<BatchCancelRow> rows = parseRows(response, BatchCancelRow.class, "cancel batch");
+        return rows.stream()
+                .filter(Objects::nonNull)
+                .map(row -> new BatchCancelOutcome(row.orderId(), row.success(), row.order(),
+                        row.errorCode(), row.errorMessage()))
+                .toList();
+    }
+
     public Order cancelOrder(String orderId, Deadline deadline) {
         return parse(execute("DELETE", "/api/orders/" + HttpSupport.encodePath(orderId), null, null, deadline),
                 Order.class, "cancelled order");
@@ -446,6 +497,17 @@ public class ExchangeClient {
         return value;
     }
 
+    private <T> List<T> parseRows(RawResponse response, Class<T> type, String what) {
+        try {
+            List<T> rows = transport.json().readValue(requireBody(response.body(), what),
+                    transport.json().getTypeFactory().constructCollectionType(List.class, type));
+            return rows == null ? List.of() : rows;
+        } catch (JacksonException e) {
+            throw ExchangeApiException.Unavailable.protocol(
+                    "INVALID_RESPONSE", "could not parse exchange " + what);
+        }
+    }
+
     private List<Order> parseList(RawResponse response, String what) {
         List<Order> orders;
         try {
@@ -466,9 +528,9 @@ public class ExchangeClient {
         return body;
     }
 
-    private String writeJson(PlaceOrderRequest order) {
+    private String writeJson(Object value) {
         try {
-            return transport.json().writeValueAsString(order);
+            return transport.json().writeValueAsString(value);
         } catch (JacksonException e) {
             throw ExchangeApiException.Unavailable.protocol(
                     "SERIALIZATION_ERROR", "could not serialize order request");

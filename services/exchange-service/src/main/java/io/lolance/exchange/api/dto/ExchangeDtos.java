@@ -5,6 +5,7 @@ import io.lolance.exchange.domain.enums.OrderStatus;
 import io.lolance.exchange.domain.enums.OrderType;
 import io.lolance.exchange.domain.enums.TradeKind;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -170,6 +171,47 @@ public final class ExchangeDtos {
         ) {
             this(playerId, displayName, kind, balanceMinor, reservedMinor, List.of());
         }
+    }
+
+    @Schema(name = "BatchOrderItem")
+    public record BatchPlaceOrderItem(
+            @NotBlank @Size(max = 64) String idempotencyKey,
+            @NotNull @Valid PlaceOrderRequest order
+    ) {
+    }
+
+    @Schema(name = "BatchPlaceOrdersRequest")
+    public record BatchPlaceOrdersRequest(
+            @NotNull @Size(min = 1, max = 100)
+            List<@NotNull @Valid BatchPlaceOrderItem> items
+    ) {
+    }
+
+    @Schema(name = "BatchPlaceItemResult")
+    public record BatchPlaceItemResult(
+            int index,
+            boolean success,
+            @Schema(nullable = true) OrderResponse order,
+            @Schema(nullable = true) String errorCode,
+            @Schema(nullable = true) String errorMessage
+    ) {
+    }
+
+    @Schema(name = "BatchCancelOrdersRequest")
+    public record BatchCancelOrdersRequest(
+            @NotNull @Size(min = 1, max = 100)
+            List<@NotNull UUID> orderIds
+    ) {
+    }
+
+    @Schema(name = "BatchCancelItemResult")
+    public record BatchCancelItemResult(
+            UUID orderId,
+            boolean success,
+            @Schema(nullable = true) OrderResponse order,
+            @Schema(nullable = true) String errorCode,
+            @Schema(nullable = true) String errorMessage
+    ) {
     }
 
     @Schema(name = "PlayerMe")

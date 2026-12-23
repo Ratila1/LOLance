@@ -273,6 +273,10 @@ class QuotingEngineTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     private MarketMakerProperties properties() {
+        return properties(1, 10);
+    }
+
+    private MarketMakerProperties properties(int levels, int levelSize) {
         String baseUrl = API.getRuntimeInfo().getHttpBaseUrl();
         return new MarketMakerProperties(
                 baseUrl,
@@ -281,8 +285,8 @@ class QuotingEngineTest {
                 5000,
                 1000,
                 1,
-                1,
-                10,
+                levels,
+                levelSize,
                 0.0,
                 10.0,
                 0.4,
@@ -339,6 +343,34 @@ class QuotingEngineTest {
                 aResponse().withStatus(201)
                         .withHeader("Content-Type", "application/json")
                         .withBody(PLACED_ORDER_JSON)));
+    }
+
+    @Test
+    void multiLevelRepriceUsesSingleBatchPlaceCall() {
+        stubQuotedTicker("[]", "[]");
+        API.stubFor(post(urlEqualTo("/api/orders/batch")).willReturn(
+                aResponse().withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                [
+                                  {"index":0,"success":true,"order":%s},
+                                  {"index":1,"success":true,"order":%s},
+                                  {"index":2,"success":true,"order":%s},
+                                  {"index":3,"success":true,"order":%s},
+                                  {"index":4,"success":true,"order":%s},
+                                  {"index":5,"success":true,"order":%s}
+                                ]
+                                """.formatted(PLACED_ORDER_JSON, PLACED_ORDER_JSON, PLACED_ORDER_JSON,
+                                PLACED_SELL_ORDER_JSON, PLACED_SELL_ORDER_JSON, PLACED_SELL_ORDER_JSON))));
+
+        engine(properties(3, 10)).runCycle();
+
+        API.verify(1, postRequestedFor(urlEqualTo("/api/orders/batch")));
+        API.verify(0, postRequestedFor(urlEqualTo("/api/orders")));
+        assertThat(registry.get("mm.orders.placed")
+                .tags("side", "BUY", "result", "success").counter().count()).isEqualTo(3.0);
+        assertThat(registry.get("mm.orders.placed")
+                .tags("side", "SELL", "result", "success").counter().count()).isEqualTo(3.0);
     }
 
     @Test
@@ -491,10 +523,10 @@ class QuotingEngineTest {
 
         engine().runCycle();
 
-        // 500 minor at a 1% target-budget safety margin buys four shares at 119 + fees.
+        // 500 minor at a 10% target-budget cash buffer buys three shares at 119 + fees.
         API.verify(1, postRequestedFor(urlEqualTo("/api/orders"))
                 .withRequestBody(matching(".*\"side\"\\s*:\\s*\"BUY\".*"))
-                .withRequestBody(matching(".*\"quantity\"\\s*:\\s*4[,}].*")));
+                .withRequestBody(matching(".*\"quantity\"\\s*:\\s*3[,}].*")));
         API.verify(1, postRequestedFor(urlEqualTo("/api/orders"))
                 .withRequestBody(matching(".*\"side\"\\s*:\\s*\"SELL\".*"))
                 .withRequestBody(matching(".*\"quantity\"\\s*:\\s*10[,}].*")));
