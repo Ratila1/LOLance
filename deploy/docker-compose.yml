@@ -46,6 +46,8 @@ services:
       STARTER_DB_PASSWORD: "${STARTER_DB_PASSWORD:?Set STARTER_DB_PASSWORD in deploy/.env}"
       KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
       MEME_KAFKA_ENABLED: "true"
+      MEME_REACTIONS_REQUIRE_TOKEN: "${MEME_REACTIONS_REQUIRE_TOKEN:-false}"
+      MEME_VIRALITY_ENABLED: "${MEME_VIRALITY_ENABLED:-true}"
       EXCHANGE_URL: "http://exchange:8081"
       MEME_SOURCE_URL: "http://meme-source:8090"
       HYPE_NEWS_URL: "http://hype-news:8092"

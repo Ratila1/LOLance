@@ -164,6 +164,53 @@
   display: block;
 }
 
+.meme-media-zoom-btn {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: zoom-in;
+}
+
+.meme-media-zoom-btn:focus-visible {
+  outline: 2px solid var(--color-plum);
+  outline-offset: -2px;
+}
+
+/* ---------- Полноэкранный просмотр мема ---------- */
+.meme-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(20, 14, 34, 0.92);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.meme-lightbox__close {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 101;
+}
+
+.meme-lightbox__img {
+  max-width: 96vw;
+  max-height: 92vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  border: var(--border-strong);
+  background: var(--color-cream);
+  box-shadow: var(--shadow-hard-large);
+}
+
 .meme-feed-card__title {
   font-family: var(--font-display);
   font-weight: 700;

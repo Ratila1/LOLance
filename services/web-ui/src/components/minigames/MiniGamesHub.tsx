@@ -11,10 +11,16 @@ import {
 } from '@/api/minigames'
 import { useAuth } from '@/store/AuthContext'
 import { useExchange } from '@/store/ExchangeContext'
+import { CasinoBustOverlay } from './CasinoBustOverlay'
 import { RouletteArt, SlotsArt, UpgraderArt } from './GameIllustrations'
 import { RouletteGame } from './RouletteGame'
 import { SlotsGame } from './SlotsGame'
 import { UpgraderGame } from './UpgraderGame'
+import {
+  getWinTier,
+  WinCelebrationOverlay,
+  type WinCelebrationPayload,
+} from './WinCelebrationOverlay'
 
 type GameTab = 'ROULETTE' | 'SLOTS' | 'UPGRADER'
 type HistoryFilter = 'ALL' | MiniGameType
@@ -87,6 +93,8 @@ export function MiniGamesHub() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [playError, setPlayError] = useState<string | null>(null)
+  const [celebration, setCelebration] = useState<WinCelebrationPayload | null>(null)
+  const [showBustOverlay, setShowBustOverlay] = useState(false)
 
   const loadState = useCallback(async () => {
     if (!isAuthenticated || isDemo) return
@@ -152,6 +160,21 @@ export function MiniGamesHub() {
       }
     })
     void refreshAccount()
+
+    if (round.won && (round.gameType === 'SLOTS' || round.gameType === 'UPGRADER')) {
+      setCelebration({
+        roundId: round.roundId,
+        gameLabel: HISTORY_GAME_LABEL[round.gameType],
+        outcomeLabel: round.outcomeCode,
+        payoutMinor: round.payoutMinor,
+        netMinor: round.netMinor,
+        multiplierBps: round.multiplierBps,
+        tier: getWinTier(round.multiplierBps, round.outcomeCode),
+      })
+    } else if (!round.won && round.balanceAfterMinor <= 0) {
+      setCelebration(null)
+      setShowBustOverlay(true)
+    }
   }, [refreshAccount])
 
   const recentRouletteRounds = useMemo(
@@ -455,6 +478,18 @@ export function MiniGamesHub() {
           </div>
         )}
       </section>
+
+      {celebration && (
+        <WinCelebrationOverlay
+          key={celebration.roundId}
+          payload={celebration}
+          onDone={() => setCelebration(null)}
+        />
+      )}
+
+      {showBustOverlay && (
+        <CasinoBustOverlay onClose={() => setShowBustOverlay(false)} />
+      )}
     </div>
   )
 }

@@ -10,6 +10,7 @@ import {
   type TrendPhaseType,
 } from '@/api/memes'
 import { CloseIcon } from '@/components/ui/icons'
+import { MemeLightbox } from '@/components/ui/MemeLightbox'
 import { useAuth } from '@/store/AuthContext'
 import { formatInt } from '@/utils/format'
 import {
@@ -71,6 +72,7 @@ export function MemeDetailModal({
   const [error, setError] = useState<string | null>(null)
   const [authPrompt, setAuthPrompt] = useState<string | null>(null)
   const [submittingReaction, setSubmittingReaction] = useState<'like' | 'repost' | null>(null)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const inFlightReactionRef = useRef(false)
   const [localLiked, setLocalLiked] = useState(() =>
     loadUserReactionIds(user?.playerId, 'likes').has(meme.id),
@@ -81,11 +83,11 @@ export function MemeDetailModal({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !lightboxOpen) onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [onClose, lightboxOpen])
 
   useEffect(() => {
     if (isDemo) return
@@ -223,7 +225,15 @@ export function MemeDetailModal({
         </div>
 
         <div className="social-modal__media">
-          <img src={current.imageUrl} alt={current.title} />
+          <button
+            type="button"
+            className="meme-media-zoom-btn"
+            aria-label={`Открыть мем «${current.title}» на весь экран`}
+            title="Открыть на весь экран"
+            onClick={() => setLightboxOpen(true)}
+          >
+            <img src={current.imageUrl} alt={current.title} />
+          </button>
         </div>
 
         <div>
@@ -344,6 +354,14 @@ export function MemeDetailModal({
           </div>
         )}
       </div>
+
+      {lightboxOpen && (
+        <MemeLightbox
+          src={current.imageUrl}
+          alt={current.title}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </div>
   )
 }
