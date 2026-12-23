@@ -634,3 +634,66 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* --- Лидерборд трейдеров на странице биржи --- */
+.lb-panel { display: grid; gap: 12px; padding: 16px; }
+.lb-panel__head { align-items: center; gap: 10px; }
+.lb-panel__title { margin-top: 4px; font-size: clamp(1.15rem, 1.7vw, 1.4rem); }
+.lb-panel__badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lb-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; counter-reset: none; }
+.lb-row {
+  display: grid; grid-template-columns: 26px 32px minmax(0, 1fr) auto;
+  align-items: center; gap: 9px;
+  padding: 7px 9px; border: 1.5px solid var(--color-line-strong);
+  background: var(--color-paper); border-radius: var(--radius-sm);
+}
+.lb-row--top { border-color: var(--color-plum); }
+.lb-row--top-1 { background: var(--color-lime); }
+.lb-row--top-2 { background: var(--color-lavender-soft); }
+.lb-row--top-3 { background: var(--color-pink-soft); }
+.lb-rank {
+  display: grid; place-items: center; width: 26px; height: 26px;
+  border: 1.5px solid var(--color-plum); border-radius: 50%;
+  font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700;
+  background: var(--color-paper); color: var(--color-plum);
+}
+.lb-row--top-1 .lb-rank { background: var(--color-plum); color: var(--color-cream); }
+.lb-avatar {
+  display: grid; place-items: center; width: 32px; height: 32px;
+  border: 1.5px solid var(--color-plum); border-radius: 50%;
+  background: var(--color-cream); color: var(--color-plum);
+  font-family: var(--font-mono); font-size: 0.62rem; font-weight: 700;
+}
+.lb-who { display: grid; gap: 1px; min-width: 0; }
+.lb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.84rem; font-weight: 800; }
+.lb-balance { font-size: 0.7rem; color: var(--color-muted); }
+.lb-x { display: grid; justify-items: end; gap: 1px; text-align: right; }
+.lb-x strong { font-family: var(--font-display); font-size: 1rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+.lb-x small { font-family: var(--font-mono); font-size: 0.62rem; font-weight: 600; }
+.lb-x.is-up strong, .lb-x.is-up small { color: var(--color-positive); }
+.lb-x.is-down strong, .lb-x.is-down small { color: var(--color-negative); }
+.lb-panel__note { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.68rem; line-height: 1.4; color: var(--color-muted); }
+.lb-refresh {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 1.5px solid var(--color-plum); border-radius: var(--radius-sm);
+  background: var(--color-paper); color: var(--color-plum); font-size: 0.78rem; cursor: pointer;
+}
+.lb-refresh:hover { background: var(--color-lime); }
+.lb-error { display: grid; gap: 8px; justify-items: start; padding: 10px; border: 1.5px dashed var(--color-line-strong); font-size: 0.8rem; color: var(--color-muted); }
+.lb-empty { margin: 0; font-size: 0.8rem; color: var(--color-muted); }
+.lb-row--skeleton { border-color: var(--color-line); }
+.lb-skeleton--rank { width: 26px; height: 26px; border-radius: 50%; }
+.lb-skeleton--avatar { width: 32px; height: 32px; border-radius: 50%; }
+.lb-skeleton--name { height: 16px; }
+.lb-skeleton--mult { width: 46px; height: 28px; }
+@media (max-width: 420px) {
+  .lb-row { grid-template-columns: 24px 28px minmax(0, 1fr) auto; gap: 7px; padding: 6px 7px; }
+  .lb-avatar { width: 28px; height: 28px; font-size: 0.56rem; }
+  .lb-rank { width: 24px; height: 24px; font-size: 0.64rem; }
+}
+.lb-skeleton {
+  display: inline-block;
+  background: linear-gradient(90deg, var(--color-lavender-soft) 25%, #faf5ff 37%, var(--color-lavender-soft) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}

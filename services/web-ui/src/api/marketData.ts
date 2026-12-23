@@ -422,3 +422,48 @@ export function subscribeQuotesStream(
     es.close()
   }
 }
+
+export interface LeaderboardEntryDto {
+  rank: number
+  playerId: string
+  displayName: string
+  portfolioValueMinor: number
+  cashMinor: number
+  positionsValueMinor: number
+}
+
+export interface LeaderboardDto {
+  asOf: string
+  entries: LeaderboardEntryDto[]
+}
+
+/** Топ трейдеров биржи: портфель, кэш и стоимость позиций в minor units. */
+export async function fetchLeaderboard(limit = 5, signal?: AbortSignal): Promise<LeaderboardDto> {
+  const query = `
+    query GetMarketLeaderboard($limit: Int!) {
+      marketLeaderboard(limit: $limit) {
+        asOf
+        entries {
+          rank
+          playerId
+          displayName
+          portfolioValueMinor
+          cashMinor
+          positionsValueMinor
+        }
+      }
+    }
+  `
+  const data = await graphqlRequest<{ marketLeaderboard: LeaderboardDto }>(
+    query,
+    { limit },
+    { signal },
+  )
+  if (!data.marketLeaderboard || !Array.isArray(data.marketLeaderboard.entries)) {
+    throw new Error('Invalid leaderboard response')
+  }
+  return {
+    asOf: data.marketLeaderboard.asOf,
+    entries: data.marketLeaderboard.entries,
+  }
+}

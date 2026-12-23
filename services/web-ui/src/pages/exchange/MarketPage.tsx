@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CardLabel, ExchangeShell, InfoCard, MemeCell, StatTiles } from '@/components/exchange/parts'
+import { LeaderboardPanel } from '@/components/exchange/LeaderboardPanel'
 import { TickerAlertButton } from '@/components/notifications/TickerAlertButton'
 import { ButtonLink } from '@/components/ui/Button'
 import { Listbox } from '@/components/ui/Listbox'
@@ -359,6 +360,7 @@ export default function MarketPage() {
         </div>
 
         <div className="stack">
+          <LeaderboardPanel isDemo={isDemo} limit={5} />
           {!loading && !(failed && instruments.length === 0) && memeOfDay && (
             <InfoCard label="В тренде" icon="star" title="Мем дня" delay={60}>
               <div className="media-frame meme-hero">
