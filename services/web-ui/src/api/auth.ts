@@ -9,6 +9,8 @@ export interface AuthResponse {
   accessToken: string
   tokenType: string
   expiresInSeconds: number
+  refreshToken?: string
+  refreshExpiresInSeconds?: number
   player: PlayerResponse
 }
 
@@ -88,6 +90,20 @@ export function confirmEmail(email: string, code: string) {
   return request<AuthResponse>('/api/auth/confirm', {
     method: 'POST',
     body: JSON.stringify({ email, code }),
+  })
+}
+
+export function refresh(refreshToken: string) {
+  return request<AuthResponse>('/api/auth/refresh', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken }),
+  })
+}
+
+export function logout(refreshToken: string) {
+  return request<void>('/api/auth/logout', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken }),
   })
 }
 

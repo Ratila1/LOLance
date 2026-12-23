@@ -50,4 +50,17 @@ public class AuthController {
             @Parameter(schema = @Schema(format = "email")) @RequestParam String email) {
         authService.resendVerification(email);
     }
+
+    @PostMapping("/refresh")
+    public AuthDtos.AuthResponse refresh(@Valid @RequestBody AuthDtos.RefreshTokenRequest request,
+                                         HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return authService.refresh(request.refreshToken());
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@Valid @RequestBody AuthDtos.RefreshTokenRequest request) {
+        authService.logout(request.refreshToken());
+    }
 }
