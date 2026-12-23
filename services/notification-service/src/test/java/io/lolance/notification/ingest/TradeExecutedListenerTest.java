@@ -13,6 +13,8 @@ import io.lolance.notification.matching.SubscriptionMatchingServiceImpl;
 import io.lolance.notification.observability.LogMasker;
 import io.lolance.notification.observability.NotificationMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.lolance.notification.observability.NotificationMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -87,7 +89,9 @@ class TradeExecutedListenerTest {
                 mock(SentNotificationRepository.class),
                 publisher,
                 mock(TransactionTemplate.class),
-                new LogMasker()
+                new LogMasker(),
+                null,
+                new NotificationMetrics(new SimpleMeterRegistry())
         );
         var notification = new SendNotification(
                 "n2", UUID.randomUUID(), UUID.randomUUID(), 123L,

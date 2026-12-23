@@ -27,7 +27,7 @@ class TelegramBotPollerTest {
         var telegramProps = new NotificationProperties.Telegram(
                 "https://api.telegram.org", "token", "bot",
                 new NotificationProperties.Telegram.Polling(false), null);
-        var props = new NotificationProperties("telegram", null, telegramProps, null, null, null, null, null, null, null);
+        var props = new NotificationProperties("telegram", null, telegramProps, null, null, null, null, null, null, null, null);
         var poller = new TelegramBotPoller(apiClient, commandRouter, props, Duration.ZERO);
 
         Map<String, Object> update = Map.of(
@@ -64,7 +64,7 @@ class TelegramBotPollerTest {
         var telegramProps = new NotificationProperties.Telegram(
                 "https://api.telegram.org", "token", "bot",
                 new NotificationProperties.Telegram.Polling(false), null);
-        var props = new NotificationProperties("telegram", null, telegramProps, null, null, null, null, null, null, null);
+        var props = new NotificationProperties("telegram", null, telegramProps, null, null, null, null, null, null, null, null);
         var poller = new TelegramBotPoller(apiClient, commandRouter, props, Duration.ZERO);
 
         Map<String, Object> groupUpdate = Map.of(
@@ -89,7 +89,7 @@ class TelegramBotPollerTest {
         var telegramProps = new NotificationProperties.Telegram(
                 "https://api.telegram.org", "token", "bot",
                 new NotificationProperties.Telegram.Polling(false), null);
-        var props = new NotificationProperties("telegram", null, telegramProps, null, null, null, null, null, null, null);
+        var props = new NotificationProperties("telegram", null, telegramProps, null, null, null, null, null, null, null, null);
         var poller = new TelegramBotPoller(apiClient, commandRouter, props, Duration.ZERO);
 
         when(commandRouter.handleStart(any(String[].class), eq(777L), eq("alice")))

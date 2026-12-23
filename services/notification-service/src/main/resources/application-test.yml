@@ -27,6 +27,8 @@ notification:
       enabled: false
   rate-limit:
     enabled: false
+  market-price:
+    enabled: false
   security:
     validate-secrets: false
 
