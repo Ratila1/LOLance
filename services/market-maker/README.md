@@ -24,7 +24,7 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 | `EXCHANGE_URL` | `http://localhost:8081` | exchange-service base URL; must be an absolute `http(s)` URL (validated at startup) |
 | `MARKET_DATA_URL` | `http://localhost:8083` | market-data-service base URL; must be an absolute `http(s)` URL (validated at startup) |
 | `MM_API_KEY` | empty | market-maker API key, must equal exchange `BOOTSTRAP_MM_API_KEY`. Empty key is logged as a warning at startup, all authenticated calls then fail with 401 |
-| `MM_REFRESH_MS` | `250` | refresh loop period (fixed delay) |
+| `MM_REFRESH_MS` | `1000` | refresh loop period (fixed delay) |
 | `MM_INITIAL_DELAY_MS` | `1000` | delay before the first cycle |
 | `MM_SPREAD_MINOR` | `1` | distance between levels, minor units |
 | `MM_LEVELS` | `3` | BUY levels and SELL levels per ticker |
@@ -40,11 +40,11 @@ Everything is env-first; defaults are in `src/main/resources/application.yml`.
 | `MM_MAX_POSITION_PER_TICKER` | `20000` | position limit per ticker, shares; the side that would grow the position past it is not quoted (`0` = unlimited) |
 | `MM_HYPE_WINDOW` | `1m` | hype window passed to market-data; one of `1m`, `5m`, `15m`, `1h` (the windows market-data supports) |
 | `MM_HYPE_MAX_AGE_SECONDS` | `600` | hype samples older than this are ignored (quoted at the base price) |
-| `MM_CYCLE_BUDGET_MS` | `2000` | wall-clock budget for one whole cycle |
+| `MM_CYCLE_BUDGET_MS` | `25000` | wall-clock budget for one whole cycle |
 | `MM_CONNECT_TIMEOUT_MS` | `1000` | HTTP connect timeout |
 | `MM_REQUEST_TIMEOUT_MS` | `2000` | per-request timeout (capped further by the cycle budget) |
 | `MM_MAX_BACKOFF_SECONDS` | `30` | cap applied to `Retry-After` and to the retry backoff |
-| `MM_MAX_REQUESTS_PER_SECOND` | `48` | client-side request pacing, below the exchange's 50 rps limit for `MARKET_MAKER` |
+| `MM_MAX_REQUESTS_PER_SECOND` | `45` | client-side request pacing, below the exchange's 50 rps limit for `MARKET_MAKER` |
 | `MM_FAILURE_BACKOFF_MAX_SECONDS` | `60` | cap of the per-ticker exponential backoff after a failed reprice |
 | `MM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `5` | consecutive failures within the window that trip the circuit breaker open |
 | `MM_CIRCUIT_BREAKER_WINDOW_MS` | `60000` | time window (ms) for counting failures toward the circuit breaker threshold |
@@ -126,12 +126,6 @@ One cycle (all calls share one budget, `MM_CYCLE_BUDGET_MS`):
    long-only. If cancelling any old quote fails (other than 404/409 "already gone"), placement is
    skipped and the ticker backs off, so replacement orders are never stacked next to surviving old
    ones.
-For universes of 10+ tickers the engine takes the fast path: one `GET /api/orders/open` read,
-cross-ticker cancel batches and cross-ticker place batches of up to 100 items issued in parallel
-virtual threads (bounded by the shared 48 rps pacer), and one global 90% bid budget. A full
-312-ticker sweep is ~16 cancel-batch + ~19 place-batch calls plus a handful of reads, fitting
-inside the 2s cycle budget instead of spending two HTTP calls per ticker sequentially.
-
 7. Tickers are selected oldest-attempt-first (`lastAttemptNanos`), with incomplete books first on
    ties. A ticker that was just processed moves to the back, so a cycle that hits its budget or rate
    limit never starves the same tail of the ticker list. Only 90% of the cash balance is distributed

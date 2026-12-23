@@ -194,10 +194,6 @@ public class ExchangeClient {
      * exchange that keeps returning full pages until the deadline fails the cycle with
      * {@code Deadline.Exceeded} instead of hiding orders.</p>
      */
-    public List<Order> listAllOpenOrders(Deadline deadline) {
-        return parseList(execute("GET", "/api/orders/open", null, null, deadline), "open orders");
-    }
-
     public List<Order> listOpenOrders(Deadline deadline) {
         List<Order> orders = new ArrayList<>();
         for (String status : List.of("OPEN", "PARTIALLY_FILLED")) {

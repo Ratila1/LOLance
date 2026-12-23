@@ -113,12 +113,6 @@ public class ExchangeController {
         return tradingService.listOrders(player.id(), status, ticker, page, size);
     }
 
-    @GetMapping("/orders/open")
-    public List<ExchangeDtos.OrderResponse> listOpenOrders(@AuthenticationPrincipal PlayerPrincipal principal) {
-        Player player = requirePlayer(principal);
-        return tradingService.listOpenOrders(player.id());
-    }
-
     @GetMapping("/orders/{orderId}")
     public ExchangeDtos.OrderResponse getOrder(
             @AuthenticationPrincipal PlayerPrincipal principal,

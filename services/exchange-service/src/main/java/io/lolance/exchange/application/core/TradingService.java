@@ -296,13 +296,6 @@ public class TradingService {
         return results;
     }
 
-    public List<ExchangeDtos.OrderResponse> listOpenOrders(UUID playerId) {
-        if (playerId == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "playerId is required");
-        }
-        return orderRepository.findOpenByPlayer(playerId).stream().map(this::toOrderResponse).toList();
-    }
-
     public List<ExchangeDtos.OrderResponse> listOrders(UUID playerId, String status, String ticker, int page, int size) {
         OrderStatus st = parseStatusFilter(status);
         int safeSize = Math.min(Math.max(size, 1), 100);

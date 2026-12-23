@@ -346,67 +346,6 @@ class QuotingEngineTest {
     }
 
     @Test
-    void largeUniverseUsesSingleOpenOrdersReadAndCrossTickerBatchPlace() {
-        int count = 12;
-        StringBuilder instruments = new StringBuilder("[");
-        StringBuilder positions = new StringBuilder();
-        StringBuilder hype = new StringBuilder("{\"window\":\"1m\",\"items\":[");
-        for (int i = 0; i < count; i++) {
-            String ticker = "T" + String.format("%02d", i);
-            if (i > 0) {
-                instruments.append(',');
-                positions.append(',');
-                hype.append(',');
-            }
-            instruments.append("""
-                    {"ticker":"%s","memeId":"22222222-2222-2222-2222-222222222222",
-                     "status":"TRADING","lastPriceMinor":120,"initialPriceMinor":120,
-                     "totalShares":10000,"listedAt":"2026-12-09T10:00:00Z"}""".formatted(ticker));
-            positions.append("""
-                    {"ticker":"%s","quantity":1000,"reservedQuantity":0,"avgPriceMinor":120}""".formatted(ticker));
-            hype.append("""
-                    {"ticker":"%s","window":"1m","index":0.0,"velocity":1.0,
-                     "computedAt":"2026-12-09T10:10:00Z"}""".formatted(ticker));
-        }
-        instruments.append(']');
-        hype.append("]}");
-
-        API.stubFor(get(urlPathEqualTo("/api/instruments")).willReturn(okJson(instruments.toString())));
-        API.stubFor(get(urlPathEqualTo("/api/orders/open")).willReturn(okJson("[]")));
-        API.stubFor(get(urlPathEqualTo("/api/portfolio")).willReturn(okJson("""
-                {"playerId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","displayName":"market-maker",
-                 "balanceMinor":100000000,"reservedMinor":0,"positions":[%s]}
-                """.formatted(positions))));
-        API.stubFor(get(urlPathEqualTo("/api/hype")).willReturn(okJson(hype.toString())));
-        StringBuilder results = new StringBuilder("[");
-        for (int i = 0; i < count * 2; i++) {
-            if (i > 0) {
-                results.append(',');
-            }
-            results.append("""
-                    {"index":%d,"success":true,"order":%s,"errorCode":null,"errorMessage":null}"""
-                    .formatted(i, PLACED_ORDER_JSON));
-        }
-        results.append(']');
-        API.stubFor(post(urlEqualTo("/api/orders/batch")).willReturn(
-                aResponse().withStatus(200)
-                        .withHeader("Content-Type", "application/json")
-                        .withBody(results.toString())));
-
-        engine().runCycle();
-
-        API.verify(1, getRequestedFor(urlPathEqualTo("/api/orders/open")));
-        API.verify(0, getRequestedFor(urlPathEqualTo("/api/orders")));
-        API.verify(1, postRequestedFor(urlEqualTo("/api/orders/batch")));
-        API.verify(0, postRequestedFor(urlEqualTo("/api/orders")));
-        API.verify(0, deleteRequestedFor(anyUrl()));
-        assertThat(registry.get("mm.orders.placed")
-                .tags("side", "BUY", "result", "success").counter().count()).isEqualTo((double) count);
-        assertThat(registry.get("mm.orders.placed")
-                .tags("side", "SELL", "result", "success").counter().count()).isEqualTo((double) count);
-    }
-
-    @Test
     void multiLevelRepriceUsesSingleBatchPlaceCall() {
         stubQuotedTicker("[]", "[]");
         API.stubFor(post(urlEqualTo("/api/orders/batch")).willReturn(
