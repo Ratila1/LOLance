@@ -3,6 +3,7 @@
 Биржа мемов (выпускной проект Java-курса). Торгуем мемами как акциями за виртуальную валюту HYP.
 
 - Спецификация: [`docs/LOLance-spec.md`](docs/LOLance-spec.md)
+- Архитектурный обзор: [`docs/architecture-review.md`](docs/architecture-review.md)
 - Исходное ТЗ: [`docs/MemeX-TZ.pdf`](docs/MemeX-TZ.pdf)
 
 ## Структура
@@ -12,23 +13,29 @@ contracts/          # общие контракты: Kafka events, OpenAPI, Grap
 libs/               # shared libraries (security-starter)
 services/           # микросервисы
   exchange-service/
-  meme-service/
+  memeservice/
   market-data-service/
   notification-service/
   graphql-bff/
   market-maker/
   crowd-simulator/
   meme-source/
+  meme-starter/
   hype-news/
   web-ui/
-bot-starter/        # Bot.java (один файл, java Bot.java)
-load-tests/         # Gatling
+load-tests/         # k6 / нагрузочные тесты
 deploy/             # docker-compose, infra configs, grafana
-docs/               # spec, ADR, postmortems
+docs/               # spec, ADR, postmortems, architecture-review
 scripts/            # helper/chaos scripts
 feature/            # ветки/работа по фичам (папка для организации)
 fix/                # ветки/работа по фиксам (папка для организации)
 ```
+
+## CI
+
+Все Gradle-джобы в `.github/workflows/` запускаются через [`.github/gradle-retry.sh`](.github/gradle-retry.sh), который:
+- подключает init-скрипт [`.github/maven-central-mirror.init.gradle`](.github/maven-central-mirror.init.gradle) с зеркалом Google Maven Central (с фолбэком на `mavenCentral()`), чтобы не ловить `HTTP 429` от `repo.maven.apache.org` при параллельном запуске с холодным кэшем;
+- при транзиентных `HTTP 429` делает ретраи с экспоненциальным backoff и jitter.
 
 ## Ветки и PR
 

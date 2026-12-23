@@ -72,6 +72,12 @@ export function UpgraderGame({
   const stakeMinor = Math.round(stakeMajor * 100)
   const potentialPayout = Math.floor((stakeMinor * targetMultiplierBps) / 10_000)
   const canBet = !spinning && stakeMinor >= minStakeMinor && stakeMinor <= maxStakeMinor && stakeMinor <= availableMinor
+  const upgraderWinClass =
+    !spinning && lastRound?.won
+      ? lastRound.multiplierBps >= 100_000
+        ? ' mg-upgrader-wrap--jackpot'
+        : ' mg-upgrader-wrap--win'
+      : ''
 
   async function handleSpin() {
     if (!canBet) return
@@ -120,7 +126,7 @@ export function UpgraderGame({
           <span className="mg-poster-tag mg-poster-tag--lime">RTP {(rtpBps / 100).toFixed(0)}%</span>
         </div>
 
-        <div className="mg-upgrader-wrap">
+        <div className={`mg-upgrader-wrap${upgraderWinClass}`}>
           <svg className="mg-upgrader-svg" viewBox="0 0 280 280" role="img" aria-label="Колесо апгрейдера">
             <circle cx="140" cy="140" r="126" fill="#201637" />
             <circle cx="140" cy="140" r="110" fill="none" stroke="#3a2d57" strokeWidth="26" />

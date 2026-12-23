@@ -10,6 +10,7 @@ import {
   type TrendPhaseType,
 } from '@/api/memes'
 import { CloseIcon } from '@/components/ui/icons'
+import { MemeLightbox } from '@/components/ui/MemeLightbox'
 import { MemeStage } from '@/components/ui/MemeStage'
 import { useAuth } from '@/store/AuthContext'
 import { formatInt } from '@/utils/format'
@@ -73,6 +74,7 @@ export function MemeDetailModal({
   const [error, setError] = useState<string | null>(null)
   const [authPrompt, setAuthPrompt] = useState<string | null>(null)
   const [submittingReaction, setSubmittingReaction] = useState<'like' | 'repost' | null>(null)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const inFlightReactionRef = useRef(false)
   const [localLiked, setLocalLiked] = useState(() =>
     loadUserReactionIds(user?.playerId, 'likes').has(meme.id),
@@ -188,7 +190,13 @@ export function MemeDetailModal({
   }
 
   return (
-    <Dialog className="social-modal" labelledBy="meme-detail-title" onClose={onClose} sheet>
+    <Dialog
+      className="social-modal"
+      labelledBy="meme-detail-title"
+      onClose={onClose}
+      closeOnEscape={!lightboxOpen}
+      sheet
+    >
         <div className="social-modal__head">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <span className="tag">МЕМ · {current.ticker}</span>
@@ -208,7 +216,15 @@ export function MemeDetailModal({
         </div>
 
         <div className="social-modal__media">
-          <MemeStage src={current.imageUrl} alt={current.title} />
+          <button
+            type="button"
+            className="meme-media-zoom-btn"
+            aria-label={`Открыть мем «${current.title}» на весь экран`}
+            title="Открыть на весь экран"
+            onClick={() => setLightboxOpen(true)}
+          >
+            <MemeStage src={current.imageUrl} alt={current.title} />
+          </button>
         </div>
 
         <div>
@@ -330,6 +346,13 @@ export function MemeDetailModal({
             </div>
           </div>
         )}
+      {lightboxOpen && (
+        <MemeLightbox
+          src={current.imageUrl}
+          alt={current.title}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </Dialog>
   )
 }

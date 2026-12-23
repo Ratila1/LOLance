@@ -1,0 +1,32 @@
+// Prefer Google's Maven Central mirror in CI to avoid HTTP 429 rate limits
+// from repo.maven.apache.org when parallel Gradle jobs run with cold caches.
+// Any originally declared mavenCentral() repository remains as a fallback.
+final String MIRROR_URL = "https://maven-central.storage-download.googleapis.com/maven2/"
+
+def addMirror = { RepositoryHandler repos ->
+    def alreadyAdded = repos.any { repo ->
+        repo instanceof MavenArtifactRepository &&
+            repo.url.toString().startsWith(MIRROR_URL)
+    }
+    if (!alreadyAdded) {
+        repos.maven {
+            name = "GoogleMavenCentralMirror"
+            url = uri(MIRROR_URL)
+        }
+    }
+}
+
+gradle.settingsEvaluated { settings ->
+    def pluginRepos = settings.pluginManagement.repositories
+    boolean hadNoPluginRepos = pluginRepos.isEmpty()
+    addMirror(pluginRepos)
+    if (hadNoPluginRepos) {
+        pluginRepos.gradlePluginPortal()
+    }
+    addMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+gradle.beforeProject { project ->
+    addMirror(project.buildscript.repositories)
+    addMirror(project.repositories)
+}

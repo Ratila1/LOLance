@@ -6,6 +6,7 @@ import { MemeDetailModal } from '@/components/social/MemeDetailModal'
 import { PublishMemeModal } from '@/components/social/PublishMemeModal'
 import { ButtonLink } from '@/components/ui/Button'
 import { ArrowRight, SearchIcon } from '@/components/ui/icons'
+import { MemeLightbox } from '@/components/ui/MemeLightbox'
 import { MemeStage } from '@/components/ui/MemeStage'
 import { Reveal } from '@/components/ui/Reveal'
 import { useSlidingIndicator } from '@/components/ui/useSlidingIndicator'
@@ -118,6 +119,7 @@ export default function SocialPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [authRequiredPrompt, setAuthRequiredPrompt] = useState(false)
   const [selectedMeme, setSelectedMeme] = useState<MemeApiItem | null>(null)
+  const [lightboxMeme, setLightboxMeme] = useState<{ src: string; alt: string } | null>(null)
   const [publishOpen, setPublishOpen] = useState(false)
   const loadMoreTriggerRef = useRef<HTMLDivElement | null>(null)
   const [likedIds, setLikedIds] = useState<Set<string>>(() =>
@@ -455,7 +457,15 @@ export default function SocialPage() {
         </div>
 
         <div className="meme-feed-card__media">
-          <MemeStage src={meme.imageUrl} alt={meme.title} loading="lazy" />
+          <button
+            type="button"
+            className="meme-media-zoom-btn"
+            aria-label={`Открыть мем «${meme.title}» на весь экран`}
+            title="Открыть на весь экран"
+            onClick={() => setLightboxMeme({ src: meme.imageUrl, alt: meme.title })}
+          >
+            <MemeStage src={meme.imageUrl} alt={meme.title} loading="lazy" />
+          </button>
         </div>
 
         <h3 className="meme-feed-card__title">{meme.title}</h3>
@@ -617,7 +627,17 @@ export default function SocialPage() {
               <Reveal>
                 <article className="card card--pink featured-meme">
                   <div className="featured-meme__media">
-                    <MemeStage src={featuredMeme.imageUrl} alt={featuredMeme.title} />
+                    <button
+                      type="button"
+                      className="meme-media-zoom-btn"
+                      aria-label={`Открыть мем «${featuredMeme.title}» на весь экран`}
+                      title="Открыть на весь экран"
+                      onClick={() =>
+                        setLightboxMeme({ src: featuredMeme.imageUrl, alt: featuredMeme.title })
+                      }
+                    >
+                      <MemeStage src={featuredMeme.imageUrl} alt={featuredMeme.title} />
+                    </button>
                   </div>
                   <div className="featured-meme__body">
                     <span className="tag">МЕМ · {featuredMeme.ticker}</span>
@@ -772,6 +792,14 @@ export default function SocialPage() {
             })
             setStatusMessage(`Мем «${created.title}» опубликован!`)
           }}
+        />
+      )}
+
+      {lightboxMeme && (
+        <MemeLightbox
+          src={lightboxMeme.src}
+          alt={lightboxMeme.alt}
+          onClose={() => setLightboxMeme(null)}
         />
       )}
     </>

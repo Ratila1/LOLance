@@ -101,6 +101,12 @@ export function SlotsGame({
 
   const stakeMinor = Math.round(stakeMajor * 100)
   const canBet = !busy && stakeMinor >= minStakeMinor && stakeMinor <= maxStakeMinor && stakeMinor <= availableMinor
+  const slotsWinClass =
+    !busy && lastRound?.won
+      ? lastRound.multiplierBps >= 100_000
+        ? ' mg-slots-machine--jackpot'
+        : ' mg-slots-machine--win'
+      : ''
 
   async function handleSpin() {
     if (!canBet) return
@@ -176,7 +182,7 @@ export function SlotsGame({
           <span className="mg-poster-tag mg-poster-tag--lavender">RTP ~94.8%</span>
         </div>
 
-        <div className="mg-slots-machine">
+        <div className={`mg-slots-machine${slotsWinClass}`}>
           <div className="mg-slots-marquee">
             <span>★ 777 ★</span>
             <span>ВИШНИ</span>
