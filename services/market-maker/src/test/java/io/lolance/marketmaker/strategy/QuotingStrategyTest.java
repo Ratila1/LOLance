@@ -290,4 +290,29 @@ class QuotingStrategyTest {
         assertThat(plan.bids()).containsExactly(new QuoteLevel(999, 1));
         assertThat(plan.asks()).isEmpty();
     }
+
+    @Test
+    void bidLevelsAreCappedByCashBudgetWithoutShrinkingAsks() {
+        QuotingStrategy strategy = strategy(1, 3, 100, 0.0, 10.0, 1);
+
+        QuotePlan plan = strategy.plan("STONKS", 100, 0.0, 1.0, 1000, 1000, 20_000, 10_500);
+
+        assertThat(plan.bids()).containsExactly(
+                new QuoteLevel(99, 100),
+                new QuoteLevel(98, 5));
+        assertThat(plan.asks()).containsExactly(
+                new QuoteLevel(101, 100),
+                new QuoteLevel(102, 100),
+                new QuoteLevel(103, 100));
+    }
+
+    @Test
+    void zeroCashBudgetStillQuotesAsks() {
+        QuotingStrategy strategy = strategy(1, 3, 100, 0.0, 10.0, 1);
+
+        QuotePlan plan = strategy.plan("STONKS", 100, 0.0, 1.0, 1000, 1000, 20_000, 0);
+
+        assertThat(plan.bids()).isEmpty();
+        assertThat(plan.asks()).hasSize(3);
+    }
 }

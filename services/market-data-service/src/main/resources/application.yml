@@ -39,6 +39,10 @@ market:
     username: ${CLICKHOUSE_USER:default}
     password: ${CLICKHOUSE_PASSWORD:}
   exchange-url: ${EXCHANGE_URL:http://localhost:8081}
+  fees:
+    # Symmetric per-side fee, matching exchange.fees.maker-bps and taker-bps defaults (10 bps each).
+    # Delisting settlements are not charged a fee by the exchange and are excluded from this fee.
+    bps: ${MARKET_FEE_BPS:10}
   hype:
     view: 1
     like: 5
