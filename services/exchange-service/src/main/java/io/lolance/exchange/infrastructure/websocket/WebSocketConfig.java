@@ -10,6 +10,8 @@ import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 import org.springframework.web.socket.server.standard.ServletServerContainerFactoryBean;
 
+import java.util.Arrays;
+
 @Configuration
 @EnableWebSocket
 public class WebSocketConfig {
@@ -51,17 +53,28 @@ public class WebSocketConfig {
     @Bean
     public WebSocketConfigurer webSocketConfigurer() {
         return registry -> {
+            // Mirror CorsConfig: wildcard entries are origin patterns, not literals.
+            String[] exactOrigins = Arrays.stream(allowedOrigins)
+                    .filter(origin -> !origin.contains("*"))
+                    .toArray(String[]::new);
+            String[] originPatterns = Arrays.stream(allowedOrigins)
+                    .filter(origin -> origin.contains("*"))
+                    .toArray(String[]::new);
+
             registry.addHandler(orderBookWebSocketHandler, "/ws/orderbook/{ticker}")
                     .addInterceptors(authInterceptor())
-                    .setAllowedOrigins(allowedOrigins);
+                    .setAllowedOrigins(exactOrigins)
+                    .setAllowedOriginPatterns(originPatterns);
 
             registry.addHandler(tradesWebSocketHandler, "/ws/trades/{ticker}")
                     .addInterceptors(authInterceptor())
-                    .setAllowedOrigins(allowedOrigins);
+                    .setAllowedOrigins(exactOrigins)
+                    .setAllowedOriginPatterns(originPatterns);
 
             registry.addHandler(userOrdersWebSocketHandler, "/ws/orders")
                     .addInterceptors(authInterceptor())
-                    .setAllowedOrigins(allowedOrigins);
+                    .setAllowedOrigins(exactOrigins)
+                    .setAllowedOriginPatterns(originPatterns);
             // Session-count limit: the servlet container offers no per-endpoint session
             // cap via ServletServerContainerFactoryBean; left as a follow-up rather than
             // building a bespoke gate. The bounded per-session dispatcher queue already
