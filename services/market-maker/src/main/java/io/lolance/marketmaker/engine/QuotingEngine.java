@@ -68,6 +68,8 @@ public class QuotingEngine {
     private final AtomicInteger rotation = new AtomicInteger();
     private final Instant startedAt;
     private volatile boolean inventoryLoaded;
+    private volatile long cashBalanceMinor;
+    private volatile long cashReservedMinor;
 
     public QuotingEngine(ExchangeClient exchange,
                          MarketDataClient marketData,
@@ -149,6 +151,13 @@ public class QuotingEngine {
             return;
         }
 
+        // Keep a 1% global cash safety margin and share the rest across tickers. Each ticker's
+        // budget excludes reservations of other tickers via the cycle-local free-cash pool, so a
+        // single high-priced meme can never consume everyone else's bid capacity.
+        long spendableTotalMinor = Math.max(0L, cashBalanceMinor) / 100L * 99L;
+        long perTickerBudgetMinor = tickers.isEmpty() ? 0L : spendableTotalMinor / tickers.size();
+        CashPool cashPool = new CashPool(Math.max(0L, cashBalanceMinor - Math.max(0L, cashReservedMinor)));
+
         // Leave most of the cycle for placing and cancelling orders.
         var hypeDeadline = Deadline.after(deadline.remaining().dividedBy(3), time);
         Map<String, MarketDataClient.HypeSignal> hypeByTicker = marketData.fetchHype(tickers, hypeDeadline);
@@ -156,22 +165,30 @@ public class QuotingEngine {
             log.warn("reason=hype_unavailable tickers={} fallback_hype=0", tickers.size());
         }
 
-        // Rotate first so quiet tickers never starve, then prioritize tickers with active hype so
-        // hype spikes are repriced immediately instead of waiting behind hundreds of idle memes.
+        // Rotate first so quiet tickers never starve. Then recover incomplete books first (a side
+        // with no open quote is not tradable), and within each group prioritize active hype so
+        // hype spikes are repriced immediately instead of waiting behind idle memes.
         int size = tickers.size();
         int start = size == 0 ? 0 : Math.floorMod(rotation.getAndIncrement(), size);
         List<String> ordered = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
             ordered.add(tickers.get((start + i) % size));
         }
-        ordered.sort((a, b) -> Double.compare(
-                hypeByTicker.getOrDefault(b, MarketDataClient.HypeSignal.ZERO).index(),
-                hypeByTicker.getOrDefault(a, MarketDataClient.HypeSignal.ZERO).index()));
+        ordered.sort((a, b) -> {
+            boolean completeA = hasBothQuoteSides(openByTicker.getOrDefault(a, List.of()));
+            boolean completeB = hasBothQuoteSides(openByTicker.getOrDefault(b, List.of()));
+            if (completeA != completeB) {
+                return completeA ? 1 : -1;
+            }
+            return Double.compare(
+                    hypeByTicker.getOrDefault(b, MarketDataClient.HypeSignal.ZERO).index(),
+                    hypeByTicker.getOrDefault(a, MarketDataClient.HypeSignal.ZERO).index());
+        });
         for (String ticker : ordered) {
             quoteTicker(ticker, byTicker.get(ticker),
                     hypeByTicker.getOrDefault(ticker, MarketDataClient.HypeSignal.ZERO),
                     openByTicker.getOrDefault(ticker, List.of()),
-                    deadline);
+                    deadline, perTickerBudgetMinor, cashPool);
         }
     }
 
@@ -192,7 +209,9 @@ public class QuotingEngine {
                              Instrument instrument,
                              MarketDataClient.HypeSignal hypeSignal,
                              List<Order> openOrders,
-                             Deadline deadline) {
+                             Deadline deadline,
+                             long perTickerBudgetMinor,
+                             CashPool cashPool) {
         TickerState state = states.get(ticker);
         if (state != null && state.retryAfterNanos() > time.nanoTime()) {
             log.debug("ticker={} reason=quote_backoff failures={}", ticker, state.failures());
@@ -206,13 +225,19 @@ public class QuotingEngine {
         try {
             long position = positions.getOrDefault(ticker, 0L);
             long sellable = sellablePositions.getOrDefault(ticker, 0L);
+            // Existing bids on this ticker will be released before replacement, so include their
+            // conservative reservation when deciding whether the resting quote already matches.
+            long releasedByTicker = openBuyCostMinor(openOrders);
+            long tickerBudgetMinor = Math.min(perTickerBudgetMinor,
+                    addClamped(cashPool.available(), releasedByTicker));
             QuotePlan plan = strategy.plan(ticker, instrument.basePriceMinor(),
                     hypeSignal.index(), hypeSignal.velocity(), position, sellable,
-                    maxPositionPerTicker);
+                    maxPositionPerTicker, tickerBudgetMinor);
             if (plan.isEmpty()) {
                 log.warn("ticker={} reason=no_quotable_levels fair={} position={}", ticker, plan.fairPriceMinor(), position);
                 List<String> clearedIds = new ArrayList<>();
                 CancelResult cleared = cancelQuotes(openOrders, deadline, Set.of(), clearedIds);
+                cashPool.release(cleared.releasedBuyMinor());
                 if (cleared.failure() != null) {
                     recordQuotingFailure(ticker, state, plan.fairPriceMinor(), clearedIds, cleared.failure());
                 } else {
@@ -245,29 +270,34 @@ public class QuotingEngine {
             List<String> trackedOrderIds = new ArrayList<>();
             AtomicReference<PendingLevel> inFlight = new AtomicReference<>();
             CancelResult cancelResult = cancelQuotes(openOrders, deadline, knownOrderIds, trackedOrderIds);
+            cashPool.release(cancelResult.releasedBuyMinor());
             int cancelled = cancelResult.cancelled();
             if (cancelResult.failure() != null) {
                 // The old quotes are still live; placing a replacement plan would duplicate them.
                 recordQuotingFailure(ticker, state, plan.fairPriceMinor(), trackedOrderIds, cancelResult.failure());
                 return;
             }
+            QuotePlan placementPlan = strategy.plan(ticker, instrument.basePriceMinor(),
+                    hypeSignal.index(), hypeSignal.velocity(), position, sellable,
+                    maxPositionPerTicker, Math.min(perTickerBudgetMinor, cashPool.available()));
             PlaceResult placed;
             try {
-                placed = place(ticker, plan, deadline, trackedOrderIds, inFlight);
+                placed = place(ticker, placementPlan, deadline, trackedOrderIds, inFlight);
             } catch (RuntimeException e) {
                 if (!trackedOrderIds.isEmpty() || inFlight.get() != null) {
                     // Record orders already placed/kept plus any single POST whose response timed out
                     // after sending, so the next cycle does not treat our own resting quote as foreign.
-                    states.put(ticker, new TickerState(plan.fairPriceMinor(), List.copyOf(trackedOrderIds),
+                    states.put(ticker, new TickerState(placementPlan.fairPriceMinor(), List.copyOf(trackedOrderIds),
                             failuresOf(state), 0L, inFlight.get()));
                 }
                 throw e;
             }
-            states.put(ticker, new TickerState(plan.fairPriceMinor(), placed.orderIds(),
+            cashPool.spend(placed.buyCashSpentMinor());
+            states.put(ticker, new TickerState(placementPlan.fairPriceMinor(), placed.orderIds(),
                     placed.failure() == null ? 0 : failuresOf(state), 0L, inFlight.get()));
 
             log.info("ticker={} reason={} fair={} position={} cancelled={} placed={} failed={}",
-                    ticker, reason, plan.fairPriceMinor(), position, cancelled,
+                    ticker, reason, placementPlan.fairPriceMinor(), position, cancelled,
                     placed.orderIds().size(), placed.failure() == null ? "none" : placed.failure().code());
 
             if (placed.failure() instanceof ExchangeApiException.RateLimited limited) {
@@ -331,6 +361,7 @@ public class QuotingEngine {
     private CancelResult cancelQuotes(List<Order> openOrders, Deadline deadline,
                                       Set<String> knownOrderIds, List<String> survivingIds) {
         int cancelled = 0;
+        long releasedBuyMinor = 0L;
         ExchangeApiException failure = null;
         for (Order order : openOrders) {
             if (order.orderId() == null || order.orderId().isBlank()) {
@@ -339,6 +370,10 @@ public class QuotingEngine {
             try {
                 exchange.cancelOrder(order.orderId(), deadline);
                 cancelled++;
+                if (order.side() == Side.BUY) {
+                    releasedBuyMinor = addClamped(releasedBuyMinor,
+                            QuotingStrategy.estimatedBuyCostMinor(order.priceOrZero(), remainingQuantity(order)));
+                }
             } catch (ExchangeApiException.RateLimited e) {
                 throw e;
             } catch (ExchangeApiException.Unauthorized e) {
@@ -355,21 +390,33 @@ public class QuotingEngine {
                 }
             }
         }
-        return new CancelResult(cancelled, failure);
+        return new CancelResult(cancelled, releasedBuyMinor, failure);
     }
 
-    /** Places every level of the plan, stopping at the first failure, and reports what was placed. */
+    /**
+     * Places every level of the plan. A business rejection of the bid side (typically
+     * INSUFFICIENT_FUNDS) must not hide the ask side: sells are equally needed for liquidity.
+     * Transport/rate-limit failures still stop the ticker immediately.
+     */
     private PlaceResult place(String ticker, QuotePlan plan, Deadline deadline,
                               List<String> orderIds, AtomicReference<PendingLevel> inFlight) {
-        ExchangeApiException failure = placeSide(ticker, Side.BUY, plan.bids(), deadline, orderIds, inFlight);
-        if (failure == null) {
-            failure = placeSide(ticker, Side.SELL, plan.asks(), deadline, orderIds, inFlight);
+        SideResult bids = placeSide(ticker, Side.BUY, plan.bids(), deadline, orderIds, inFlight);
+        ExchangeApiException failure = bids.failure();
+        if (failure == null || failure instanceof ExchangeApiException.Unprocessable) {
+            SideResult asks = placeSide(ticker, Side.SELL, plan.asks(), deadline, orderIds, inFlight);
+            ExchangeApiException askFailure = asks.failure();
+            if (failure == null) {
+                failure = askFailure;
+            } else if (askFailure != null && !(askFailure instanceof ExchangeApiException.Unprocessable)) {
+                failure = askFailure;
+            }
         }
-        return new PlaceResult(List.copyOf(orderIds), failure);
+        return new PlaceResult(List.copyOf(orderIds), failure, bids.spentMinor());
     }
 
-    private ExchangeApiException placeSide(String ticker, Side side, List<QuoteLevel> levels, Deadline deadline,
-                                           List<String> orderIds, AtomicReference<PendingLevel> inFlight) {
+    private SideResult placeSide(String ticker, Side side, List<QuoteLevel> levels, Deadline deadline,
+                                 List<String> orderIds, AtomicReference<PendingLevel> inFlight) {
+        long spentMinor = 0L;
         for (QuoteLevel level : levels) {
             PendingLevel attempt = new PendingLevel(side, level.priceMinor(), level.quantity(), time.now());
             inFlight.set(attempt);
@@ -380,6 +427,10 @@ public class QuotingEngine {
                         deadline);
                 inFlight.set(null);
                 metrics.orderPlaced(side, "success");
+                if (side == Side.BUY) {
+                    spentMinor = addClamped(spentMinor,
+                            QuotingStrategy.estimatedBuyCostMinor(level.priceMinor(), level.quantity()));
+                }
                 if (order != null && order.orderId() != null && !order.orderId().isBlank()) {
                     orderIds.add(order.orderId());
                 }
@@ -388,10 +439,10 @@ public class QuotingEngine {
                     inFlight.set(null);
                 }
                 metrics.orderPlaced(side, "error");
-                return e;
+                return new SideResult(e, spentMinor);
             }
         }
-        return null;
+        return new SideResult(null, spentMinor);
     }
 
     private void onQuotingFailure(String ticker, ExchangeApiException e) {
@@ -442,6 +493,8 @@ public class QuotingEngine {
             log.warn("reason=inventory_unavailable code={} kept=previous loaded={}", e.code(), inventoryLoaded);
             return inventoryLoaded;
         }
+        cashBalanceMinor = Math.max(0L, portfolio.balanceMinor() == null ? 0L : portfolio.balanceMinor());
+        cashReservedMinor = Math.max(0L, portfolio.reservedMinor() == null ? 0L : portfolio.reservedMinor());
         Map<String, Long> quantities = portfolio.quantitiesByTicker();
         Map<String, Long> available = portfolio.availableQuantitiesByTicker();
         Map<String, Long> reserved = portfolio.reservedQuantitiesByTicker();
@@ -541,6 +594,25 @@ public class QuotingEngine {
         }
     }
 
+    private static boolean hasBothQuoteSides(List<Order> openOrders) {
+        boolean bid = false;
+        boolean ask = false;
+        for (Order order : openOrders) {
+            if (order == null || !order.isOpen()) {
+                continue;
+            }
+            if (order.side() == Side.BUY) {
+                bid = true;
+            } else if (order.side() == Side.SELL) {
+                ask = true;
+            }
+            if (bid && ask) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static List<String> idsOf(List<Order> orders) {
         return orders.stream()
                 .map(Order::orderId)
@@ -550,6 +622,39 @@ public class QuotingEngine {
 
     private static int failuresOf(TickerState state) {
         return state == null ? 0 : state.failures();
+    }
+
+    private static long openBuyCostMinor(List<Order> openOrders) {
+        long total = 0L;
+        for (Order order : openOrders) {
+            if (order == null || order.side() != Side.BUY) {
+                continue;
+            }
+            long remaining = remainingQuantity(order);
+            if (remaining > 0) {
+                total = addClamped(total, QuotingStrategy.estimatedBuyCostMinor(order.priceOrZero(), remaining));
+            }
+        }
+        return total;
+    }
+
+    private static long remainingQuantity(Order order) {
+        if (order == null || order.quantity() == null) {
+            return 0L;
+        }
+        long quantity = Math.max(0L, order.quantity());
+        long filled = Math.max(0L, order.filled());
+        return Math.max(0L, quantity - filled);
+    }
+
+    private static long addClamped(long left, long right) {
+        if (right <= 0) {
+            return left;
+        }
+        if (left > Long.MAX_VALUE - right) {
+            return Long.MAX_VALUE;
+        }
+        return left + right;
     }
 
     private ReentrantLock lockFor(String ticker) {
@@ -567,9 +672,41 @@ public class QuotingEngine {
         }
     }
 
-    private record CancelResult(int cancelled, ExchangeApiException failure) {
+    private record CancelResult(int cancelled, long releasedBuyMinor, ExchangeApiException failure) {
     }
 
-    private record PlaceResult(List<String> orderIds, ExchangeApiException failure) {
+    private record PlaceResult(List<String> orderIds, ExchangeApiException failure, long buyCashSpentMinor) {
+    }
+
+    private record SideResult(ExchangeApiException failure, long spentMinor) {
+    }
+
+    /**
+     * Cycle-local view of unreserved cash. Successful cancels credit the conservative reservation
+     * they free; successful bid placements debit the same conservative cost. Both are estimates in
+     * the conservative direction, so bidding never promises more than the portfolio free balance.
+     */
+    private static final class CashPool {
+        private long availableMinor;
+
+        CashPool(long availableMinor) {
+            this.availableMinor = Math.max(0L, availableMinor);
+        }
+
+        long available() {
+            return availableMinor;
+        }
+
+        void release(long amountMinor) {
+            if (amountMinor > 0) {
+                availableMinor = addClamped(availableMinor, amountMinor);
+            }
+        }
+
+        void spend(long amountMinor) {
+            if (amountMinor > 0) {
+                availableMinor = amountMinor >= availableMinor ? 0L : availableMinor - amountMinor;
+            }
+        }
     }
 }

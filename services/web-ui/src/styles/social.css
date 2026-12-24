@@ -31,7 +31,6 @@
 .social-search input {
   width: 100%;
   border: 0;
-  outline: none;
   background: transparent;
   font-family: var(--font-body);
   font-size: 0.9rem;
@@ -52,19 +51,16 @@
 
 .featured-meme__media {
   border: var(--border-strong);
-  background: var(--color-cream);
+  background: var(--color-plum);
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   max-height: 420px;
 }
 
-.featured-meme__media img {
+.featured-meme__media .meme-stage {
   width: 100%;
-  max-height: 420px;
-  object-fit: contain;
-  display: block;
+  height: 100%;
 }
 
 .featured-meme__body {
@@ -149,19 +145,61 @@
 
 .meme-feed-card__media {
   border: var(--border-strong);
-  background: var(--color-cream);
+  background: var(--color-plum);
   aspect-ratio: 4 / 3;
   overflow: hidden;
+}
+
+.meme-feed-card__media .meme-stage {
+  width: 100%;
+  height: 100%;
+}
+
+.meme-media-zoom-btn {
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: zoom-in;
 }
 
-.meme-feed-card__media img {
-  width: 100%;
-  height: 100%;
+.meme-media-zoom-btn:focus-visible {
+  outline: 2px solid var(--color-plum);
+  outline-offset: -2px;
+}
+
+/* ---------- Полноэкранный просмотр мема ---------- */
+.meme-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(20, 14, 34, 0.92);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.meme-lightbox__close {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 101;
+}
+
+.meme-lightbox__img {
+  max-width: 96vw;
+  max-height: 92vh;
+  width: auto;
+  height: auto;
   object-fit: contain;
   display: block;
+  border: var(--border-strong);
+  background: var(--color-cream);
+  box-shadow: var(--shadow-hard-large);
 }
 
 .meme-feed-card__title {
@@ -304,21 +342,17 @@
 
 .social-modal__media {
   border: var(--border-strong);
-  background: var(--color-cream);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: var(--color-plum);
   overflow: hidden;
   flex-shrink: 0;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 420px;
 }
 
-.social-modal__media img {
-  max-width: 100%;
-  max-height: 420px;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  display: block;
+.social-modal__media .meme-stage {
+  width: 100%;
+  height: 100%;
 }
 
 .social-modal__stats {
@@ -470,3 +504,30 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* --- Соцсеть: микроанимации лайка, подписки и свайпов --- */
+.social-search { transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
+.social-search:hover { background: #fff; border-color: var(--color-plum); }
+.social-search:focus-within { background: #fff; border-color: var(--color-plum); box-shadow: 0 0 0 3px var(--color-lime), var(--shadow-hard-small); }
+.social-search:focus-within svg { color: var(--color-plum); }
+.meme-share-btn .heart { display: inline-block; transform-origin: center; }
+.meme-share-btn[aria-pressed='true'] .heart { animation: heart-pop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.4); color: #c2185b; }
+@keyframes heart-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.38) rotate(-6deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.meme-feed-card { touch-action: pan-y; }
+.meme-feed-card__source[aria-pressed='true'] { color: var(--color-plum); }
+.meme-feed-card__follow-check {
+  display: inline-grid; place-items: center; width: 18px; height: 18px;
+  border: 1.5px solid var(--color-plum); border-radius: 50%;
+  background: var(--color-lime); font-size: 0.62rem; font-weight: 800;
+  animation: check-pop 0.2s ease both;
+}
+@keyframes check-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.meme-picker__search { transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
+.meme-picker__search:focus-within { background: #fff; border-color: var(--color-plum); box-shadow: 0 0 0 3px var(--color-lime); }

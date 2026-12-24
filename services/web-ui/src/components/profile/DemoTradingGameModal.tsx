@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { Dialog } from '@/components/ui/Dialog'
 import { fetchCandlesCached } from '@/api/marketData'
 import { CloseIcon } from '@/components/ui/icons'
 import { MEMES } from '@/data/memes'
@@ -291,14 +291,6 @@ export function DemoTradingGameModal({ playerId, onClose }: { playerId: string |
     saveDemoGameState(playerId, gameState)
   }, [playerId, gameState])
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !activeRound) onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, activeRound])
-
   const currentCandle = candles[candles.length - 1]
   const firstCandle = candles[0]
   const currentPrice = currentCandle?.close ?? selectedAsset?.price ?? 10
@@ -411,17 +403,15 @@ export function DemoTradingGameModal({ playerId, onClose }: { playerId: string |
     ? (activeRound.direction === 'up' ? currentPrice > activeRound.startPrice : currentPrice < activeRound.startPrice)
     : false
 
-  const modal = (
-    <div
-      className="demo-terminal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="demo-game-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !activeRound) onClose()
-      }}
+  return (
+    <Dialog
+      className="demo-terminal"
+      labelledBy="demo-game-title"
+      onClose={onClose}
+      closeOnBackdrop={!activeRound}
+      closeOnEscape={!activeRound}
+      sheet
     >
-      <div className="demo-terminal">
         <div className="demo-terminal__top">
           <div className="demo-terminal__pair">
             <span className="tag tag--lime">ДЕМО СЧЁТ</span>
@@ -801,9 +791,6 @@ export function DemoTradingGameModal({ playerId, onClose }: { playerId: string |
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
-
-  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal
 }

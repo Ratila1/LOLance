@@ -203,8 +203,14 @@ public class ExchangeClient {
                 }
                 if (response.status() == 429) {
                     // Rate limiting means the exchange is reachable, not that it is failing.
-                    recordRateLimited(trialToken);
+                    recordReachable(trialToken);
                     throw applyBackoff(response);
+                }
+                if (response.status() >= 400 && response.status() < 500) {
+                    // A business rejection (422 insufficient funds, etc.) proves the exchange processed
+                    // the call; counting it as an outage would let normal trading open the breaker.
+                    recordReachable(trialToken);
+                    throw mapStatus(response);
                 }
                 if (RETRYABLE_STATUS.contains(response.status()) && attempt < MAX_ATTEMPTS) {
                     log.debug("reason=retryable_status status={} attempt={}", response.status(), attempt);
@@ -294,10 +300,11 @@ public class ExchangeClient {
         }
     }
 
-    /** A 429 proves the exchange is reachable; only a half-open trial needs its state resolved. */
-    private void recordRateLimited(long trialToken) {
+    /** A reachable response proves the exchange is alive; it resolves a half-open trial and resets the streak. */
+    private void recordReachable(long trialToken) {
         synchronized (circuitMonitor) {
-            if (circuitState.get() == CircuitState.HALF_OPEN) {
+            CircuitState state = circuitState.get();
+            if (state == CircuitState.HALF_OPEN) {
                 if (trialToken == 0L || trialToken != halfOpenTrialOwner) {
                     return;
                 }
@@ -305,6 +312,8 @@ public class ExchangeClient {
                 failureTimestamps.clear();
                 halfOpenTrialOwner = 0L;
                 log.info("reason=circuit_breaker_closed action=exchange_reachable");
+            } else if (state == CircuitState.CLOSED) {
+                failureTimestamps.clear();
             }
         }
     }

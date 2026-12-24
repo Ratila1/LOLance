@@ -9,15 +9,29 @@ import {
   type MiniGameStateDto,
   type MiniGameType,
 } from '@/api/minigames'
+import { FeatureTour } from '@/components/ui/FeatureTour'
+import { useSlidingIndicator } from '@/components/ui/useSlidingIndicator'
 import { useAuth } from '@/store/AuthContext'
 import { useExchange } from '@/store/ExchangeContext'
+import { CasinoBustOverlay } from './CasinoBustOverlay'
 import { RouletteArt, SlotsArt, UpgraderArt } from './GameIllustrations'
 import { RouletteGame } from './RouletteGame'
 import { SlotsGame } from './SlotsGame'
 import { UpgraderGame } from './UpgraderGame'
+import {
+  getWinTier,
+  WinCelebrationOverlay,
+  type WinCelebrationPayload,
+} from './WinCelebrationOverlay'
 
 type GameTab = 'ROULETTE' | 'SLOTS' | 'UPGRADER'
 type HistoryFilter = 'ALL' | MiniGameType
+const MINIGAMES_TOUR_KEY = 'lolance_tour_minigames'
+const MINIGAMES_TOUR_STEPS = [
+  { title: 'Выберите игру', text: 'Рулетка, слоты и апгрейдер используют один баланс демо-счёта. Переключаться можно в любой момент.' },
+  { title: 'Задайте ставку', text: 'Сумма ставки ограничена балансом и лимитами стола. Начните с небольшой ставки, чтобы освоиться.' },
+  { title: 'Следите за банкроллом', text: 'Выигрыши и проигрыши мгновенно попадают в журнал раундов и доступный баланс.' },
+]
 
 const GAME_CARDS: ReadonlyArray<{
   id: GameTab
@@ -87,6 +101,28 @@ export function MiniGamesHub() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [playError, setPlayError] = useState<string | null>(null)
+  const [celebration, setCelebration] = useState<WinCelebrationPayload | null>(null)
+  const [showBustOverlay, setShowBustOverlay] = useState(false)
+  const [tourOpen, setTourOpen] = useState(false)
+  const gameTabsIndicator = useSlidingIndicator<HTMLDivElement>([activeGame])
+
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test') return
+    try {
+      if (!localStorage.getItem(MINIGAMES_TOUR_KEY)) setTourOpen(true)
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  const closeTour = () => {
+    setTourOpen(false)
+    try {
+      localStorage.setItem(MINIGAMES_TOUR_KEY, '1')
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   const loadState = useCallback(async () => {
     if (!isAuthenticated || isDemo) return
@@ -122,12 +158,18 @@ export function MiniGamesHub() {
       return
     }
     const controller = new AbortController()
+    let cancelled = false
     void fetchMiniGameHistory(historyFilter, 30, controller.signal)
-      .then(setHistoryRows)
-      .catch(() => {
-        setHistoryRows(gameState.recentRounds.filter((r) => r.gameType === historyFilter))
+      .then((rows) => {
+        if (!cancelled) setHistoryRows(rows)
       })
-    return () => controller.abort()
+      .catch(() => {
+        if (!cancelled) setHistoryRows(gameState.recentRounds.filter((r) => r.gameType === historyFilter))
+      })
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
   }, [historyFilter, isAuthenticated, isDemo, gameState])
 
   const handleRoundSettled = useCallback((round: MiniGameRoundDto) => {
@@ -152,6 +194,21 @@ export function MiniGamesHub() {
       }
     })
     void refreshAccount()
+
+    if (round.won && (round.gameType === 'SLOTS' || round.gameType === 'UPGRADER')) {
+      setCelebration({
+        roundId: round.roundId,
+        gameLabel: HISTORY_GAME_LABEL[round.gameType],
+        outcomeLabel: round.outcomeCode,
+        payoutMinor: round.payoutMinor,
+        netMinor: round.netMinor,
+        multiplierBps: round.multiplierBps,
+        tier: getWinTier(round.multiplierBps, round.outcomeCode),
+      })
+    } else if (!round.won && round.balanceAfterMinor <= 0) {
+      setCelebration(null)
+      setShowBustOverlay(true)
+    }
   }, [refreshAccount])
 
   const recentRouletteRounds = useMemo(
@@ -165,13 +222,13 @@ export function MiniGamesHub() {
 
   if (!isAuthenticated) {
     return (
-      <section className="card card--pink" style={{ maxWidth: 560 }}>
+      <section className="card card--pink mg-card--auth">
         <span className="tag">Мини игры</span>
-        <h2 className="section-title" style={{ marginTop: 12 }}>Нужен вход</h2>
-        <p style={{ marginTop: 10 }}>
+        <h2 className="section-title mt-12">Нужен вход</h2>
+        <p className="mt-10">
           Мини-игры работают на настоящий биржевой счёт через банк System Treasury. Войдите, чтобы играть.
         </p>
-        <div className="form__actions" style={{ marginTop: 18 }}>
+        <div className="form__actions mt-18">
           <Link className="btn btn--primary" to="/login">Войти</Link>
           <Link className="btn" to="/register">Регистрация</Link>
         </div>
@@ -181,10 +238,10 @@ export function MiniGamesHub() {
 
   if (isDemo) {
     return (
-      <section className="card card--lavender" style={{ maxWidth: 640 }}>
+      <section className="card card--lavender mg-card--info">
         <span className="tag tag--paper">Демо-режим</span>
-        <h2 className="section-title" style={{ marginTop: 12 }}>Мини-игры доступны только на реальном счёте</h2>
-        <p style={{ marginTop: 10 }}>
+        <h2 className="section-title mt-12">Мини-игры доступны только на реальном счёте</h2>
+        <p className="mt-10">
           Сейчас биржа открыта в учебном демо-режиме. Отключите демо-режим, чтобы играть на настоящий баланс LOLance против System Treasury.
         </p>
       </section>
@@ -195,7 +252,7 @@ export function MiniGamesHub() {
     return (
       <div className="card" role="status" aria-busy="true">
         <p className="eyebrow">01 / Игровой зал</p>
-        <h2 className="section-title" style={{ marginTop: 6 }}>Загружаем игровой зал…</h2>
+        <h2 className="section-title mt-6">Загружаем игровой зал…</h2>
         <div className="mg-skeleton-row" />
       </div>
     )
@@ -205,9 +262,9 @@ export function MiniGamesHub() {
     return (
       <section className="card card--pink" role="alert">
         <p className="eyebrow">Ошибка</p>
-        <h2 className="section-title" style={{ marginTop: 6 }}>Не удалось загрузить мини-игры</h2>
-        <p style={{ marginTop: 10 }}>{error}</p>
-        <button type="button" className="btn btn--primary" style={{ marginTop: 16 }} onClick={() => void loadState()}>
+        <h2 className="section-title mt-6">Не удалось загрузить мини-игры</h2>
+        <p className="mt-10">{error}</p>
+        <button type="button" className="btn btn--primary mt-16" onClick={() => void loadState()}>
           Повторить
         </button>
       </section>
@@ -266,9 +323,14 @@ export function MiniGamesHub() {
               <p className="mg-lobby__eyebrow">01 / ИГРОВОЙ ЗАЛ</p>
               <h2 className="mg-lobby__title">ВЫБЕРИ ИГРУ</h2>
             </div>
-            <div className="mg-mode-badge" aria-label="Количество режимов">
-              <span className="mg-mode-badge__dot" aria-hidden="true" />
-              <span>03 РЕЖИМА</span>
+            <div className="mg-lobby__tools">
+              <div className="mg-mode-badge" aria-label="Количество режимов">
+                <span className="mg-mode-badge__dot" aria-hidden="true" />
+                <span>03 РЕЖИМА</span>
+              </div>
+              <button type="button" className="btn btn--sm" onClick={() => setTourOpen(true)}>
+                Как играть
+              </button>
             </div>
           </div>
 
@@ -323,15 +385,14 @@ export function MiniGamesHub() {
               ← К выбору игры
             </button>
 
-            <div className="mg-ingame-tabs" role="tablist" aria-label="Переключение игры">
+            <div ref={gameTabsIndicator.ref} className="mg-ingame-tabs mg-ingame-tabs--sliding" role="group" aria-label="Переключение игры">
               {GAME_CARDS.map((card) => {
                 const active = activeGame === card.id
                 return (
                   <button
                     key={card.id}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
+                    aria-pressed={active}
                     className={`mg-ingame-tab mg-ingame-tab--${card.tone}${active ? ' mg-ingame-tab--active' : ''}`}
                     onClick={() => {
                       setActiveGame(card.id)
@@ -399,10 +460,10 @@ export function MiniGamesHub() {
       )}
 
       <section className="card" aria-label="История раундов">
-        <div className="section-head" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div className="section-head flex-wrap-gap">
           <div>
             <p className="eyebrow">02 / Журнал ставок</p>
-            <h3 className="section-title" style={{ marginTop: 4 }}>Последние раунды</h3>
+            <h3 className="section-title mt-4">Последние раунды</h3>
           </div>
           <div className="mg-chips" role="group" aria-label="Фильтр истории">
             {(['ALL', 'ROULETTE', 'SLOTS', 'UPGRADER'] as const).map((f) => (
@@ -410,6 +471,7 @@ export function MiniGamesHub() {
                 key={f}
                 type="button"
                 className={`mg-chip${historyFilter === f ? ' mg-chip--active' : ''}`}
+                aria-pressed={historyFilter === f}
                 onClick={() => setHistoryFilter(f)}
               >
                 {f === 'ALL' ? 'Все' : HISTORY_GAME_LABEL[f]}
@@ -419,9 +481,9 @@ export function MiniGamesHub() {
         </div>
 
         {historyRows.length === 0 ? (
-          <p className="empty" style={{ marginTop: 14 }}>Раундов пока нет. Сделайте первую ставку!</p>
+          <p className="empty mg-empty mt-14">Раундов пока нет. Сделайте первую ставку!</p>
         ) : (
-          <div style={{ overflowX: 'auto', marginTop: 14 }}>
+          <div className="mg-scroll">
             <table className="data-table">
               <caption className="sr-only">История ставок в мини-играх</caption>
               <thead>
@@ -455,6 +517,25 @@ export function MiniGamesHub() {
           </div>
         )}
       </section>
+
+      {celebration && (
+        <WinCelebrationOverlay
+          key={celebration.roundId}
+          payload={celebration}
+          onDone={() => setCelebration(null)}
+        />
+      )}
+
+      {showBustOverlay && (
+        <CasinoBustOverlay onClose={() => setShowBustOverlay(false)} />
+      )}
+
+      <FeatureTour
+        open={tourOpen}
+        onClose={closeTour}
+        title="Как играть в мини-игры"
+        steps={MINIGAMES_TOUR_STEPS}
+      />
     </div>
   )
 }

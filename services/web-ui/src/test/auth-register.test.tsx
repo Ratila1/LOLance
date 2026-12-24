@@ -67,8 +67,9 @@ describe('email code registration flow', () => {
 
     const dialog = await screen.findByRole('dialog', { name: /код из письма/i })
     expect(dialog).toBeInTheDocument()
+    expect(dialog.tagName).toBe('DIALOG')
     expect(dialog.closest('.auth-card')).toBeNull()
-    expect(dialog.parentElement?.parentElement).toBe(document.body)
+    expect(dialog.parentElement).toBe(document.body)
 
     await user.type(screen.getByLabelText(/^Код из письма/, { selector: 'input' }), '246810')
     await user.click(screen.getByRole('button', { name: 'Подтвердить email' }))

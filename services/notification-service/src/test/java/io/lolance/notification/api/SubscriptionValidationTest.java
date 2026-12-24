@@ -86,4 +86,17 @@ class SubscriptionValidationTest {
         Set<ConstraintViolation<CreateSubscriptionRequest>> violations = validator.validate(request);
         assertThat(violations).isEmpty();
     }
+
+    @Test
+    void validMarketPriceRequestsPass() {
+        assertThat(validator.validate(new CreateSubscriptionRequest("MARKET_PRICE_ABOVE", "STONKS", 15000L, false))).isEmpty();
+        assertThat(validator.validate(new CreateSubscriptionRequest("MARKET_PRICE_BELOW", "PIN-001", 12000L, true))).isEmpty();
+    }
+
+    @Test
+    void marketPriceAboveNullTickerPassesBeanValidationForServiceCheck() {
+        var request = new CreateSubscriptionRequest("MARKET_PRICE_ABOVE", null, 15000L, false);
+        Set<ConstraintViolation<CreateSubscriptionRequest>> violations = validator.validate(request);
+        assertThat(violations).isEmpty();
+    }
 }

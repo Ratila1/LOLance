@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -156,12 +156,14 @@ describe('MiniGames tab in ProfilePage', () => {
     expect(screen.getByRole('heading', { name: 'Колесо фортуны' })).toBeInTheDocument()
 
     // Switch to Upgrader and verify wheel UI
-    await userEvent.click(screen.getByRole('tab', { name: 'Апгрейдер' }))
+    const gameSwitcher = within(screen.getByRole('group', { name: 'Переключение игры' }))
+    await userEvent.click(gameSwitcher.getByRole('button', { name: 'Апгрейдер' }))
+    expect(gameSwitcher.getByRole('button', { name: 'Апгрейдер' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('heading', { name: 'Апгрейдер' })).toBeInTheDocument()
     expect(screen.getByText('48.0%')).toBeInTheDocument()
 
     // Switch to Slots and verify paytable
-    await userEvent.click(screen.getByRole('tab', { name: 'Слоты' }))
+    await userEvent.click(gameSwitcher.getByRole('button', { name: 'Слоты' }))
     expect(screen.getByRole('heading', { name: 'Слоты 777' })).toBeInTheDocument()
     expect(screen.getAllByText('Джекпот 777').length).toBeGreaterThanOrEqual(2)
 

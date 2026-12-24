@@ -9,14 +9,22 @@ import { TelegramLinkCard } from '@/components/notifications/TelegramLinkCard'
 import { MiniGamesHub } from '@/components/minigames/MiniGamesHub'
 import { DemoTradingGameModal } from '@/components/profile/DemoTradingGameModal'
 import { ButtonLink } from '@/components/ui/Button'
+import { FeatureTour } from '@/components/ui/FeatureTour'
 import { BellIcon } from '@/components/ui/icons'
 import { Reveal } from '@/components/ui/Reveal'
+import { useSlidingIndicator } from '@/components/ui/useSlidingIndicator'
 import { useAuth } from '@/store/AuthContext'
 import { useExchange } from '@/store/ExchangeContext'
 import { useNotifications } from '@/store/NotificationsContext'
+import { useToast } from '@/store/ToastContext'
 import { formatInt, formatPrice } from '@/utils/format'
 
 const FOLLOWING_STORAGE_KEY = 'lolance_social_following'
+const NOTIFICATION_TOUR_STEPS = [
+  { title: 'Подписка на событие', text: 'Выберите тип уведомления и мем: рост цены, падение, всплеск хайпа или дневной дайджест.' },
+  { title: 'Telegram как канал доставки', text: 'Привяжите Telegram в карточке ниже — уведомления приходят в чат с ботом.' },
+  { title: 'Управление подписками', text: 'Активные подписки можно фильтровать по типу и статусу, а лишние — удалить в один клик.' },
+]
 type ProfileTab = 'overview' | 'subscribe' | 'subscriptions' | 'minigames'
 
 function resolveTab(raw: string | null): ProfileTab {
@@ -37,8 +45,11 @@ export default function ProfilePage() {
   const { user, token, isAuthenticated, updateAvatar, logout } = useAuth()
   const { instruments, holdings, cash, orders, trades, isLive } = useExchange()
   const { subscriptions, telegramStatus } = useNotifications()
+  const { push: toast } = useToast()
+  const [tourOpen, setTourOpen] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = resolveTab(searchParams.get('tab'))
+  const tabsIndicator = useSlidingIndicator<HTMLDivElement>([activeTab])
 
   const [apiKey, setApiKey] = useState<string | null>(null)
   const [prefix, setPrefix] = useState<string | null>(null)
@@ -133,8 +144,10 @@ export default function ProfilePage() {
     try {
       await navigator.clipboard.writeText(value)
       setCopied(kind)
+      toast(kind === 'key' ? 'Ключ в буфере обмена' : 'Player ID в буфере обмена', { tone: 'success' })
     } catch {
       setCopied(null)
+      toast('Не удалось скопировать — проверьте доступ к буферу обмена', { tone: 'error' })
     }
   }
 
@@ -169,61 +182,57 @@ export default function ProfilePage() {
       />
       <Ticker compact />
 
-      <main className="container" style={{ paddingBlock: 'clamp(24px, 3.2vw, 40px) clamp(40px, 5vw, 64px)' }}>
+      <div className="container page-pad--tall">
         {!isAuthenticated ? (
           <Reveal>
-            <section className="card card--pink auth-card" style={{ maxWidth: 560 }}>
+            <section className="card card--pink auth-card">
               <span className="tag">Профиль</span>
-              <h2 className="section-title auth-card__title" style={{ marginTop: 12 }}>Нужен вход</h2>
+              <h2 className="section-title auth-card__title mt-12">Нужен вход</h2>
               <p className="auth-card__lead">
                 Войдите в аккаунт LOLance, чтобы видеть свой профиль, управлять подписками и выпустить API-ключ.
               </p>
-              <div className="form__actions" style={{ marginTop: 18 }}>
+              <div className="form__actions mt-18">
                 <Link className="btn btn--primary" to="/login">Войти</Link>
                 <Link className="btn" to="/register">Регистрация</Link>
               </div>
             </section>
           </Reveal>
         ) : (
-          <div style={{ display: 'grid', gap: 22 }}>
-            <div className="tabs" role="tablist" aria-label="Разделы профиля">
+          <div className="stack">
+            <div ref={tabsIndicator.ref} className="tabs tabs--sliding" role="group" aria-label="Разделы профиля">
               <button
                 type="button"
-                role="tab"
                 className="tab"
-                aria-selected={activeTab === 'overview'}
+                aria-pressed={activeTab === 'overview'}
                 onClick={() => setTab('overview')}
               >
                 Обзор
               </button>
               <button
                 type="button"
-                role="tab"
                 className="tab"
-                aria-selected={activeTab === 'subscribe'}
+                aria-pressed={activeTab === 'subscribe'}
                 onClick={() => setTab('subscribe')}
               >
-                Подписаться
+                Новая подписка
               </button>
               <button
                 type="button"
-                role="tab"
                 className="tab"
-                aria-selected={activeTab === 'subscriptions'}
+                aria-pressed={activeTab === 'subscriptions'}
                 onClick={() => setTab('subscriptions')}
               >
                 Мои подписки ({activeSubsCount})
               </button>
               <button
                 type="button"
-                role="tab"
                 className="tab"
-                aria-selected={activeTab === 'minigames'}
+                aria-pressed={activeTab === 'minigames'}
                 onClick={() => setTab('minigames')}
               >
                 Мини игры
               </button>
-              <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div className="profile-tab-actions">
                 <Link className="btn btn--sm" to="/minigames">
                   Лудка
                 </Link>
@@ -240,7 +249,7 @@ export default function ProfilePage() {
             {activeTab === 'overview' && (
               <>
                 <section className="card card--lime notif-summary-bar" aria-label="Уведомления">
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+                  <div className="row-wrap">
                     <BellIcon width={18} height={18} />
                     <div>
                       <strong>Уведомления:</strong>{' '}
@@ -249,41 +258,30 @@ export default function ProfilePage() {
                       <span>Telegram {telegramStatus?.linked ? `привязан (${telegramStatus.chatIdMasked ?? ''})` : 'не привязан'}</span>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  <div className="row-wrap row-wrap--md">
                     <button type="button" className="btn btn--sm btn--primary" onClick={() => setTab('subscribe')}>
                       Настроить подписку
                     </button>
                     <button type="button" className="btn btn--sm" onClick={() => setTab('subscriptions')}>
                       Мои подписки
                     </button>
+                    <button type="button" className="btn btn--sm" onClick={() => setTourOpen(true)}>
+                      Как это работает
+                    </button>
                   </div>
                 </section>
 
-                <div style={{ display: 'grid', gap: 22, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', alignItems: 'stretch' }}>
+                <div className="grid-cards">
               <Reveal>
-                <section className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <section className="card card--grow">
                   <div className="section-head">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div
-                        aria-label="Аватар профиля"
-                        style={{
-                          width: 56,
-                          height: 56,
-                          borderRadius: '50%',
-                          overflow: 'hidden',
-                          border: '2px solid var(--ink)',
-                          background: 'var(--lavender)',
-                          display: 'grid',
-                          placeItems: 'center',
-                          fontWeight: 700,
-                          flexShrink: 0,
-                        }}
-                      >
+                    <div className="row">
+                      <div className="profile-avatar" aria-label="Аватар профиля">
                         {user?.avatarUrl ? (
                           <img
                             src={user.avatarUrl}
                             alt={`Аватар ${user.displayName}`}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            className="profile-avatar__img"
                           />
                         ) : (
                           <span>{userInitials(user?.displayName)}</span>
@@ -291,29 +289,29 @@ export default function ProfilePage() {
                       </div>
                       <div>
                         <p className="eyebrow">01 / Аккаунт</p>
-                        <h2 className="section-title" style={{ marginTop: 6 }}>{user?.displayName}</h2>
+                        <h2 className="section-title mt-6">{user?.displayName}</h2>
                       </div>
                     </div>
                     <span className="tag tag--lavender">{user?.kind ?? 'USER'}</span>
                   </div>
 
-                  <div style={{ display: 'grid', gap: 8 }}>
+                  <div className="stack stack--sm">
                     <input
                       ref={avatarFileRef}
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif"
-                      style={{ display: 'none' }}
+                      className="file-input-hidden"
                       aria-label="Загрузить файл аватара"
                       onChange={onAvatarFileChange}
                     />
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <div className="row-wrap row-wrap--sm">
                       <input
                         type="url"
                         value={avatarUrlInput}
                         onChange={(e) => setAvatarUrlInput(e.target.value)}
                         placeholder="https://… ссылка на аватар"
                         aria-label="Ссылка на аватар"
-                        style={{ flex: '1 1 180px', minWidth: 0, padding: '6px 10px', border: '2px solid var(--ink)', background: 'var(--paper)' }}
+                        className="profile-avatar-url-input"
                       />
                       <button type="button" className="btn btn--sm btn--primary" onClick={onSaveAvatarUrl} disabled={avatarSaving}>
                         Сохранить
@@ -327,17 +325,17 @@ export default function ProfilePage() {
                         </button>
                       )}
                     </div>
-                    {avatarError && <p role="alert" style={{ margin: 0, fontSize: '0.82rem', color: 'var(--down)' }}>{avatarError}</p>}
-                    {avatarMessage && <p role="status" style={{ margin: 0, fontSize: '0.82rem', color: 'var(--up)' }}>{avatarMessage}</p>}
+                    {avatarError && <p role="alert" className="form-inline-status form-inline-status--error">{avatarError}</p>}
+                    {avatarMessage && <p role="status" className="form-inline-status form-inline-status--ok">{avatarMessage}</p>}
                   </div>
 
-                  <div style={{ display: 'grid', gap: 10, fontSize: '0.92rem' }}>
+                  <div className="profile-details">
                     <div>
                       <strong>Email:</strong> {user?.email || '—'}
                     </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                    <div className="row-wrap row-wrap--sm">
                       <strong>Player ID:</strong>
-                      <code className="mono" style={{ fontSize: '0.8rem', wordBreak: 'break-all' }}>{user?.playerId}</code>
+                      <code className="mono profile-player-id">{user?.playerId}</code>
                       {user?.playerId && (
                         <button
                           type="button"
@@ -350,23 +348,23 @@ export default function ProfilePage() {
                     </div>
                   </div>
 
-                  <div style={{ marginTop: 'auto', paddingTop: 8, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <div className="card__push-bottom">
                     <button className="btn" type="button" onClick={logout}>Выйти</button>
                   </div>
                 </section>
               </Reveal>
 
               <Reveal delay={80}>
-                <section className="card card--pink" style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <section className="card card--pink card--grow">
                   <div className="section-head">
                     <div>
                       <p className="eyebrow">02 / Биржа</p>
-                      <h2 className="section-title" style={{ marginTop: 6 }}>Портфель</h2>
+                      <h2 className="section-title mt-6">Портфель</h2>
                     </div>
                     <span className="tag tag--paper">{isLive ? 'Биржевой счёт' : 'Демо-счёт'}</span>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                  <div className="grid-two">
                     <div className="stat-tile stat-tile--lime">
                       <p className="stat-tile__label">Активы</p>
                       <p className="stat-tile__value">{formatPrice(totalPortfolio)}</p>
@@ -385,7 +383,7 @@ export default function ProfilePage() {
                     </div>
                   </div>
 
-                  <div style={{ marginTop: 'auto', paddingTop: 8, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <div className="card__push-bottom">
                     <ButtonLink to="/exchange/portfolio" variant="primary" icon="arrow">
                       Открыть портфель
                     </ButtonLink>
@@ -397,14 +395,14 @@ export default function ProfilePage() {
               </Reveal>
             </div>
 
-            <div style={{ display: 'grid', gap: 22, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', alignItems: 'stretch' }}>
+            <div className="grid-cards">
               <Reveal delay={100}>
-                <section className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <section className="card card--grow">
                   <div>
                     <p className="eyebrow">03 / Торговый API</p>
-                    <h2 className="section-title" style={{ marginTop: 6 }}>API-ключ</h2>
+                    <h2 className="section-title mt-6">API-ключ</h2>
                   </div>
-                  <p style={{ fontSize: '0.9rem', color: 'var(--color-muted)' }}>
+                  <p className="text-sm-muted">
                     Используйте ключ в заголовке <code>X-API-Key</code> для торговых запросов. При ротации старый ключ перестанет работать.
                   </p>
 
@@ -412,13 +410,12 @@ export default function ProfilePage() {
 
                   {apiKey ? (
                     <div className="form__success">
-                      <div style={{ marginBottom: 8 }}><strong>Новый ключ (показывается один раз):</strong></div>
-                      <code style={{ wordBreak: 'break-all', display: 'block' }}>{apiKey}</code>
-                      {prefix ? <div style={{ marginTop: 8, fontSize: '0.75rem' }}>Prefix: {prefix}</div> : null}
+                      <div className="mb-8"><strong>Новый ключ (показывается один раз):</strong></div>
+                      <code className="api-key-code">{apiKey}</code>
+                      {prefix ? <div className="api-key-meta">Prefix: {prefix}</div> : null}
                       <button
                         type="button"
-                        className="btn btn--sm"
-                        style={{ marginTop: 10 }}
+                        className="btn btn--sm mt-10"
                         onClick={() => copyText(apiKey, 'key')}
                       >
                         {copied === 'key' ? 'Ключ скопирован' : 'Копировать ключ'}
@@ -426,7 +423,7 @@ export default function ProfilePage() {
                     </div>
                   ) : null}
 
-                  <div style={{ marginTop: 'auto', paddingTop: 8 }}>
+                  <div className="mt-auto pt-8">
                     <button className="btn btn--primary" type="button" onClick={onRotate} disabled={loading}>
                       {loading ? 'Выпускаем...' : 'Выпустить / ротировать ключ'}
                     </button>
@@ -435,32 +432,21 @@ export default function ProfilePage() {
               </Reveal>
 
               <Reveal delay={140}>
-                <section className="card card--lavender" style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <section className="card card--lavender card--grow">
                   <div>
                     <p className="eyebrow">04 / Соцсеть</p>
-                    <h2 className="section-title" style={{ marginTop: 6 }}>Подписки на каналы</h2>
+                    <h2 className="section-title mt-6">Подписки на каналы</h2>
                   </div>
 
                   {following.length === 0 ? (
-                    <p style={{ fontSize: '0.9rem', color: 'var(--color-muted-on-lavender)' }}>
+                    <p className="text-sm-muted text-muted-on-lavender">
                       Вы пока не подписаны ни на один источник мемов.
                     </p>
                   ) : (
-                    <ul style={{ display: 'grid', gap: 8 }}>
+                    <ul className="following-list">
                       {following.map((handle) => (
-                        <li
-                          key={handle}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 10,
-                            padding: '8px 12px',
-                            background: 'var(--color-paper)',
-                            border: 'var(--border-strong)',
-                          }}
-                        >
-                          <span className="mono" style={{ fontSize: '0.82rem', fontWeight: 600 }}>{handle}</span>
+                        <li key={handle} className="following-list__item">
+                          <span className="mono following-handle">{handle}</span>
                           <button
                             type="button"
                             className="btn btn--sm"
@@ -473,7 +459,7 @@ export default function ProfilePage() {
                     </ul>
                   )}
 
-                  <div style={{ marginTop: 'auto', paddingTop: 8 }}>
+                  <div className="mt-auto pt-8">
                     <ButtonLink to="/social" icon="arrow">
                       К ленте мемов
                     </ButtonLink>
@@ -500,13 +486,19 @@ export default function ProfilePage() {
             )}
           </div>
         )}
-      </main>
+      </div>
       {demoGameOpen && (
         <DemoTradingGameModal
           playerId={user?.playerId}
           onClose={() => setDemoGameOpen(false)}
         />
       )}
+      <FeatureTour
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+        title="Уведомления и Telegram"
+        steps={NOTIFICATION_TOUR_STEPS}
+      />
     </>
   )
 }

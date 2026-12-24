@@ -206,22 +206,22 @@ export default function AdminNotificationsPage() {
       />
       <Ticker compact />
 
-      <main className="container" style={{ paddingBlock: 'clamp(24px, 3.2vw, 40px) clamp(40px, 5vw, 64px)' }}>
+      <div className="container page-pad--tall">
         {!adminToken ? (
           <Reveal>
             <section className="card card--pink auth-card" aria-labelledby="admin-auth-title">
               <span className="tag"><ShieldIcon width={11} height={11} /> X-Admin-Token</span>
-              <h2 id="admin-auth-title" className="section-title auth-card__title" style={{ marginTop: 12 }}>
+              <h2 id="admin-auth-title" className="section-title auth-card__title mt-12">
                 Вход в админ-панель
               </h2>
               <p className="auth-card__lead">
                 Введите административный токен сервиса уведомлений. Токен хранится только в <code>sessionStorage</code> текущей вкладки.
               </p>
 
-              <form className="form" style={{ marginTop: 16 }} onSubmit={handleUnlock}>
+              <form className="form mt-16" onSubmit={handleUnlock}>
                 <div className="field">
                   <label className="field__label" htmlFor="admin-token-input">X-Admin-Token</label>
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div className="inline-row">
                     <input
                       id="admin-token-input"
                       type={showToken ? 'text' : 'password'}
@@ -254,7 +254,7 @@ export default function AdminNotificationsPage() {
         ) : (
           <div className="stack">
             <div className="card card--lime admin-header-bar">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="row">
                 <ShieldIcon width={18} height={18} />
                 <strong>Админ-доступ активен</strong>
                 <span className="tag tag--paper mono">notification-service</span>
@@ -267,14 +267,14 @@ export default function AdminNotificationsPage() {
             <div className="notif-grid-2">
               <section className="card card--pink" aria-labelledby="admin-digest-title">
                 <p className="eyebrow">01 / POST /admin/digest/run</p>
-                <h2 id="admin-digest-title" className="section-title" style={{ marginTop: 6 }}>
+                <h2 id="admin-digest-title" className="section-title mt-6">
                   Дневной дайджест
                 </h2>
-                <p style={{ marginTop: 8, fontSize: '0.9rem', color: 'var(--color-muted)' }}>
+                <p className="text-sm-muted mt-8">
                   Немедленно ставит в очередь RabbitMQ задачи дайджеста для всех активных подписчиков <code>DAILY_DIGEST</code> с привязанным Telegram.
                 </p>
 
-                <form className="form" style={{ marginTop: 14 }} onSubmit={handleRunDigest}>
+                <form className="form form--spaced-sm" onSubmit={handleRunDigest}>
                   <div className="field">
                     <label className="field__label" htmlFor="digest-day-input">Дата дайджеста (опционально)</label>
                     <input
@@ -305,14 +305,14 @@ export default function AdminNotificationsPage() {
 
               <section className="card" aria-labelledby="admin-manual-replay-title">
                 <p className="eyebrow">02 / POST /admin/dlq/&#123;id&#125;/replay</p>
-                <h2 id="admin-manual-replay-title" className="section-title" style={{ marginTop: 6 }}>
+                <h2 id="admin-manual-replay-title" className="section-title mt-6">
                   Точечный replay по ID
                 </h2>
-                <p style={{ marginTop: 8, fontSize: '0.9rem', color: 'var(--color-muted)' }}>
+                <p className="text-sm-muted mt-8">
                   Повторно ставит в очередь конкретное уведомление, если оно находится в статусе <code>FAILED_PERMANENT</code>.
                 </p>
 
-                <form className="form" style={{ marginTop: 14 }} onSubmit={handleManualReplay}>
+                <form className="form form--spaced-sm" onSubmit={handleManualReplay}>
                   <div className="field">
                     <label className="field__label" htmlFor="manual-notification-id">Notification ID</label>
                     <input
@@ -341,12 +341,12 @@ export default function AdminNotificationsPage() {
               <div className="section-head">
                 <div>
                   <p className="eyebrow">03 / GET /admin/dlq · POST /admin/dlq/replay</p>
-                  <h2 id="admin-dlq-title" className="section-title" style={{ marginTop: 6 }}>
+                  <h2 id="admin-dlq-title" className="section-title mt-6">
                     Очередь DLQ (notify.dlq)
                   </h2>
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem' }}>
+                <div className="row-wrap row-wrap--md">
+                  <label className="admin-limit-label">
                     <span>Лимит:</span>
                     <input
                       type="number"
@@ -354,8 +354,7 @@ export default function AdminNotificationsPage() {
                       max={500}
                       value={dlqLimit}
                       onChange={(e) => setDlqLimit(e.target.value)}
-                      className="mono"
-                      style={{ width: 76, padding: '6px 8px', border: 'var(--border-strong)', background: 'var(--color-cream)' }}
+                      className="mono admin-limit-input"
                     />
                   </label>
                   <button
@@ -377,7 +376,7 @@ export default function AdminNotificationsPage() {
                       Переотправить все (Replay All)
                     </button>
                   ) : (
-                    <div style={{ display: 'inline-flex', gap: 6 }}>
+                    <div className="inline-row inline-row--tight">
                       <button
                         type="button"
                         className="btn btn--primary btn--sm"
@@ -399,7 +398,7 @@ export default function AdminNotificationsPage() {
                 </div>
               </div>
 
-              <div style={{ marginTop: 14 }}>
+              <div className="mt-14">
                 <StatTiles
                   tiles={[
                     { label: 'Всего в notify.dlq', value: String(dlqData?.count ?? 0), lime: true },
@@ -408,11 +407,11 @@ export default function AdminNotificationsPage() {
                 />
               </div>
 
-              {dlqError && <div className="form__error" role="alert" style={{ marginTop: 14 }}>{dlqError}</div>}
-              {replayAllMessage && <div className="form__success" role="status" style={{ marginTop: 14 }}>{replayAllMessage}</div>}
+              {dlqError && <div className="form__error mt-14" role="alert">{dlqError}</div>}
+              {replayAllMessage && <div className="form__success mt-14" role="status">{replayAllMessage}</div>}
 
               {dlqData && dlqData.messages.length === 0 ? (
-                <p style={{ marginTop: 16, color: 'var(--color-muted)' }}>
+                <p className="text-muted mt-16">
                   Очередь DLQ пуста — все уведомления обработаны успешно.
                 </p>
               ) : (
@@ -423,9 +422,9 @@ export default function AdminNotificationsPage() {
                     return (
                       <article key={`${notifId ?? 'msg'}-${idx}`} className="dlq-card">
                         <div className="dlq-card__head">
-                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                          <div className="row-wrap row-wrap--sm">
                             <span className="tag">{parsed?.kind ?? 'RAW'}</span>
-                            <code className="mono" style={{ fontSize: '0.82rem', fontWeight: 700 }}>
+                            <code className="mono admin-dlq-id">
                               {notifId ?? `Сообщение #${idx + 1}`}
                             </code>
                             {parsed?.attempt !== undefined && (
@@ -445,16 +444,16 @@ export default function AdminNotificationsPage() {
                         </div>
 
                         {parsed?.text && (
-                          <p style={{ fontSize: '0.88rem' }}>{parsed.text}</p>
+                          <p className="dlq-card__text">{parsed.text}</p>
                         )}
 
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: '0.76rem', color: 'var(--color-muted)' }} className="mono">
+                        <div className="dlq-card__meta mono">
                           {parsed?.playerId && <span>playerId: {parsed.playerId}</span>}
                           {parsed?.createdAt && <span>createdAt: {parsed.createdAt}</span>}
                         </div>
 
                         <details>
-                          <summary style={{ cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700 }}>
+                          <summary className="dlq-card__summary">
                             Payload и AMQP-заголовки
                           </summary>
                           <pre className="dlq-card__pre">{entry.payload}</pre>
@@ -468,7 +467,7 @@ export default function AdminNotificationsPage() {
             </section>
           </div>
         )}
-      </main>
+      </div>
     </>
   )
 }

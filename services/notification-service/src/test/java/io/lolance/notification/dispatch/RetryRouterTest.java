@@ -17,7 +17,7 @@ class RetryRouterTest {
         var retry = new NotificationProperties.Retry(List.of(5000, 15000, 45000, 120000, 300000));
         var bus = new NotificationProperties.Bus("notify.exchange", "notify.send", "notify.retry.exchange", "notify.dlq", "notify.digest.delay");
         var props = new NotificationProperties("log", null, null, null, null, retry, bus,
-                "http://localhost:8081", "http://localhost:8083", "test-internal-token");
+                "http://localhost:8081", "http://localhost:8083", "test-internal-token", null);
         return new RetryRouter(null, props);
     }
 

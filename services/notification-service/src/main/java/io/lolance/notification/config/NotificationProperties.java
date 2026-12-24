@@ -17,7 +17,8 @@ public record NotificationProperties(
         Bus bus,
         String exchangeUrl,
         String marketDataUrl,
-        String internalToken
+        String internalToken,
+        MarketPrice marketPrice
 ) {
     public record Kafka(
             Topics topics
@@ -73,5 +74,13 @@ public record NotificationProperties(
             String retryExchange,
             String dlq,
             String digestDelay
+    ) {}
+
+    public record MarketPrice(
+            boolean enabled,
+            Duration pollInterval,
+            Duration cooldown,
+            Duration connectTimeout,
+            Duration readTimeout
     ) {}
 }

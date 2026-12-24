@@ -10,8 +10,11 @@ import {
   type TrendPhaseType,
 } from '@/api/memes'
 import { CloseIcon } from '@/components/ui/icons'
+import { MemeLightbox } from '@/components/ui/MemeLightbox'
+import { MemeStage } from '@/components/ui/MemeStage'
 import { useAuth } from '@/store/AuthContext'
 import { formatInt } from '@/utils/format'
+import { Dialog } from '@/components/ui/Dialog'
 import {
   loadUserReactionIds,
   saveUserReactionIds,
@@ -71,6 +74,7 @@ export function MemeDetailModal({
   const [error, setError] = useState<string | null>(null)
   const [authPrompt, setAuthPrompt] = useState<string | null>(null)
   const [submittingReaction, setSubmittingReaction] = useState<'like' | 'repost' | null>(null)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const inFlightReactionRef = useRef(false)
   const [localLiked, setLocalLiked] = useState(() =>
     loadUserReactionIds(user?.playerId, 'likes').has(meme.id),
@@ -78,14 +82,6 @@ export function MemeDetailModal({
   const [localReposted, setLocalReposted] = useState(() =>
     loadUserReactionIds(user?.playerId, 'reposts').has(meme.id),
   )
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
 
   useEffect(() => {
     if (isDemo) return
@@ -194,16 +190,13 @@ export function MemeDetailModal({
   }
 
   return (
-    <div
-      className="social-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="meme-detail-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
+    <Dialog
+      className="social-modal"
+      labelledBy="meme-detail-title"
+      onClose={onClose}
+      closeOnEscape={!lightboxOpen}
+      sheet
     >
-      <div className="social-modal">
         <div className="social-modal__head">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <span className="tag">МЕМ · {current.ticker}</span>
@@ -223,7 +216,15 @@ export function MemeDetailModal({
         </div>
 
         <div className="social-modal__media">
-          <img src={current.imageUrl} alt={current.title} />
+          <button
+            type="button"
+            className="meme-media-zoom-btn"
+            aria-label={`Открыть мем «${current.title}» на весь экран`}
+            title="Открыть на весь экран"
+            onClick={() => setLightboxOpen(true)}
+          >
+            <MemeStage src={current.imageUrl} alt={current.title} />
+          </button>
         </div>
 
         <div>
@@ -307,8 +308,8 @@ export function MemeDetailModal({
           </div>
         )}
 
-        {loading && <p className="social-status-banner">Загружаем статистику мема…</p>}
-        {error && <p className="social-status-banner">{error}</p>}
+        {loading && <p className="social-status-banner" role="status">Загружаем статистику мема…</p>}
+        {error && <p className="social-status-banner" role="alert">{error}</p>}
 
         {!loading && !hasValidInterval && (
           <p className="social-status-banner">
@@ -319,6 +320,7 @@ export function MemeDetailModal({
         {!loading && hasValidInterval && history.length > 0 && (
           <div>
             <p className="eyebrow" style={{ marginBottom: 8 }}>История виральности</p>
+            <div className="table-scroll">
             <table className="data-table" style={{ width: '100%' }}>
               <thead>
                 <tr>
@@ -341,9 +343,16 @@ export function MemeDetailModal({
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
-      </div>
-    </div>
+      {lightboxOpen && (
+        <MemeLightbox
+          src={current.imageUrl}
+          alt={current.title}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
+    </Dialog>
   )
 }

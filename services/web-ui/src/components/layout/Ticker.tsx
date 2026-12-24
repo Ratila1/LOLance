@@ -41,8 +41,7 @@ export function Ticker({ compact = false }: { compact?: boolean }) {
 
   const { items, repeats, durationSec } = useMemo(() => {
     const visible = instruments.length > MAX_TICKER_ITEMS
-      ? [...instruments]
-          .sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))
+      ? instruments.toSorted((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))
           .slice(0, MAX_TICKER_ITEMS)
       : instruments
     const rep = visible.length > 0 ? Math.max(1, Math.ceil(MIN_GROUP_ITEMS / visible.length)) : 1

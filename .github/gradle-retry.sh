@@ -20,6 +20,12 @@ backoff_seconds="${GRADLE_RETRY_BACKOFF:-30}"
 max_backoff_seconds="${GRADLE_RETRY_MAX_BACKOFF:-300}"
 jitter_seconds="${GRADLE_RETRY_JITTER:-15}"
 attempt=1
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mirror_init="${script_dir}/maven-central-mirror.init.gradle"
+gradle_args=()
+if [ -f "$mirror_init" ]; then
+  gradle_args+=(--init-script "$mirror_init")
+fi
 log_file="$(mktemp)"
 trap 'rm -f "$log_file"' EXIT
 
@@ -30,7 +36,7 @@ fi
 
 while true; do
   echo "::group::Gradle attempt ${attempt}/${max_attempts}"
-  "$@" 2>&1 | tee "$log_file"
+  "$@" "${gradle_args[@]}" 2>&1 | tee "$log_file"
   status=${PIPESTATUS[0]}
   echo "::endgroup::"
 
