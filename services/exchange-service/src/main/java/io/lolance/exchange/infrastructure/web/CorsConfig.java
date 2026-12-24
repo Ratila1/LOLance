@@ -7,7 +7,9 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 @Configuration
 public class CorsConfig {
@@ -38,7 +40,19 @@ public class CorsConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(Arrays.asList(allowedOrigins));
+        // CorsConfiguration.setAllowedOrigins matches literals only; wildcard
+        // entries such as https://*.trycloudflare.com must be patterns.
+        List<String> exactOrigins = new ArrayList<>();
+        List<String> originPatterns = new ArrayList<>();
+        for (String allowedOrigin : allowedOrigins) {
+            if (allowedOrigin.contains("*")) {
+                originPatterns.add(allowedOrigin);
+            } else {
+                exactOrigins.add(allowedOrigin);
+            }
+        }
+        config.setAllowedOrigins(exactOrigins);
+        config.setAllowedOriginPatterns(originPatterns);
         config.setAllowedMethods(Arrays.asList(allowedMethods));
         config.setAllowedHeaders(Arrays.asList(allowedHeaders));
         config.setExposedHeaders(Arrays.asList(exposedHeaders));
